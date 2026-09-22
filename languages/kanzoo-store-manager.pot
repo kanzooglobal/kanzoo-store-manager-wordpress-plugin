@@ -1,0 +1,699 @@
+# Copyright (C) Kanzoo
+# This file is distributed under the GPL-2.0-or-later license.
+msgid ""
+msgstr ""
+"Project-Id-Version: Kanzoo Store Manager 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/kanzooglobal/kanzoo-store-manager/issues\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-09-22 17:23+0000\n"
+"X-Generator: bin/make-pot.php\n"
+"X-Domain: kanzoo-store-manager\n"
+
+#. translators: %s: number of items remaining.
+#: includes/Strings.php:87
+msgid "%s left"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:431
+msgid "(always available)"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:378
+msgid "(this role also needs the portal access capability)"
+msgstr ""
+
+#: includes/Strings.php:51
+msgid "A live look at your store right now."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:273
+msgid "A single word, letters and dashes only. Changing this rebuilds the site permalinks automatically."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:334
+msgid "A wide logo around 240 by 56 pixels works best."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:342
+msgid "Accent colour"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:190
+msgid "Access"
+msgstr ""
+
+#: modules/Account/AccountModule.php:36
+#: templates/app.php:100
+msgid "Account"
+msgstr ""
+
+#: includes/Strings.php:63
+msgid "Add product"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:408
+msgid "Add this line to wp-config.php to restore admin access for everyone, whatever these settings say:"
+msgstr ""
+
+#: includes/Fields/FieldRegistry.php:165
+msgid "Additional Information"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:391
+msgid "Administrators are never affected. Background requests, uploads and integrations keep working."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:384
+msgid "Administrators can always open the portal. A user needs both a role on this list and the portal access capability, which the Store Manager role has by default."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:399
+msgid "Applies while they browse the public site. Administrators keep their toolbar."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:422
+#: includes/Admin/SettingsPage.php:423
+msgid "Available sections"
+msgstr ""
+
+#: includes/Strings.php:113
+msgid "Back to the dashboard"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:189
+msgid "Branding"
+msgstr ""
+
+#: includes/Strings.php:47
+msgid "Cancel"
+msgstr ""
+
+#: includes/Strings.php:105
+msgid "Change password"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:150
+msgid "Choose a logo"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:331
+msgid "Choose logo"
+msgstr ""
+
+#: templates/app.php:68
+msgid "Close navigation"
+msgstr ""
+
+#: includes/Strings.php:104
+msgid "Confirm new password"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:489
+msgid "Copy report"
+msgstr ""
+
+#: includes/Strings.php:65
+msgid "Create coupon"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:274
+msgid "Current address:"
+msgstr ""
+
+#: includes/Strings.php:100
+msgid "Current password"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:471
+msgid "Custom field systems"
+msgstr ""
+
+#: includes/Strings.php:73
+msgid "Customer"
+msgstr ""
+
+#: includes/Strings.php:61
+msgid "Customers cannot buy these"
+msgstr ""
+
+#: includes/Strings.php:50
+#: modules/Dashboard/DashboardModule.php:36
+msgid "Dashboard"
+msgstr ""
+
+#: includes/Strings.php:74
+msgid "Date"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:473
+msgid "Detected"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:192
+msgid "Diagnostics"
+msgstr ""
+
+#: includes/Strings.php:44
+msgid "Dismiss"
+msgstr ""
+
+#: includes/Strings.php:95
+msgid "Display name"
+msgstr ""
+
+#: includes/Strings.php:97
+msgid "Email address"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:258
+msgid "Enable the Store Manager portal"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:466
+msgid "Environment"
+msgstr ""
+
+#: includes/Strings.php:80
+msgid "Everything is well stocked"
+msgstr ""
+
+#: includes/Strings.php:93
+msgid "First name"
+msgstr ""
+
+#: includes/Strings.php:101
+msgid "For your security, confirm your password before changing your email address."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:257
+msgid "Frontend manager"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:486
+msgid "Full report"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:188
+msgid "General"
+msgstr ""
+
+#: templates/denied.php:53
+msgid "Go to the store"
+msgstr ""
+
+#: modules/Dashboard/DashboardService.php:353
+msgid "Guest"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:398
+msgid "Hide the WordPress toolbar for portal users"
+msgstr ""
+
+#: includes/Strings.php:79
+msgid "Inventory alerts"
+msgstr ""
+
+#: includes/Requirements.php:85
+msgid "Kanzoo Store Manager is inactive."
+msgstr ""
+
+#. translators: 1: required PHP version, 2: current PHP version.
+#: includes/Requirements.php:40
+msgid "Kanzoo Store Manager requires PHP %1$s or newer. This site is running PHP %2$s."
+msgstr ""
+
+#. translators: 1: required WooCommerce version, 2: current WooCommerce version.
+#: includes/Requirements.php:60
+msgid "Kanzoo Store Manager requires WooCommerce %1$s or newer. This site is running WooCommerce %2$s."
+msgstr ""
+
+#: includes/Requirements.php:56
+msgid "Kanzoo Store Manager requires WooCommerce to be installed and active."
+msgstr ""
+
+#. translators: 1: required WordPress version, 2: current WordPress version.
+#: includes/Requirements.php:49
+msgid "Kanzoo Store Manager requires WordPress %1$s or newer. This site is running WordPress %2$s."
+msgstr ""
+
+#: includes/Strings.php:94
+msgid "Last name"
+msgstr ""
+
+#. translators: %s: the site title.
+#: includes/Admin/SettingsPage.php:312
+msgid "Leave empty to use the site title (%s)."
+msgstr ""
+
+#: includes/Strings.php:55
+msgid "Live on your store"
+msgstr ""
+
+#: templates/app.php:166
+msgid "Loading your store…"
+msgstr ""
+
+#: includes/Strings.php:42
+msgid "Loading…"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:407
+msgid "Locked out?"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:325
+msgid "Logo"
+msgstr ""
+
+#: includes/Strings.php:58
+msgid "Low stock"
+msgstr ""
+
+#: includes/Strings.php:64
+msgid "Manage inventory"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:191
+msgid "Modules"
+msgstr ""
+
+#: includes/Strings.php:102
+msgid "New password"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:511
+msgid "No"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:328
+msgid "No logo set. The portal shows the store initials instead."
+msgstr ""
+
+#: includes/Strings.php:70
+msgid "No orders yet"
+msgstr ""
+
+#: includes/Strings.php:81
+msgid "Nothing is running low or sold out at the moment."
+msgstr ""
+
+#: templates/app.php:171
+msgid "Notifications"
+msgstr ""
+
+#: includes/Admin/Notices.php:104
+msgid "Open Store Manager settings"
+msgstr ""
+
+#: templates/app.php:111
+msgid "Open navigation"
+msgstr ""
+
+#: includes/Strings.php:72
+msgid "Order"
+msgstr ""
+
+#: includes/Strings.php:56
+msgid "Orders to fulfil"
+msgstr ""
+
+#: includes/Strings.php:60
+#: includes/Strings.php:85
+msgid "Out of stock"
+msgstr ""
+
+#: includes/Strings.php:110
+msgid "Page not found"
+msgstr ""
+
+#: includes/Strings.php:99
+msgid "Password"
+msgstr ""
+
+#: modules/Account/AccountService.php:112
+#: modules/Account/AccountService.php:161
+#: modules/Account/AccountService.php:184
+msgid "Please check the highlighted fields and try again."
+msgstr ""
+
+#: modules/Account/AccountService.php:178
+msgid "Please choose a password without backslashes."
+msgstr ""
+
+#: modules/Account/AccountService.php:174
+msgid "Please choose a password you have not used here before."
+msgstr ""
+
+#: modules/Account/AccountService.php:81
+msgid "Please enter a display name."
+msgstr ""
+
+#: modules/Account/AccountService.php:91
+msgid "Please enter a valid email address."
+msgstr ""
+
+#: modules/Account/AccountService.php:101
+msgid "Please enter your current password to change your email address."
+msgstr ""
+
+#: includes/Rest/AbstractController.php:76
+msgid "Please sign in to continue."
+msgstr ""
+
+#: modules/Account/AccountService.php:172
+msgid "Please use at least 12 characters."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:269
+msgid "Portal address"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:301
+msgid "Portal name"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:469
+msgid "Portal route"
+msgstr ""
+
+#: templates/app.php:73
+msgid "Primary"
+msgstr ""
+
+#: includes/Strings.php:57
+msgid "Processing or on hold"
+msgstr ""
+
+#: includes/Strings.php:82
+msgid "Product"
+msgstr ""
+
+#: includes/Fields/FieldRegistry.php:160
+msgid "Product Details"
+msgstr ""
+
+#: includes/Strings.php:54
+msgid "Products"
+msgstr ""
+
+#: includes/Strings.php:62
+msgid "Quick actions"
+msgstr ""
+
+#: includes/Strings.php:69
+msgid "Recent orders"
+msgstr ""
+
+#: includes/Strings.php:43
+msgid "Refresh"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:333
+msgid "Remove"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:152
+msgid "Report copied to the clipboard."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:362
+#: includes/Admin/SettingsPage.php:363
+msgid "Roles with portal access"
+msgstr ""
+
+#: includes/Strings.php:59
+msgid "Running down, worth reordering"
+msgstr ""
+
+#: includes/Strings.php:84
+msgid "SKU"
+msgstr ""
+
+#: includes/Strings.php:46
+msgid "Save changes"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:390
+msgid "Send portal users back to the portal if they open the WordPress admin"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:172
+msgid "Settings"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:303
+msgid "Shown in the browser tab and above the navigation. The internal plugin name is never shown to the client."
+msgstr ""
+
+#: includes/Strings.php:41
+msgid "Sign in again"
+msgstr ""
+
+#: templates/app.php:104
+#: templates/app.php:148
+#: templates/denied.php:56
+msgid "Sign out"
+msgstr ""
+
+#: templates/app.php:47
+msgid "Skip to main content"
+msgstr ""
+
+#: includes/Strings.php:37
+msgid "Something went wrong"
+msgstr ""
+
+#: includes/Rest/AbstractController.php:140
+msgid "Something went wrong on our side. Please try again."
+msgstr ""
+
+#: includes/Strings.php:35
+msgid "Something went wrong. Please try again."
+msgstr ""
+
+#: includes/Strings.php:76
+msgid "Status"
+msgstr ""
+
+#: includes/Strings.php:83
+msgid "Stock"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:73
+#: includes/Admin/SettingsPage.php:74
+#: includes/Admin/SettingsPage.php:203
+#: includes/Branding.php:28
+#: includes/Capabilities.php:120
+#: includes/Settings.php:43
+#: templates/app.php:27
+#: templates/denied.php:22
+msgid "Store Manager"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:205
+msgid "Store Manager settings sections"
+msgstr ""
+
+#: includes/Admin/Notices.php:101
+msgid "Store Manager:"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:308
+msgid "Store name"
+msgstr ""
+
+#: templates/app.php:55
+msgid "Store sections"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:449
+msgid "Switching a section off hides it from the portal and refuses its endpoints. It never changes or removes any store data."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:473
+msgid "System"
+msgstr ""
+
+#: modules/Account/AccountService.php:96
+msgid "That email address is already in use on this site."
+msgstr ""
+
+#: modules/Account/AccountService.php:164
+msgid "That is not your current password."
+msgstr ""
+
+#: includes/Router.php:219
+msgid "The Store Manager could not be displayed."
+msgstr ""
+
+#: includes/Rest/AbstractController.php:68
+msgid "The Store Manager is currently switched off."
+msgstr ""
+
+#: templates/app.php:176
+msgid "The Store Manager needs JavaScript to run. Please turn it on in your browser and reload this page."
+msgstr ""
+
+#: includes/Admin/Notices.php:43
+msgid "The Store Manager portal is switched off. Store managers cannot open it and its endpoints refuse access."
+msgstr ""
+
+#: includes/Strings.php:112
+msgid "The link may be out of date, or this section may not be switched on for your store."
+msgstr ""
+
+#. translators: 1: conflicting content title, 2: portal address.
+#: includes/Admin/Notices.php:67
+msgid "The page \"%1$s\" uses the same address as the Store Manager portal (%2$s). The portal takes priority, so that page is currently unreachable. Change the portal address or the page address to fix it."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:468
+msgid "Theme"
+msgstr ""
+
+#: includes/Strings.php:106
+msgid "These two passwords do not match."
+msgstr ""
+
+#: includes/Strings.php:96
+msgid "This is the name shown to you inside the Store Manager."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:284
+msgid "This site uses plain permalinks, so the portal runs from a query-string address instead of a clean one. Choosing any other permalink setting under Settings → Permalinks gives the portal a proper address."
+msgstr ""
+
+#: modules/Account/AccountService.php:151
+msgid "Too many incorrect attempts. Please wait a few minutes and try again."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:397
+msgid "Toolbar"
+msgstr ""
+
+#: includes/Strings.php:75
+msgid "Total"
+msgstr ""
+
+#: includes/Strings.php:39
+msgid "Try again"
+msgstr ""
+
+#: includes/Strings.php:91
+msgid "Update your name, your email address and your password."
+msgstr ""
+
+#: includes/Strings.php:103
+msgid "Use at least 12 characters. A few unrelated words makes a strong, memorable password."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:151
+msgid "Use this logo"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:345
+msgid "Used for buttons, links and highlights. Hover and text colours are derived from it automatically so the result stays readable."
+msgstr ""
+
+#: includes/Strings.php:45
+msgid "View all"
+msgstr ""
+
+#: includes/Strings.php:66
+msgid "View orders"
+msgstr ""
+
+#: templates/app.php:137
+msgid "View store"
+msgstr ""
+
+#: modules/Account/AccountService.php:210
+msgid "We could not change your password. Please try again."
+msgstr ""
+
+#: includes/Strings.php:111
+msgid "We could not find that page"
+msgstr ""
+
+#: includes/Strings.php:38
+msgid "We could not load this page"
+msgstr ""
+
+#: includes/Strings.php:36
+msgid "We could not reach your store. Please check your connection and try again."
+msgstr ""
+
+#: modules/Account/AccountService.php:129
+msgid "We could not save your details. Please try again."
+msgstr ""
+
+#. translators: %s: the person's first name.
+#: includes/Strings.php:53
+msgid "Welcome back, %s"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:463
+msgid "What this site actually contains. Use it to decide which custom product fields the portal should manage before switching the product editor on. Nothing listed here is editable in the portal until it is explicitly approved."
+msgstr ""
+
+#: includes/Strings.php:71
+msgid "When a customer places an order it will appear here."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:259
+msgid "When this is off the portal address returns a normal page-not-found and every portal endpoint refuses access."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:467
+msgid "WooCommerce"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:389
+#: templates/app.php:142
+msgid "WordPress admin"
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:480
+#: includes/Admin/SettingsPage.php:511
+msgid "Yes"
+msgstr ""
+
+#. translators: %s: the signed-in user's display name.
+#: templates/denied.php:46
+msgid "You are signed in as %s, and this account is not set up to manage the store. If you think that is wrong, please ask the site owner to give you access."
+msgstr ""
+
+#: templates/denied.php:41
+msgid "You do not have access to this area"
+msgstr ""
+
+#: includes/Rest/AbstractController.php:84
+msgid "You do not have permission to do that."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:184
+msgid "You do not have permission to manage these settings."
+msgstr ""
+
+#: includes/Strings.php:40
+msgid "You have been signed out. Sign in again to carry on where you left off."
+msgstr ""
+
+#: includes/Strings.php:90
+#: templates/app.php:133
+msgid "Your account"
+msgstr ""
+
+#: includes/Strings.php:92
+msgid "Your details"
+msgstr ""
+
+#: includes/Strings.php:98
+msgid "Your details have been saved."
+msgstr ""
+
+#: includes/Strings.php:107
+msgid "Your password has been changed."
+msgstr ""

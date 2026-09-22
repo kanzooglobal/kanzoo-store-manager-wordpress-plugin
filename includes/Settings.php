@@ -1,0 +1,220 @@
+<?php
+/**
+ * Plugin settings storage.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Reads and writes the single plugin option.
+ *
+ * Everything is stored in one option so that a settings read costs one cached
+ * query, and so that uninstall has exactly one key to consider removing.
+ */
+final class Settings {
+
+	public const OPTION = 'kzsm_settings';
+
+	/**
+	 * Cached settings for this request.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private static ?array $cache = null;
+
+	/**
+	 * Default settings.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function defaults(): array {
+		return array(
+			'enabled'        => true,
+			'route_base'     => 'manage',
+			'allowed_roles'  => array( Capabilities::ROLE ),
+			'block_admin'    => true,
+			'hide_admin_bar' => true,
+			'portal_title'   => __( 'Store Manager', 'kanzoo-store-manager' ),
+			'store_name'     => '',
+			'logo_id'        => 0,
+			'accent_color'   => '#4338ca',
+			'modules'        => array(),
+		);
+	}
+
+	/**
+	 * All settings, merged over the defaults.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function all(): array {
+		if ( null === self::$cache ) {
+			$stored = get_option( self::OPTION, array() );
+
+			if ( ! is_array( $stored ) ) {
+				$stored = array();
+			}
+
+			self::$cache = array_merge( self::defaults(), $stored );
+		}
+
+		/**
+		 * Filters the resolved plugin settings.
+		 *
+		 * @param array<string, mixed> $settings Resolved settings.
+		 */
+		return (array) apply_filters( 'kanzoo_store_manager_settings', self::$cache );
+	}
+
+	/**
+	 * A single setting.
+	 *
+	 * @param string $key      Setting key.
+	 * @param mixed  $fallback Value returned when the key is unknown.
+	 *
+	 * @return mixed
+	 */
+	public static function get( string $key, $fallback = null ) {
+		$all = self::all();
+
+		return array_key_exists( $key, $all ) ? $all[ $key ] : $fallback;
+	}
+
+	/**
+	 * Drop the in-request cache.
+	 */
+	public static function flush(): void {
+		self::$cache = null;
+	}
+
+	/**
+	 * Sanitise a partial settings payload.
+	 *
+	 * Only keys present in the payload are returned, so callers can safely
+	 * submit a subset without clearing the rest.
+	 *
+	 * @param array<string, mixed> $values Raw values.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function sanitize( array $values ): array {
+		$clean = array();
+
+		if ( array_key_exists( 'enabled', $values ) ) {
+			$clean['enabled'] = self::to_bool( $values['enabled'] );
+		}
+
+		if ( array_key_exists( 'block_admin', $values ) ) {
+			$clean['block_admin'] = self::to_bool( $values['block_admin'] );
+		}
+
+		if ( array_key_exists( 'hide_admin_bar', $values ) ) {
+			$clean['hide_admin_bar'] = self::to_bool( $values['hide_admin_bar'] );
+		}
+
+		if ( array_key_exists( 'route_base', $values ) ) {
+			$clean['route_base'] = self::sanitize_route_base( (string) $values['route_base'] );
+		}
+
+		if ( array_key_exists( 'portal_title', $values ) ) {
+			$title = sanitize_text_field( (string) $values['portal_title'] );
+
+			$clean['portal_title'] = '' !== $title ? $title : self::defaults()['portal_title'];
+		}
+
+		if ( array_key_exists( 'store_name', $values ) ) {
+			$clean['store_name'] = sanitize_text_field( (string) $values['store_name'] );
+		}
+
+		if ( array_key_exists( 'logo_id', $values ) ) {
+			$clean['logo_id'] = max( 0, (int) $values['logo_id'] );
+		}
+
+		if ( array_key_exists( 'accent_color', $values ) ) {
+			$color = sanitize_hex_color( (string) $values['accent_color'] );
+
+			$clean['accent_color'] = $color ? $color : self::defaults()['accent_color'];
+		}
+
+		if ( array_key_exists( 'allowed_roles', $values ) ) {
+			$clean['allowed_roles'] = self::sanitize_roles( $values['allowed_roles'] );
+		}
+
+		if ( array_key_exists( 'modules', $values ) && is_array( $values['modules'] ) ) {
+			$modules = array();
+
+			foreach ( $values['modules'] as $module_id => $state ) {
+				$module_id = sanitize_key( (string) $module_id );
+
+				if ( '' !== $module_id ) {
+					$modules[ $module_id ] = self::to_bool( $state );
+				}
+			}
+
+			$clean['modules'] = $modules;
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Normalise the portal route base to a safe single path segment.
+	 *
+	 * @param string $value Raw value.
+	 */
+	public static function sanitize_route_base( string $value ): string {
+		$value = trim( $value, "/ \t\n\r\0\x0B" );
+		$value = sanitize_title( $value );
+
+		if ( '' === $value ) {
+			return self::defaults()['route_base'];
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Keep only role slugs that actually exist on this site.
+	 *
+	 * @param mixed $roles Raw roles value.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function sanitize_roles( $roles ): array {
+		if ( ! is_array( $roles ) ) {
+			return array();
+		}
+
+		$existing = array_keys( (array) wp_roles()->roles );
+		$clean    = array();
+
+		foreach ( $roles as $role ) {
+			$role = sanitize_key( (string) $role );
+
+			if ( '' !== $role && in_array( $role, $existing, true ) && ! in_array( $role, $clean, true ) ) {
+				$clean[] = $role;
+			}
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Interpret checkbox-ish and JSON-ish truthy values consistently.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	private static function to_bool( $value ): bool {
+		if ( is_string( $value ) ) {
+			return in_array( strtolower( $value ), array( '1', 'true', 'yes', 'on' ), true );
+		}
+
+		return (bool) $value;
+	}
+}

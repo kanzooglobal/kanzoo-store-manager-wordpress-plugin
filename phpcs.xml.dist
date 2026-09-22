@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<ruleset name="Kanzoo Store Manager">
+	<description>WordPress coding standards and PHP cross-version compatibility.</description>
+
+	<file>kanzoo-store-manager.php</file>
+	<file>uninstall.php</file>
+	<file>includes</file>
+	<file>modules</file>
+	<file>templates</file>
+	<file>tests</file>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+	<arg name="parallel" value="4"/>
+
+	<rule ref="WordPress">
+		<!--
+			The plugin is namespaced, so WordPress's file naming convention for
+			procedural includes does not apply.
+		-->
+		<exclude name="WordPress.Files.FileName"/>
+		<!--
+			Yoda conditions are a stylistic rule that a strict-types codebase
+			with static analysis does not need.
+		-->
+		<exclude name="WordPress.PHP.YodaConditions.NotYoda"/>
+	</rule>
+
+	<!-- Verify the code runs on every PHP version the plugin header claims. -->
+	<config name="testVersion" value="7.4-"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<!-- Text domain and prefix enforcement. -->
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="kanzoo-store-manager"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="kzsm"/>
+				<element value="kanzoo_store_manager"/>
+				<element value="Kanzoo\StoreManager"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.WP.DeprecatedFunctions">
+		<properties>
+			<property name="minimum_wp_version" value="6.0"/>
+		</properties>
+	</rule>
+
+	<!--
+		WooCommerce registers these capabilities at runtime, so WPCS cannot see
+		them. Listing them here keeps the sniff useful: a genuine typo in a
+		capability name is still reported.
+	-->
+	<rule ref="WordPress.WP.Capabilities">
+		<properties>
+			<property name="custom_capabilities" type="array">
+				<element value="edit_products"/>
+				<element value="edit_others_products"/>
+				<element value="edit_private_products"/>
+				<element value="edit_published_products"/>
+				<element value="publish_products"/>
+				<element value="read_private_products"/>
+				<element value="delete_products"/>
+				<element value="delete_private_products"/>
+				<element value="delete_published_products"/>
+				<element value="delete_others_products"/>
+				<element value="assign_product_terms"/>
+				<element value="edit_product_terms"/>
+				<element value="manage_product_terms"/>
+				<element value="edit_shop_orders"/>
+				<element value="edit_others_shop_orders"/>
+				<element value="edit_private_shop_orders"/>
+				<element value="edit_published_shop_orders"/>
+				<element value="read_private_shop_orders"/>
+				<element value="publish_shop_orders"/>
+				<element value="edit_shop_coupons"/>
+				<element value="edit_others_shop_coupons"/>
+				<element value="edit_private_shop_coupons"/>
+				<element value="edit_published_shop_coupons"/>
+				<element value="publish_shop_coupons"/>
+				<element value="read_private_shop_coupons"/>
+				<element value="delete_shop_coupons"/>
+				<element value="delete_private_shop_coupons"/>
+				<element value="delete_published_shop_coupons"/>
+				<element value="delete_others_shop_coupons"/>
+				<element value="view_woocommerce_reports"/>
+				<element value="manage_woocommerce"/>
+				<element value="kzsm_access_manager"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Tests stub WordPress functions deliberately and are not shipped. -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.WP.I18n">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.WP.AlternativeFunctions">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.PHP.NoSilencedErrors">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+</ruleset>

@@ -1,0 +1,150 @@
+# Administrator guide
+
+This guide is for the person who sets the Store Manager up: a site owner,
+developer or agency. The people who use the portal day to day do not need it.
+
+## What the Store Manager is
+
+A private management portal at an address such as `https://yourstore.com/manage/`.
+Whoever runs the shop signs in with their normal WordPress account and works
+there instead of in the WordPress admin.
+
+WooCommerce keeps doing all the actual work. The portal creates no separate
+store database and changes nothing about how the shop functions.
+
+## Turning it on
+
+1. **Check WooCommerce is active.** The plugin needs WooCommerce 7.1 or newer.
+   If it is missing, the plugin shows a notice and does nothing else.
+2. **Activate Kanzoo Store Manager.** Activation creates the Store Manager role,
+   writes default settings and refreshes the site permalinks. It does not create
+   any page and does not change existing content.
+3. **Open WooCommerce → Store Manager.**
+
+### General
+
+- **Enable the Store Manager portal.** When this is off, the portal address
+  returns a normal page-not-found and every portal endpoint refuses access.
+- **Portal address.** One word, letters and dashes, default `manage`. Changing
+  it rebuilds the site permalinks automatically.
+
+If a page or post already uses the same address, the portal wins and that page
+becomes unreachable. The plugin detects this and warns you on the dashboard,
+the plugins screen and its own settings screen. Change one of the two.
+
+If the site is set to **plain permalinks**, the portal falls back to a
+query-string address and still works, but choosing any other permalink setting
+under **Settings → Permalinks** gives it a proper address.
+
+### Branding
+
+The portal is white-label. "Kanzoo" never appears in it.
+
+- **Portal name** — shown in the browser tab and above the navigation. Default
+  "Store Manager".
+- **Store name** — leave empty to use the site title.
+- **Logo** — a wide image around 240 × 56 pixels works best. With no logo the
+  portal shows the store's initials.
+- **Accent colour** — used for buttons, links and highlights. Hover, active and
+  text colours are derived from it automatically, so a light accent still gets
+  readable text on top of it.
+
+### Access
+
+- **Roles with portal access.** A user needs *both* a role on this list *and*
+  the portal access capability, which the Store Manager role has by default.
+  Administrators can always open the portal, whatever this list says, so
+  misconfiguring it cannot lock you out.
+- **WordPress admin.** When on, a portal user who opens `/wp-admin/` is sent
+  back to the portal. Administrators are never affected.
+- **Toolbar.** Hides the WordPress toolbar for portal users on the public site.
+  Administrators keep theirs.
+
+### Modules
+
+Switch portal sections on or off. Switching one off hides it from the navigation
+and makes its endpoints refuse access. It never changes or removes store data.
+
+Sections that are not built yet are not listed. They appear here as they ship.
+
+### Diagnostics
+
+A read-only report of what this site actually contains: WordPress, PHP and
+WooCommerce versions, whether High-Performance Order Storage is on, the active
+theme, active plugins, product types, product taxonomies, which custom field
+systems are installed, which ACF field groups are attached to products and
+variations, the roles on the site and the product meta keys in use.
+
+Use it before turning the product editor on, to decide which custom fields the
+portal should manage. **Nothing listed there is editable in the portal.** A
+custom field becomes editable only when it is explicitly approved.
+
+The report is visible only to administrators. Copy it with the button at the
+bottom when you need to send it to a developer.
+
+## Giving someone access
+
+**Users → Add New**, or edit an existing user, and set their role to **Store
+Manager**. Then send them `https://yourstore.com/manage/`.
+
+They sign in with their normal WordPress username and password. There is no
+second account and no second password.
+
+### What the Store Manager role can do
+
+Manage products and product categories, upload images, view and update orders,
+manage coupons, and see reports.
+
+### What it deliberately cannot do
+
+Install or edit plugins, edit themes, update WordPress, manage users, change
+their own or anyone else's role, change site or WooCommerce settings, or edit
+raw HTML.
+
+That is the point: the person running the shop should not be able to break the
+site while running the shop. Do not give them an administrator account.
+
+## Restoring access if something goes wrong
+
+**If you cannot get into the WordPress admin**, add this to `wp-config.php`:
+
+```php
+define( 'KZSM_DISABLE_ADMIN_BLOCK', true );
+```
+
+That restores admin access for everyone immediately, whatever is saved in the
+settings. Remove it once you have fixed the configuration.
+
+Administrators are never redirected in the first place, so this is only ever
+needed if an administrator account has somehow lost `manage_options`.
+
+**If the portal address returns a 404**, re-save **Settings → Permalinks**.
+
+**If the portal will not load at all**, deactivate the plugin. Deactivation
+stops the portal and changes nothing else. Your shop keeps working exactly as
+before.
+
+## What the plugin does to your data
+
+**On activation** it creates the Store Manager role, writes its own settings and
+refreshes permalinks.
+
+**On deactivation** it stops the portal. Nothing is deleted. Settings, the role
+and every piece of WooCommerce data stay exactly as they were, so switching it
+back on restores the portal with its configuration intact.
+
+**On uninstall** it removes its own settings and the Store Manager role, and
+nothing else. Products, variations, orders, customers, coupons, images and all
+metadata owned by WooCommerce, your theme or any other plugin are untouched.
+
+Users who had the Store Manager role keep their accounts; they simply no longer
+have that role. Reinstalling recreates the role, and you reassign it to them.
+
+## Things worth knowing
+
+- The portal is never cached and never indexed by search engines.
+- Background work is unaffected: scheduled tasks, the REST API, uploads,
+  payment gateway callbacks and WooCommerce webhooks all keep working normally.
+- The portal works with High-Performance Order Storage on or off, and you can
+  switch between them without changing anything here.
+- The portal ignores your theme entirely, so a theme update can never break it.

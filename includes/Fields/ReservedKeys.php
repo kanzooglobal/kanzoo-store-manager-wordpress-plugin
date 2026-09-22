@@ -1,0 +1,110 @@
+<?php
+/**
+ * Meta keys the portal must never expose or write.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Fields;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The hard deny-list.
+ *
+ * The portal works from an allow-list: a field is editable because an
+ * administrator approved it, never because it happens to exist in the database.
+ * This class is the second line of defence — even an approved or filter-added
+ * field is refused if its key belongs to WordPress or WooCommerce internals.
+ */
+final class ReservedKeys {
+
+	/**
+	 * Exact keys that are always refused.
+	 *
+	 * @var array<int, string>
+	 */
+	private const EXACT = array(
+		'_edit_lock',
+		'_edit_last',
+		'_thumbnail_id',
+		'_product_version',
+		'_wp_old_slug',
+		'_wp_old_date',
+		'_wp_page_template',
+		'_wp_attached_file',
+		'_wp_attachment_metadata',
+		'_wc_review_count',
+		'_wc_rating_count',
+		'_wc_average_rating',
+		'_children',
+		'_default_attributes',
+		'_product_attributes',
+		'total_sales',
+	);
+
+	/**
+	 * Key prefixes that are always refused.
+	 *
+	 * @var array<int, string>
+	 */
+	private const PREFIXES = array(
+		'_oembed_',
+		'_transient_',
+		'_site_transient_',
+		'_wp_attachment',
+		'_menu_item_',
+		'_elementor',
+		'_yoast_',
+		'_edd_',
+	);
+
+	/**
+	 * Whether a meta key is refused.
+	 *
+	 * @param string $key Meta key.
+	 */
+	public static function is_reserved( string $key ): bool {
+		$key = trim( $key );
+
+		if ( '' === $key ) {
+			return true;
+		}
+
+		$reserved = in_array( $key, self::EXACT, true );
+
+		if ( ! $reserved ) {
+			foreach ( self::PREFIXES as $prefix ) {
+				if ( 0 === strpos( $key, $prefix ) ) {
+					$reserved = true;
+					break;
+				}
+			}
+		}
+
+		/**
+		 * Filters whether a meta key is refused by the portal.
+		 *
+		 * Integrations should use this to protect their own internal metadata
+		 * from ever being surfaced as an editable field.
+		 *
+		 * @param bool   $reserved Whether the key is refused.
+		 * @param string $key      Meta key.
+		 */
+		return (bool) apply_filters( 'kanzoo_store_manager_is_reserved_meta_key', $reserved, $key );
+	}
+
+	/**
+	 * The keys and prefixes, for display on the diagnostics screen.
+	 *
+	 * @return array{exact: array<int, string>, prefixes: array<int, string>}
+	 */
+	public static function all(): array {
+		return array(
+			'exact'    => self::EXACT,
+			'prefixes' => self::PREFIXES,
+		);
+	}
+}

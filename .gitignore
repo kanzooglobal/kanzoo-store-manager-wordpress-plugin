@@ -1,0 +1,22 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Tooling state
+/.phpunit.cache/
+/.phpcs.cache
+.phpunit.result.cache
+/vendor/squizlabs/php_codesniffer/CodeSniffer.conf
+
+# Local overrides
+phpcs.xml
+phpunit.xml
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+
+# Build output
+/build/
+/dist/
+*.zip
