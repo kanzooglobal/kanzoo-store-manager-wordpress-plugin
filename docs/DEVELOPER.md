@@ -79,13 +79,14 @@ includes/                  Kanzoo\StoreManager\
   Diagnostics/             Live site inspection
   Fields/                  Custom field schema, registry, provider contract
   Rest/                    REST server, controller base, session endpoint
-  Support/                 Logging
+  Support/                 Logging and shared validation
 
 modules/                   Kanzoo\StoreManager\Modules\
   ModuleInterface.php      What a portal section declares
   AbstractModule.php       Defaults
   ModuleRegistry.php       Navigation, routing and availability
   Dashboard/               Dashboard module, service, controller
+  Products/                Products module, query, writer, presenter, options
   Account/                 Account module, service, controller
 
 templates/                 app.php (shell), denied.php
@@ -93,7 +94,7 @@ assets/css/app.css         Design system
 assets/js/                 core/, ui/, views/, app.js, admin.js
 assets/icons/sprite.svg    Icon set
 languages/                 Translation template
-tests/                     Unit tests and WordPress stubs
+tests/                     Unit tests, WordPress stubs, WooCommerce doubles
 bin/make-pot.php           Translation template generator
 docs/                      This guide and the others
 ```
