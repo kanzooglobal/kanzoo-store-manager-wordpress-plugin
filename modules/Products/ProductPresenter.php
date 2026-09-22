@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Media\MediaPresenter;
 use Kanzoo\StoreManager\Permissions;
 
 defined( 'ABSPATH' ) || exit;
@@ -51,6 +52,22 @@ final class ProductPresenter {
 	 * @var array<int, string>
 	 */
 	private const DERIVED_STOCK_STATUS_TYPES = array( 'variable', 'grouped' );
+
+	/**
+	 * Attachment presenter, for the editor's images.
+	 *
+	 * @var MediaPresenter
+	 */
+	private MediaPresenter $media;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param MediaPresenter|null $media Attachment presenter.
+	 */
+	public function __construct( ?MediaPresenter $media = null ) {
+		$this->media = $media ?? new MediaPresenter();
+	}
 
 	/**
 	 * A row for the products table.
@@ -131,12 +148,15 @@ final class ProductPresenter {
 			'soldIndividually' => (bool) $product->get_sold_individually(),
 			'categories'       => array_map( 'intval', (array) $product->get_category_ids() ),
 			'tags'             => $this->tag_names( $product ),
+			'imageId'          => (int) $product->get_image_id(),
+			'galleryIds'       => array_map( 'intval', (array) $product->get_gallery_image_ids() ),
 
 			// Read-only context for the editor.
 			'statusLabel'      => self::status_label( $product->get_status() ),
 			'isOnSale'         => $product->is_on_sale(),
 			'activePrice'      => self::numeric_or_null( $product->get_price() ),
-			'image'            => $this->image( $product ),
+			'image'            => $this->media->item( (int) $product->get_image_id() ),
+			'gallery'          => $this->media->items( array_map( 'intval', (array) $product->get_gallery_image_ids() ) ),
 			'permalink'        => $product->get_permalink(),
 			'version'          => self::version_token( $product ),
 			'updatedAt'        => $modified ? $modified->date( 'c' ) : '',
@@ -192,10 +212,13 @@ final class ProductPresenter {
 			'soldIndividually' => false,
 			'categories'       => array(),
 			'tags'             => array(),
+			'imageId'          => 0,
+			'galleryIds'       => array(),
 			'statusLabel'      => self::status_label( 'draft' ),
 			'isOnSale'         => false,
 			'activePrice'      => null,
 			'image'            => null,
+			'gallery'          => array(),
 			'permalink'        => '',
 			'version'          => '',
 			'updatedAt'        => '',
@@ -356,7 +379,12 @@ final class ProductPresenter {
 	}
 
 	/**
-	 * The product's featured image, or null.
+	 * The product's featured image as a table row needs it, or null.
+	 *
+	 * Deliberately smaller than MediaPresenter::item(): a row needs a thumbnail
+	 * and alternative text, and a page of twenty rows should not carry twenty
+	 * copies of every registered image size. The editor, which shows one
+	 * product, uses the fuller payload.
 	 *
 	 * @param \WC_Product $product Product.
 	 *

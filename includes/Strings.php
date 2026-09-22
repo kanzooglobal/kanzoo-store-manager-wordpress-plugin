@@ -155,6 +155,41 @@ final class Strings {
 			'sectionPricing'              => __( 'Pricing', 'kanzoo-store-manager' ),
 			'sectionInventory'            => __( 'Inventory', 'kanzoo-store-manager' ),
 			'sectionOrganization'         => __( 'Organization', 'kanzoo-store-manager' ),
+			'sectionPhotos'               => __( 'Photos', 'kanzoo-store-manager' ),
+
+			// Photographs. Never "media" or "attachment": the person is
+			// looking at pictures of the thing they are selling.
+			'choosePhoto'                 => __( 'Choose a photo', 'kanzoo-store-manager' ),
+			'replacePhoto'                => __( 'Replace photo', 'kanzoo-store-manager' ),
+			'removePhoto'                 => __( 'Remove photo', 'kanzoo-store-manager' ),
+			'noMainPhoto'                 => __( 'No main photo yet', 'kanzoo-store-manager' ),
+			'extraPhotos'                 => __( 'More photos', 'kanzoo-store-manager' ),
+			'addPhotos'                   => __( 'Add photos', 'kanzoo-store-manager' ),
+			'photosHelp'                  => __( 'The main photo is the one customers see first. The rest appear alongside it on the product page.', 'kanzoo-store-manager' ),
+			'uploadPhoto'                 => __( 'Upload a photo', 'kanzoo-store-manager' ),
+			'uploadFailed'                => __( 'That photo could not be added', 'kanzoo-store-manager' ),
+			'yourPhotos'                  => __( 'Your photos', 'kanzoo-store-manager' ),
+			'searchPhotos'                => __( 'Search photos', 'kanzoo-store-manager' ),
+			'searchPhotosPlaceholder'     => __( 'Search by name…', 'kanzoo-store-manager' ),
+			'useSelected'                 => __( 'Use these', 'kanzoo-store-manager' ),
+			'imageMissing'                => __( 'Preview unavailable', 'kanzoo-store-manager' ),
+			'noPhotosYet'                 => __( 'No photos yet', 'kanzoo-store-manager' ),
+			'noPhotosYetText'             => __( 'Upload a photo and it will be here whenever you need it.', 'kanzoo-store-manager' ),
+			'noPhotosMatch'               => __( 'Nothing matches that search', 'kanzoo-store-manager' ),
+			'noPhotosMatchText'           => __( 'Try a different word, or upload a new photo.', 'kanzoo-store-manager' ),
+			'describePhoto'               => __( 'Describe this photo', 'kanzoo-store-manager' ),
+			'photoDescription'            => __( 'What is in the photo?', 'kanzoo-store-manager' ),
+			'photoDescriptionHelp'        => __( 'Read aloud to customers who cannot see the picture, and used by search engines. A short sentence is enough.', 'kanzoo-store-manager' ),
+			/* translators: %d: the photo's position in the list, counting from one. */
+			'movePhotoEarlier'            => __( 'Move photo %d earlier', 'kanzoo-store-manager' ),
+			/* translators: %d: the photo's position in the list, counting from one. */
+			'movePhotoLater'              => __( 'Move photo %d later', 'kanzoo-store-manager' ),
+			/* translators: %d: the photo's position in the list, counting from one. */
+			'makeMainPhoto'               => __( 'Make photo %d the main one', 'kanzoo-store-manager' ),
+			/* translators: %d: the photo's position in the list, counting from one. */
+			'removePhotoNumbered'         => __( 'Remove photo %d', 'kanzoo-store-manager' ),
+			'save'                        => __( 'Save', 'kanzoo-store-manager' ),
+			'couldNotSave'                => __( 'That could not be saved', 'kanzoo-store-manager' ),
 			'sectionPublishing'           => __( 'Publishing', 'kanzoo-store-manager' ),
 			'productName'                 => __( 'Product name', 'kanzoo-store-manager' ),
 			'productNamePlaceholder'      => __( 'For example, Hand-thrown ceramic mug', 'kanzoo-store-manager' ),

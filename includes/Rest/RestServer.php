@@ -9,6 +9,10 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Rest;
 
+use Kanzoo\StoreManager\Media\MediaController;
+use Kanzoo\StoreManager\Media\MediaLibrary;
+use Kanzoo\StoreManager\Media\MediaPresenter;
+use Kanzoo\StoreManager\Media\MediaUploader;
 use Kanzoo\StoreManager\Plugin;
 
 defined( 'ABSPATH' ) || exit;
@@ -76,6 +80,21 @@ final class RestServer {
 		$this->controllers = array();
 
 		$this->add( new SessionController() );
+
+		/*
+		 * Media is registered here rather than by a module because it is not a
+		 * section of the portal: it has no screen of its own and no navigation
+		 * entry. It is the image picker that products use today and variations
+		 * will use next, so it belongs with the foundation.
+		 */
+		$media_presenter = new MediaPresenter();
+
+		$this->add(
+			new MediaController(
+				new MediaLibrary( $media_presenter ),
+				new MediaUploader( $media_presenter )
+			)
+		);
 
 		foreach ( $this->plugin->modules()->enabled() as $module ) {
 			$module->register_rest( $this );

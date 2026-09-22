@@ -40,10 +40,44 @@ const BLANK = {
   shortDescription: '', description: '', regularPrice: '', salePrice: '', saleFrom: '', saleTo: '',
   sku: '', manageStock: false, stockQuantity: '', stockStatus: 'instock', backorders: 'no',
   lowStockAmount: '', soldIndividually: false, categories: [], tags: [],
+  imageId: 0, galleryIds: [], gallery: [],
   statusLabel: 'Draft', isOnSale: false, image: null, permalink: '', version: '', updatedAt: '',
   supports: { pricing: true, inventory: true, stockStatus: true },
   capabilities: { canEdit: true, canDelete: false }, notice: '',
 };
+
+// Images are inline SVG data urls: the harness needs something that renders in
+// a real browser without shipping binary fixtures into the repository.
+const PHOTO_SUBJECTS = [
+  ['Mug on a windowsill', '#c2410c'], ['Folded linen runner', '#0f766e'],
+  ['Stoneware bowl', '#7c3aed'], ['Beeswax candles', '#b45309'],
+  ['Glass tumbler', '#0369a1'], ['Woven basket', '#4d7c0f'],
+  ['Olive wood board', '#9f1239'], ['Indigo cushion', '#1e40af'],
+];
+
+function photoUrl(label, colour) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="${colour}"/><text x="100" y="105" fill="#fff" font-family="sans-serif" font-size="14" text-anchor="middle">${label}</text></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+function buildPhotos() {
+  return PHOTO_SUBJECTS.map(([label, colour], index) => {
+    const url = photoUrl(label, colour);
+    return {
+      id: 900 + index,
+      url,
+      preview: url,
+      full: url,
+      alt: index % 3 === 0 ? label : '',
+      title: label,
+      filename: label.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.jpg',
+      mime: 'image/jpeg',
+      width: 200,
+      height: 200,
+      uploaded: '2026-09-01T09:00:00+00:00',
+    };
+  });
+}
 
 const NAMES = [
   'Hand-thrown ceramic mug', 'Linen table runner', 'Stoneware serving bowl', 'Beeswax candle set',
@@ -90,6 +124,10 @@ function buildProducts() {
       categories: [Number(CATEGORIES[index % CATEGORIES.length].value)],
       tags: index % 4 === 0 ? ['new'] : index % 4 === 1 ? ['linen', 'summer'] : [],
       isOnSale: onSale,
+      // Every third product ships with photographs so the editor has both
+      // states to show and the tests have both to assert.
+      imageId: index % 3 === 0 ? 900 + (index % 8) : 0,
+      galleryIds: index % 3 === 0 ? [900 + ((index + 1) % 8), 900 + ((index + 2) % 8)] : [],
       image: null,
       permalink: `http://localhost:8765/product/${id}/`,
       version: String(1700000000 + index) + ':' + (managed ? String(quantity) : 'n'),
@@ -103,7 +141,20 @@ function buildProducts() {
 }
 
 let products = buildProducts();
+let photos = buildPhotos();
 let nextId = 500;
+let nextPhotoId = 950;
+
+// Mirrors ProductPresenter: the stored ids are what a save writes, and the
+// resolved records are what the editor renders. Sending only one of the two
+// would let the client quietly depend on the wrong one.
+function withPhotos(p) {
+  return {
+    ...p,
+    image: photos.find(photo => photo.id === p.imageId) || null,
+    gallery: (p.galleryIds || []).map(id => photos.find(photo => photo.id === id)).filter(Boolean),
+  };
+}
 
 function toRow(p) {
   const min = p.isOnSale && p.salePrice ? Number(p.salePrice) : Number(p.regularPrice) || null;
@@ -206,7 +257,7 @@ function handle(method, path, query, body) {
       return { status: 404, payload: { code: 'kzsm_product_not_found', message: 'We could not find that product.', data: { status: 404 } } };
     }
 
-    if (method === 'GET') return { status: 200, payload: { data: products[index] } };
+    if (method === 'GET') return { status: 200, payload: { data: withPhotos(products[index]) } };
 
     if (method === 'PATCH' || method === 'PUT') {
       if (body.version && body.version !== products[index].version) {
@@ -230,7 +281,7 @@ function handle(method, path, query, body) {
       updated.updatedAt = '2026-09-22T12:00:00+00:00';
       products[index] = updated;
 
-      return { status: 200, payload: { data: updated } };
+      return { status: 200, payload: { data: withPhotos(updated) } };
     }
 
     if (method === 'DELETE') {
@@ -258,12 +309,47 @@ function handle(method, path, query, body) {
     const created = { ...BLANK, ...body, id: nextId++, typeLabel: 'Simple product', version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: 'http://localhost:8765/product/new/' };
     created.statusLabel = (STATUSES.find(s => s.value === created.status) || {}).label;
     products.unshift(created);
-    return { status: 200, payload: { data: created } };
+    return { status: 200, payload: { data: withPhotos(created) } };
+  }
+
+  if (path === 'media' && method === 'GET') {
+    const search = String(query.get('search') || '').toLowerCase();
+    const matching = search
+      ? photos.filter(p => p.title.toLowerCase().includes(search) || p.filename.includes(search))
+      : photos;
+    const perPage = Number(query.get('per_page') || 24);
+    const page = Number(query.get('page') || 1);
+
+    return { status: 200, payload: {
+      data: matching.slice((page - 1) * perPage, page * perPage),
+      meta: { pagination: { page, perPage, total: matching.length } },
+    } };
+  }
+
+  if (path === 'media' && method === 'POST') {
+    const created = {
+      ...buildPhotos()[0],
+      id: nextPhotoId++,
+      title: 'Uploaded photo',
+      filename: `uploaded-${nextPhotoId}.jpg`,
+      alt: '',
+    };
+    photos.unshift(created);
+    return { status: 201, payload: { data: created } };
+  }
+
+  const photo = path.match(/^media\/(\d+)$/);
+
+  if (photo && (method === 'PATCH' || method === 'PUT')) {
+    const index = photos.findIndex(p => p.id === Number(photo[1]));
+    if (index === -1) return { status: 404, payload: { code: 'kzsm_invalid_image', message: 'That image is no longer in your library.', data: { status: 404 } } };
+    photos[index] = { ...photos[index], alt: String(body.alt || '') };
+    return { status: 200, payload: { data: photos[index] } };
   }
 
   return null;
 }
 
-function reset() { products = buildProducts(); nextId = 500; }
+function reset() { products = buildProducts(); photos = buildPhotos(); nextId = 500; nextPhotoId = 950; }
 
 module.exports = { handle, reset };

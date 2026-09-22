@@ -525,4 +525,117 @@ final class ProductWriterTest extends TestCase {
 		$this->assertStringContainsString( 'Hand-thrown mug', $copy->get( 'name' ) );
 		$this->assertNotSame( 42, $copy->get_id() );
 	}
+
+	/**
+	 * A product photo may only be an image the person can actually use.
+	 *
+	 * Attachment ids are sequential and not secret, so without this an edit
+	 * could point a product at any post on the site.
+	 */
+	public function test_a_featured_image_must_be_an_image_attachment(): void {
+		WC_Test_State::$attachments[500] = 'image/jpeg';
+		WC_Test_State::$attachments[501] = 'application/pdf';
+
+		$product = $this->existing_product();
+
+		$accepted = $this->writer->update( $product, array( 'imageId' => 500 ), '' );
+		$this->assertInstanceOf( WC_Product::class, $accepted );
+		$this->assertSame( 500, $product->get( 'image_id' ) );
+
+		foreach ( array( 501, 9999, 42 ) as $rejected ) {
+			$fresh  = $this->existing_product();
+			$result = $this->writer->update( $fresh, array( 'imageId' => $rejected ), '' );
+
+			$this->assertInstanceOf( \WP_Error::class, $result, 'Id ' . $rejected . ' should be refused.' );
+			$this->assertArrayHasKey( 'imageId', $result->get_error_data()['fields'] ?? array() );
+		}
+	}
+
+	/**
+	 * Clearing the featured image stores nothing rather than the id zero,
+	 * which would leave a thumbnail reference pointing at no attachment.
+	 */
+	public function test_clearing_the_featured_image_stores_an_empty_value(): void {
+		$product = $this->existing_product( array( 'image_id' => 500 ) );
+
+		$result = $this->writer->update( $product, array( 'imageId' => 0 ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( '', $product->get( 'image_id' ) );
+	}
+
+	/**
+	 * A gallery is a list of distinct, usable images and nothing else.
+	 */
+	public function test_the_gallery_refuses_duplicates_and_unusable_ids(): void {
+		WC_Test_State::$attachments[500] = 'image/jpeg';
+		WC_Test_State::$attachments[502] = 'image/png';
+
+		$accepted = $this->existing_product();
+		$result   = $this->writer->update( $accepted, array( 'galleryIds' => array( 500, 502 ) ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( array( 500, 502 ), $accepted->get( 'gallery_image_ids' ) );
+
+		// The same photo twice is not a refusal: the repeat carries nothing,
+		// so it collapses. A list cut short would lose photos, so it does not.
+		$repeated = $this->existing_product();
+		$this->writer->update( $repeated, array( 'galleryIds' => array( 500, 502, 500 ) ), '' );
+		$this->assertSame( array( 500, 502 ), $repeated->get( 'gallery_image_ids' ) );
+
+		$cases = array(
+			'not an image' => array( 500, 42 ),
+			'too many'     => range( 500, 500 + ProductWriter::MAX_GALLERY ),
+		);
+
+		foreach ( $cases as $label => $ids ) {
+			$fresh  = $this->existing_product();
+			$result = $this->writer->update( $fresh, array( 'galleryIds' => $ids ), '' );
+
+			$this->assertInstanceOf( \WP_Error::class, $result, $label . ' should be refused.' );
+			$this->assertArrayHasKey( 'galleryIds', $result->get_error_data()['fields'] ?? array() );
+			$this->assertArrayNotHasKey( 'gallery_image_ids', $fresh->get_changes(), $label . ' should not have been written.' );
+		}
+	}
+
+	/**
+	 * A save that does not mention the images leaves them alone. This is the
+	 * same promise every other unsent field gets, and the one that matters
+	 * most here: a gallery is not visible from the screen that could clear it.
+	 */
+	public function test_a_save_that_omits_the_images_leaves_them_alone(): void {
+		$product = $this->existing_product(
+			array(
+				'image_id'          => 500,
+				'gallery_image_ids' => array( 501, 502 ),
+			)
+		);
+
+		$this->writer->update( $product, array( 'name' => 'Renamed' ), '' );
+
+		$changes = $product->get_changes();
+
+		$this->assertArrayNotHasKey( 'image_id', $changes );
+		$this->assertArrayNotHasKey( 'gallery_image_ids', $changes );
+		$this->assertSame( 500, $product->get( 'image_id' ) );
+		$this->assertSame( array( 501, 502 ), $product->get( 'gallery_image_ids' ) );
+	}
+
+	/**
+	 * A copy points at the same photographs rather than duplicating the files.
+	 */
+	public function test_a_copy_shares_the_original_photographs(): void {
+		$product = $this->existing_product(
+			array(
+				'image_id'          => 500,
+				'gallery_image_ids' => array( 501, 502 ),
+			)
+		);
+
+		$copy = $this->writer->duplicate( $product );
+
+		$this->assertInstanceOf( WC_Product::class, $copy );
+		$this->assertSame( 500, $copy->get( 'image_id' ) );
+		$this->assertSame( array( 501, 502 ), $copy->get( 'gallery_image_ids' ) );
+	}
 }

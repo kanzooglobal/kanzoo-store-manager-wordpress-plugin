@@ -119,6 +119,16 @@ final class Permissions {
 					? current_user_can( 'edit_products' )
 					: current_user_can( 'edit_post', $object_id );
 
+			/*
+			 * Media is the site's shared library, so the portal defers to the
+			 * capability WordPress already uses for it rather than inventing
+			 * one. upload_files is what grants the media library in wp-admin;
+			 * somebody who does not have it there does not get it here.
+			 */
+			case 'media.read':
+			case 'media.upload':
+				return current_user_can( 'upload_files' );
+
 			case 'products.delete':
 				return null === $object_id
 					? current_user_can( 'delete_products' )

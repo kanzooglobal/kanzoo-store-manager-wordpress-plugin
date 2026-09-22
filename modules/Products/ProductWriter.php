@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Media\MediaLibrary;
+use Kanzoo\StoreManager\Media\MediaPresenter;
 use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Support\Validator;
 
@@ -48,8 +50,14 @@ final class ProductWriter {
 	 * The only fields this writer will ever set.
 	 *
 	 * Anything outside this list is discarded before validation, so no payload
-	 * can reach catalog visibility, the featured flag, the gallery, attributes,
-	 * downloads, shipping class, menu order or arbitrary metadata.
+	 * can reach catalog visibility, the featured flag, attributes, downloads,
+	 * shipping class, menu order or arbitrary metadata.
+	 *
+	 * The two image fields carry ids, not the rendered objects the presenter
+	 * returns under `image` and `gallery`. Reading and writing the same name
+	 * with different shapes would break the client's ability to diff a record
+	 * against what it loaded, which is what keeps a save to one field from
+	 * sending every other.
 	 *
 	 * @var array<int, string>
 	 */
@@ -71,7 +79,34 @@ final class ProductWriter {
 		'soldIndividually',
 		'categories',
 		'tags',
+		'imageId',
+		'galleryIds',
 	);
+
+	/**
+	 * Largest gallery this writer will accept.
+	 *
+	 * A product page with hundreds of images is a mistake rather than a
+	 * catalogue, and an unbounded list is an unbounded number of attachment
+	 * lookups on every save.
+	 */
+	public const MAX_GALLERY = 30;
+
+	/**
+	 * Image library, for checking submitted attachment ids.
+	 *
+	 * @var MediaLibrary
+	 */
+	private MediaLibrary $media;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param MediaLibrary|null $media Image library.
+	 */
+	public function __construct( ?MediaLibrary $media = null ) {
+		$this->media = $media ?? new MediaLibrary( new MediaPresenter() );
+	}
 
 	/**
 	 * Create a product.
@@ -227,6 +262,15 @@ final class ProductWriter {
 		$copy->set_sold_individually( $product->get_sold_individually() );
 		$copy->set_category_ids( $product->get_category_ids() );
 		$copy->set_tag_ids( $product->get_tag_ids() );
+
+		/*
+		 * Images are shared, not duplicated: both products point at the same
+		 * attachments. Copying the files would fill the library with
+		 * near-identical uploads, and a copy made to be edited into a variant
+		 * almost always keeps the same photography.
+		 */
+		$copy->set_image_id( $product->get_image_id() );
+		$copy->set_gallery_image_ids( $product->get_gallery_image_ids() );
 
 		// SKUs are unique, so the copy starts without one rather than with a
 		// guess the store owner did not choose.
@@ -394,6 +438,75 @@ final class ProductWriter {
 		$this->validate_sku( $validator, $fields, $product );
 		$this->validate_term_permissions( $validator, $fields );
 		$this->validate_categories( $validator, $fields );
+		$this->validate_images( $validator, $fields );
+	}
+
+	/**
+	 * Check that the submitted image ids are images this person may use.
+	 *
+	 * Without this, a crafted payload could point a product's featured image at
+	 * any post id on the site: attachment ids are not secret, and WooCommerce's
+	 * setter stores whatever number it is given. The library does the checking
+	 * because it owns what counts as a usable image.
+	 *
+	 * @param Validator            $validator Error collector.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 */
+	private function validate_images( Validator $validator, array $fields ): void {
+		if ( array_key_exists( 'imageId', $fields ) ) {
+			$image_id = (int) $fields['imageId'];
+
+			if ( $image_id > 0 ) {
+				$valid = $this->media->validate_ids( array( $image_id ) );
+
+				if ( is_wp_error( $valid ) ) {
+					$validator->add_error( 'imageId', (string) $valid->get_error_message() );
+				}
+			}
+		}
+
+		if ( ! array_key_exists( 'galleryIds', $fields ) ) {
+			return;
+		}
+
+		if ( ! is_array( $fields['galleryIds'] ) ) {
+			$validator->add_error( 'galleryIds', __( 'Please choose photos from your library.', 'kanzoo-store-manager' ) );
+
+			return;
+		}
+
+		// Refuse rather than truncate, for the same reason categories do.
+		if ( count( $fields['galleryIds'] ) > self::MAX_GALLERY ) {
+			$validator->add_error(
+				'galleryIds',
+				sprintf(
+					/* translators: %s: the largest number of gallery photos allowed. */
+					__( 'A product can have at most %s extra photos.', 'kanzoo-store-manager' ),
+					number_format_i18n( self::MAX_GALLERY )
+				)
+			);
+
+			return;
+		}
+
+		/*
+		 * to_ids collapses a repeated id rather than refusing the save. That
+		 * is not the silent truncation the cap above exists to prevent: the
+		 * second copy of a photo carries no information, so dropping it loses
+		 * the merchant nothing, whereas cutting a list short would lose photos
+		 * they chose.
+		 */
+		$ids = Validator::to_ids( $fields['galleryIds'] );
+
+		if ( array() === $ids ) {
+			return;
+		}
+
+		$valid = $this->media->validate_ids( $ids );
+
+		if ( is_wp_error( $valid ) ) {
+			$validator->add_error( 'galleryIds', (string) $valid->get_error_message() );
+		}
 	}
 
 	/**
@@ -696,6 +809,21 @@ final class ProductWriter {
 
 		if ( array_key_exists( 'tags', $fields ) ) {
 			$product->set_tag_ids( $this->resolve_tag_ids( $fields['tags'], $validator ) );
+		}
+
+		/*
+		 * Null and '' both mean "no featured image". WooCommerce's setter takes
+		 * '' for that, so they are normalised here rather than storing the
+		 * integer zero, which would leave a _thumbnail_id row pointing nowhere.
+		 */
+		if ( array_key_exists( 'imageId', $fields ) ) {
+			$image_id = (int) $fields['imageId'];
+
+			$product->set_image_id( $image_id > 0 ? $image_id : '' );
+		}
+
+		if ( array_key_exists( 'galleryIds', $fields ) ) {
+			$product->set_gallery_image_ids( Validator::to_ids( $fields['galleryIds'] ) );
 		}
 	}
 

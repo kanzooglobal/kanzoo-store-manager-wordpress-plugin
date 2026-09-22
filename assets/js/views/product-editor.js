@@ -20,6 +20,7 @@ import {
 	chip,
 	emptyState,
 	field,
+	iconButton,
 	input,
 	inputGroup,
 	section,
@@ -30,6 +31,7 @@ import {
 	toggle,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
+import { pickImages, editImageDescription } from '../ui/media-picker.js';
 
 /** The fields this editor manages. Nothing outside this list is ever sent. */
 const EDITABLE = [
@@ -50,6 +52,8 @@ const EDITABLE = [
 	'soldIndividually',
 	'categories',
 	'tags',
+	'imageId',
+	'galleryIds',
 ];
 
 /**
@@ -70,29 +74,37 @@ window.addEventListener( 'beforeunload', ( event ) => {
 	event.returnValue = '';
 } );
 
+const UNORDERED = [ 'categories', 'tags' ];
+
 /**
  * Compare two field values for equality.
  *
- * @param {*} a First value.
- * @param {*} b Second value.
+ * Whether order counts depends on the field, and getting it wrong is wrong in
+ * both directions. Categories and tags are sets: un-ticking a category and
+ * ticking it again puts it back at the end of the array, and treating that as
+ * a change leaves the editor dirty with nothing to save. The gallery is a
+ * sequence: its order is the order customers see the photographs in, so moving
+ * one is exactly the change the person just made.
+ *
+ * @param {*}      a   First value.
+ * @param {*}      b   Second value.
+ * @param {string} key Field the values belong to.
  *
  * @return {boolean} True when they are the same.
  */
-function same( a, b ) {
+function same( a, b, key = '' ) {
 	if ( Array.isArray( a ) && Array.isArray( b ) ) {
-		/*
-		 * Categories and tags are sets, not sequences: un-ticking a category
-		 * and ticking it again puts it back at the end of the array, and
-		 * comparing by position would call that a change. The editor would
-		 * then stay dirty with nothing to save, warn about leaving, and
-		 * PATCH a field the person never touched.
-		 */
 		if ( a.length !== b.length ) {
 			return false;
 		}
 
-		const left = a.map( String ).sort();
-		const right = b.map( String ).sort();
+		const left = a.map( String );
+		const right = b.map( String );
+
+		if ( UNORDERED.includes( key ) ) {
+			left.sort();
+			right.sort();
+		}
 
 		return left.every( ( value, index ) => value === right[ index ] );
 	}
@@ -112,7 +124,7 @@ function changedFields( draft, baseline ) {
 	const changes = {};
 
 	EDITABLE.forEach( ( key ) => {
-		if ( ! same( draft[ key ], baseline[ key ] ) ) {
+		if ( ! same( draft[ key ], baseline[ key ], key ) ) {
 			changes[ key ] = draft[ key ];
 		}
 	} );
@@ -586,6 +598,194 @@ export default {
 		 */
 		const canPublish = options.editableStatuses.some( ( choice ) => 'publish' === choice.value );
 
+		// ---------------------------------------------------------------
+		// Photographs
+		// ---------------------------------------------------------------
+
+		/*
+		 * The editor holds the full image records so it can show what it has
+		 * without a second request, while `imageId` and `galleryIds` remain the
+		 * only things it saves. Keeping the two apart is what lets the save
+		 * diff work: a record the client renders is not a field it writes.
+		 */
+		let featured = baseline.image;
+		let gallery = Array.isArray( baseline.gallery ) ? baseline.gallery.slice() : [];
+
+		const featuredSlot = el( 'div', { class: 'kzsm-photo' } );
+		const gallerySlot = el( 'div', { class: 'kzsm-photo-grid' } );
+
+		/**
+		 * Redraw the main photograph and its controls.
+		 */
+		const renderFeatured = () => {
+			const chooseLabel = featured ? strings.replacePhoto : strings.choosePhoto;
+
+			replaceChildren(
+				featuredSlot,
+				featured
+					? el(
+						'div',
+						{ class: 'kzsm-photo__frame' },
+						el( 'img', { src: featured.preview || featured.url, alt: featured.alt || '' } )
+					)
+					: el(
+						'div',
+						{ class: 'kzsm-photo__frame kzsm-photo__frame--empty' },
+						icon( 'image' ),
+						el( 'span', {}, strings.noMainPhoto )
+					),
+				el(
+					'div',
+					{ class: 'kzsm-photo__actions' },
+					button( {
+						label: chooseLabel,
+						variant: 'secondary',
+						iconName: 'image',
+						onClick: async () => {
+							const picked = await pickImages( context, { title: chooseLabel } );
+
+							if ( picked ) {
+								featured = picked[ 0 ];
+								change( 'imageId', featured.id );
+								renderFeatured();
+							}
+						},
+					} ),
+					featured
+						? button( {
+							label: strings.describePhoto,
+							variant: 'ghost',
+							onClick: async () => {
+								const updated = await editImageDescription( context, featured );
+
+								if ( updated ) {
+									featured = updated;
+									renderFeatured();
+								}
+							},
+						} )
+						: null,
+					featured
+						? button( {
+							label: strings.removePhoto,
+							variant: 'ghost',
+							iconName: 'close',
+							onClick: () => {
+								featured = null;
+								change( 'imageId', 0 );
+								renderFeatured();
+							},
+						} )
+						: null
+				)
+			);
+		};
+
+		/**
+		 * Redraw the extra photographs.
+		 */
+		const renderGallery = () => {
+			const commit = () => {
+				change( 'galleryIds', gallery.map( ( item ) => item.id ) );
+				renderGallery();
+			};
+
+			replaceChildren(
+				gallerySlot,
+				gallery.map( ( item, index ) =>
+					el(
+						'div',
+						{ class: 'kzsm-photo-grid__item' },
+						el( 'img', { src: item.url, alt: item.alt || '' } ),
+						el(
+							'div',
+							{ class: 'kzsm-photo-grid__actions' },
+							/*
+							 * Order matters on a product page, so the gallery
+							 * can be reordered without dragging: a drag is hard
+							 * on a touch screen and impossible from a keyboard.
+							 */
+							iconButton( {
+								label: sprintf( strings.movePhotoEarlier, index + 1 ),
+								iconName: 'chevron-left',
+								disabled: index === 0,
+								onClick: () => {
+									gallery.splice( index - 1, 0, gallery.splice( index, 1 )[ 0 ] );
+									commit();
+								},
+							} ),
+							iconButton( {
+								label: sprintf( strings.movePhotoLater, index + 1 ),
+								iconName: 'chevron-right',
+								disabled: index === gallery.length - 1,
+								onClick: () => {
+									gallery.splice( index + 1, 0, gallery.splice( index, 1 )[ 0 ] );
+									commit();
+								},
+							} ),
+							iconButton( {
+								label: sprintf( strings.makeMainPhoto, index + 1 ),
+								iconName: 'star',
+								onClick: () => {
+									const promoted = gallery.splice( index, 1 )[ 0 ];
+
+									if ( featured ) {
+										gallery.push( featured );
+									}
+
+									featured = promoted;
+									change( 'imageId', featured.id );
+									renderFeatured();
+									commit();
+								},
+							} ),
+							iconButton( {
+								label: sprintf( strings.removePhotoNumbered, index + 1 ),
+								iconName: 'close',
+								onClick: () => {
+									gallery.splice( index, 1 );
+									commit();
+								},
+							} )
+						)
+					)
+				)
+			);
+
+			gallerySlot.appendChild(
+				button( {
+					label: strings.addPhotos,
+					variant: 'secondary',
+					iconName: 'plus',
+					onClick: async () => {
+						const picked = await pickImages( context, {
+							multiple: true,
+							exclude: gallery.map( ( item ) => item.id ).concat( featured ? [ featured.id ] : [] ),
+						} );
+
+						if ( picked ) {
+							gallery = gallery.concat( picked );
+							commit();
+						}
+					},
+				} )
+			);
+		};
+
+		renderFeatured();
+		renderGallery();
+
+		const photosCard = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				featuredSlot,
+				el( 'p', { class: 'kzsm-label' }, strings.extraPhotos ),
+				gallerySlot,
+				el( 'p', { class: 'kzsm-help' }, strings.photosHelp )
+			),
+		} );
+
 		const statusSelect = select( {
 			id: 'kzsm-status',
 			name: 'status',
@@ -710,6 +910,7 @@ export default {
 				'div',
 				{ class: 'kzsm-editor__side' },
 				section( { title: strings.sectionPublishing, body: publishingCard } ),
+				section( { title: strings.sectionPhotos, body: photosCard } ),
 				section( { title: strings.sectionOrganization, body: organizationCard } )
 			)
 		);

@@ -77,12 +77,12 @@ export function setBusy( node, busy ) {
 /**
  * An icon-only button. Always carries an accessible name.
  *
- * @param {Object} options `iconName`, `label`, `onClick`, `className`.
+ * @param {Object} options `iconName`, `label`, `onClick`, `className`, `disabled`.
  *
  * @return {HTMLElement} Button.
  */
 export function iconButton( options = {} ) {
-	const { iconName, label, onClick, className = '' } = options;
+	const { iconName, label, onClick, className = '', disabled = false } = options;
 
 	return el(
 		'button',
@@ -90,6 +90,7 @@ export function iconButton( options = {} ) {
 			class: `kzsm-icon-button${ className ? ' ' + className : '' }`,
 			type: 'button',
 			'aria-label': label,
+			disabled,
 			onClick,
 		},
 		icon( iconName )

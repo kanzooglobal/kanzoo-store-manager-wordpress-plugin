@@ -47,6 +47,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $skus = array();
 
 	/**
+	 * Image attachments by id, as `[id => mime]`.
+	 *
+	 * @var array<int, string>
+	 */
+	public static array $attachments = array();
+
+	/**
 	 * Options.
 	 *
 	 * @var array<string, mixed>
@@ -64,17 +71,18 @@ final class WC_Test_State { // phpcs:ignore
 	 * Restore a clean slate.
 	 */
 	public static function reset(): void {
-		self::$products   = array();
-		self::$type_terms = array();
-		self::$terms      = array();
-		self::$skus       = array();
-		self::$next_id    = 1000;
+		self::$products    = array();
+		self::$type_terms  = array();
+		self::$terms       = array();
+		self::$skus        = array();
+		self::$attachments = array();
+		self::$next_id     = 1000;
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
 			'woocommerce_notify_no_stock_amount'  => 0,
 		);
 
-		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms', 'assign_product_terms' );
+		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms', 'assign_product_terms', 'read_post', 'upload_files' );
 	}
 
 	/**
@@ -201,6 +209,7 @@ if ( ! class_exists( 'WC_Product' ) ) {
 				'category_ids'      => array(),
 				'tag_ids'           => array(),
 				'image_id'          => 0,
+				'gallery_image_ids' => array(),
 				'date_modified'     => null,
 			);
 		}
@@ -798,6 +807,10 @@ if ( ! function_exists( 'get_post_type' ) ) {
 	 * @return string|false
 	 */
 	function get_post_type( $id = 0 ) {
+		if ( isset( WC_Test_State::$attachments[ (int) $id ] ) ) {
+			return 'attachment';
+		}
+
 		$product = WC_Test_State::$products[ (int) $id ] ?? null;
 
 		if ( ! $product ) {
@@ -805,6 +818,19 @@ if ( ! function_exists( 'get_post_type' ) ) {
 		}
 
 		return 'variation' === $product->get_type() ? 'product_variation' : 'product';
+	}
+}
+
+if ( ! function_exists( 'get_post_mime_type' ) ) {
+	/**
+	 * The mime type of an attachment.
+	 *
+	 * @param int $id Post id.
+	 *
+	 * @return string|false
+	 */
+	function get_post_mime_type( $id = 0 ) {
+		return WC_Test_State::$attachments[ (int) $id ] ?? false;
 	}
 }
 

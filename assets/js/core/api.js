@@ -103,8 +103,18 @@ export class Api {
 		};
 
 		if ( body !== undefined ) {
-			init.headers[ 'Content-Type' ] = 'application/json';
-			init.body = JSON.stringify( body );
+			/*
+			 * A file upload is sent as multipart, and the browser has to set
+			 * the Content-Type itself: the header carries the boundary marker
+			 * that separates the parts, and a hand-written one would leave the
+			 * server unable to find where the file begins.
+			 */
+			if ( typeof FormData !== 'undefined' && body instanceof FormData ) {
+				init.body = body;
+			} else {
+				init.headers[ 'Content-Type' ] = 'application/json';
+				init.body = JSON.stringify( body );
+			}
 		}
 
 		let response;

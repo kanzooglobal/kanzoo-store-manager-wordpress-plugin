@@ -1,0 +1,100 @@
+<?php
+/**
+ * Attachment payloads for the portal.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Media;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Turns an attachment into the small, fixed payload the portal needs.
+ *
+ * WordPress attachment metadata is large, nested and full of things a store
+ * manager has no use for: every registered image size, EXIF, the original
+ * upload path. The editor needs a thumbnail to show, a larger preview to open,
+ * alternative text to edit and a filename to recognise, so that is all this
+ * sends. Keeping the payload fixed also means a plugin that adds image sizes
+ * cannot change the size of every media response.
+ */
+final class MediaPresenter {
+
+	/**
+	 * The size shown in a grid or beside a product row.
+	 */
+	public const SIZE_THUMBNAIL = 'thumbnail';
+
+	/**
+	 * The size shown in the editor's image panel.
+	 */
+	public const SIZE_PREVIEW = 'medium';
+
+	/**
+	 * Present one attachment, or null when it is not a usable image.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function item( int $attachment_id ): ?array {
+		if ( $attachment_id <= 0 || 'attachment' !== get_post_type( $attachment_id ) ) {
+			return null;
+		}
+
+		$mime = (string) get_post_mime_type( $attachment_id );
+
+		if ( 0 !== strpos( $mime, 'image/' ) ) {
+			return null;
+		}
+
+		$thumbnail = wp_get_attachment_image_src( $attachment_id, self::SIZE_THUMBNAIL );
+		$preview   = wp_get_attachment_image_src( $attachment_id, self::SIZE_PREVIEW );
+		$full      = wp_get_attachment_image_src( $attachment_id, 'full' );
+
+		/*
+		 * An attachment row can outlive its file. Reporting a url of '' rather
+		 * than a broken link lets the editor show its placeholder instead of a
+		 * missing-image icon the person cannot do anything about.
+		 */
+		$url = $thumbnail ? (string) $thumbnail[0] : (string) wp_get_attachment_url( $attachment_id );
+
+		return array(
+			'id'       => $attachment_id,
+			'url'      => $url,
+			'preview'  => $preview ? (string) $preview[0] : $url,
+			'full'     => $full ? (string) $full[0] : $url,
+			'alt'      => (string) get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ),
+			'title'    => (string) get_the_title( $attachment_id ),
+			'filename' => (string) wp_basename( (string) get_attached_file( $attachment_id ) ),
+			'mime'     => $mime,
+			'width'    => $full ? (int) $full[1] : 0,
+			'height'   => $full ? (int) $full[2] : 0,
+			'uploaded' => (string) get_post_time( 'c', true, $attachment_id ),
+		);
+	}
+
+	/**
+	 * Present a list of attachment ids, dropping any that are not usable.
+	 *
+	 * @param array<int, int> $attachment_ids Attachment ids, in order.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function items( array $attachment_ids ): array {
+		$items = array();
+
+		foreach ( $attachment_ids as $attachment_id ) {
+			$item = $this->item( (int) $attachment_id );
+
+			if ( null !== $item ) {
+				$items[] = $item;
+			}
+		}
+
+		return $items;
+	}
+}

@@ -30,6 +30,6 @@
 <symbol id="kzsm-icon-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"></circle></symbol>
 <symbol id="kzsm-icon-arrow-right" viewBox="0 0 24 24"><path d="M4.5 12h15"></path><path d="m13.5 6 6 6-6 6"></path></symbol>
 <symbol id="kzsm-icon-dots" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="12" cy="18.5" r="1.4"></circle></symbol>
-<symbol id="kzsm-icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"></rect><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2H6"></path></symbol>
+<symbol id="kzsm-icon-upload" viewBox="0 0 24 24"><path d="M12 16V4"></path><path d="m7.5 8.5 4.5-4.5 4.5 4.5"></path><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path></symbol><symbol id="kzsm-icon-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.15 1 5.85L12 16.9l-5.25 2.8 1-5.85L3.5 9.7l5.9-.9z"></path></symbol><symbol id="kzsm-icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"></rect><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2H6"></path></symbol>
 <symbol id="kzsm-icon-filter" viewBox="0 0 24 24"><path d="M3.5 5.5h17l-6.5 7.5v5.5l-4 2.5V13z"></path></symbol>
 </svg>

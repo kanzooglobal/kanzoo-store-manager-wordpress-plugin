@@ -363,6 +363,112 @@ const pass = (m) => results.push(['ok  ', m]);
   const createdStatus = await page.inputValue('#kzsm-status').catch(() => '');
   createdStatus === 'publish' ? pass('Publish publishes rather than saving a draft') : fail('status after Publish was ' + JSON.stringify(createdStatus));
 
+  // ---- Order matters for photos, not for categories ----
+  // Un-ticking a category and ticking it again is not a change: the set is the
+  // same even though the array order is not. The gallery is the opposite case,
+  // checked below, and getting either backwards is a bug in the other.
+  await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+
+  const firstCategory = '.kzsm-checkbox-list input[type="checkbox"]';
+  await page.check(firstCategory);
+  await page.waitForTimeout(150);
+  const afterTick = await page.textContent('.kzsm-savebar__state');
+
+  await page.uncheck(firstCategory);
+  await page.waitForTimeout(150);
+  const afterUntick = await page.textContent('.kzsm-savebar__state');
+
+  afterTick.includes('Unsaved changes') && afterUntick.includes('All changes saved')
+    ? pass('re-ticking a category leaves the product clean')
+    : fail(`after tick "${afterTick.trim()}", after untick "${afterUntick.trim()}"`);
+
+  // ---- Photographs ----
+  // A product with photos shows them; the editor holds the records but saves
+  // only the ids, so the two must not drift apart.
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+
+  const mainPhoto = await page.getAttribute('.kzsm-photo__frame img', 'src').catch(() => null);
+  mainPhoto && mainPhoto.startsWith('data:image/svg') ? pass('the main photo is shown') : fail('main photo src was ' + String(mainPhoto).slice(0, 40));
+
+  const extraPhotos = (await page.$$('.kzsm-photo-grid__item')).length;
+  extraPhotos === 2 ? pass('the extra photos are shown') : fail('extra photo count was ' + extraPhotos);
+
+  const cleanOnLoad = await page.textContent('.kzsm-savebar__state');
+  cleanOnLoad.includes('All changes saved') ? pass('photos alone do not mark the product unsaved') : fail('save state on load was ' + JSON.stringify(cleanOnLoad));
+
+  // Reordering is available without a drag, which a touch screen and a
+  // keyboard both need.
+  const firstBefore = await page.getAttribute('.kzsm-photo-grid__item:first-child img', 'src');
+  await page.click('.kzsm-photo-grid__item:nth-child(2) .kzsm-photo-grid__actions .kzsm-icon-button:first-child');
+  await page.waitForTimeout(150);
+  const firstAfter = await page.getAttribute('.kzsm-photo-grid__item:first-child img', 'src');
+  firstBefore !== firstAfter ? pass('extra photos can be reordered without dragging') : fail('reordering did not change the order');
+
+  const dirtyAfterReorder = await page.textContent('.kzsm-savebar__state');
+  dirtyAfterReorder.includes('Unsaved changes') ? pass('reordering counts as a change') : fail('after reorder: ' + JSON.stringify(dirtyAfterReorder));
+
+  // Removing the main photo clears it rather than leaving a dangling frame.
+  await page.click('.kzsm-photo__actions .kzsm-button:last-child');
+  await page.waitForTimeout(150);
+  const emptied = await page.isVisible('.kzsm-photo__frame--empty');
+  emptied ? pass('the main photo can be removed') : fail('removing the main photo left the frame filled');
+
+  // The picker lists the library, and a chosen photo becomes the main one.
+  await page.click('.kzsm-photo__actions .kzsm-button:first-child');
+  await page.waitForSelector('.kzsm-media-tile', { timeout: 6000 });
+  const tileCount = (await page.$$('.kzsm-media-tile')).length;
+  tileCount === 8 ? pass('the picker lists the photo library') : fail('picker showed ' + tileCount + ' photos');
+
+  const useButton = page.locator('.kzsm-modal__actions .kzsm-button--primary');
+  await useButton.isDisabled() ? pass('nothing can be used until something is chosen') : fail('the use button was enabled with no selection');
+
+  // A different photo from the one the product started with, so the save has
+  // a real change to send and the assertion below means something.
+  await page.click('.kzsm-media-tile:nth-child(4)');
+  const chosenState = await page.getAttribute('.kzsm-media-tile:nth-child(4)', 'aria-selected');
+  chosenState === 'true' ? pass('choosing a photo marks it selected') : fail('aria-selected was ' + chosenState);
+
+  await useButton.click();
+  await page.waitForTimeout(250);
+  const refilled = await page.isVisible('.kzsm-photo__frame img');
+  refilled ? pass('the chosen photo becomes the main one') : fail('the main photo was not set');
+
+  // Searching the library narrows it, and a search with no matches says so
+  // rather than showing an empty grid.
+  await page.click('.kzsm-photo__actions .kzsm-button:first-child');
+  await page.waitForSelector('.kzsm-media-tile');
+  await page.fill('#kzsm-media-search', 'basket');
+  await page.waitForTimeout(600);
+  const searched = (await page.$$('.kzsm-media-tile')).length;
+  searched === 1 ? pass('the picker can be searched') : fail('search left ' + searched + ' photos');
+
+  await page.fill('#kzsm-media-search', 'zzzznothing');
+  await page.waitForTimeout(600);
+  const pickerEmpty = await page.textContent('.kzsm-modal .kzsm-empty__title').catch(() => '');
+  pickerEmpty.includes('Nothing matches') ? pass('an empty picker search says so') : fail('picker empty title was ' + JSON.stringify(pickerEmpty));
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const pickerClosed = !(await page.isVisible('.kzsm-modal'));
+  pickerClosed ? pass('Escape closes the picker') : fail('Escape left the picker open');
+
+  // A save sends the ids, never the rendered records.
+  let savedBody = null;
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') savedBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/100');
+
+  savedBody && Array.isArray(savedBody.galleryIds) && typeof savedBody.imageId === 'number'
+    && !('gallery' in savedBody) && !('image' in savedBody) && !('name' in savedBody)
+    ? pass('saving sends only the changed photo ids, not the rendered records')
+    : fail('saved body was ' + JSON.stringify(savedBody));
+
   // ---- Conditional inventory controls ----
   const trackedHiddenBefore = await page.isHidden('#kzsm-stockQuantity');
   trackedHiddenBefore ? pass('stock quantity hidden while stock is not counted') : fail('stock quantity visible with tracking off');
