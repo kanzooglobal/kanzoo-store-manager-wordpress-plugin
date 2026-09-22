@@ -395,9 +395,22 @@ nothing else. Both halves are enforced independently.
 
 ## Known limitations
 
-- **Phase 1 scope.** Products, inventory, orders, coupons and reports are not
-  implemented yet. Their sections are not registered, so they are absent from
-  navigation rather than present and empty.
+- **Deep pagination is offset-based.** `wc_get_products()` with `paginate`
+  compiles to SQL `OFFSET`, so page 400 of a ten-thousand product catalogue is
+  materially slower than page 1 even at twenty rows. Acceptable because nobody
+  pages that far by hand; if a future screen needs it, keyset pagination on the
+  product lookup table is the escape hatch.
+- **Sorting by SKU is not offered.** It needs its own lookup-table clause, and
+  on WooCommerce 7.1 that column carries no index, so the sort would scan. Stock
+  quantity is offered instead, which is indexed.
+- **Descriptions are plain text areas.** Existing markup is shown and preserved
+  exactly as it is, rather than risking a rich text editor rewriting somebody's
+  hand-written HTML. A proper editor arrives with the rich text custom field
+  type in Phase 3.
+- **Phase 2 scope.** Inventory, orders, coupons and reports are not implemented
+  yet. Their sections are not registered, so they are absent from navigation
+  rather than present and empty. Product media, galleries and custom fields are
+  Phase 3; attributes and variations are Phase 4.
 - **No revenue metrics yet.** The dashboard shows operational counts only.
   Sales, net sales, average order value and date ranges arrive in Phase 8, built
   on WooCommerce's own reporting data so the figures match what WooCommerce
@@ -413,6 +426,3 @@ nothing else. Both halves are enforced independently.
   design. A plugin that expects to inject frontend assets everywhere will not
   run inside the portal; use `kanzoo_store_manager_head` and
   `kanzoo_store_manager_footer`.
-- **Confirmation dialogs.** `assets/js/ui/modal.js` is a design-system primitive
-  with no consumer yet; the first destructive action that uses it lands in
-  Phase 2.
