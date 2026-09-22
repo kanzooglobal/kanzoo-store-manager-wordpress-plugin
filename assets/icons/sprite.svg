@@ -29,4 +29,7 @@
 <symbol id="kzsm-icon-inbox" viewBox="0 0 24 24"><path d="M20.5 13.5h-5l-1.5 2.5h-4L8.5 13.5h-5"></path><path d="M6.2 4.5h11.6a1.5 1.5 0 0 1 1.35.85l2.35 4.9v7.25A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-7.25l2.35-4.9A1.5 1.5 0 0 1 6.2 4.5z"></path></symbol>
 <symbol id="kzsm-icon-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"></circle></symbol>
 <symbol id="kzsm-icon-arrow-right" viewBox="0 0 24 24"><path d="M4.5 12h15"></path><path d="m13.5 6 6 6-6 6"></path></symbol>
+<symbol id="kzsm-icon-dots" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="12" cy="18.5" r="1.4"></circle></symbol>
+<symbol id="kzsm-icon-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"></rect><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2H6"></path></symbol>
+<symbol id="kzsm-icon-filter" viewBox="0 0 24 24"><path d="M3.5 5.5h17l-6.5 7.5v5.5l-4 2.5V13z"></path></symbol>
 </svg>

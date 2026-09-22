@@ -1,0 +1,875 @@
+/**
+ * Product editor.
+ *
+ * The editor keeps the record it loaded as a baseline and submits only the
+ * fields that actually changed. That is the client half of never overwriting
+ * data this screen does not manage: a save that only moved the sale price
+ * sends only the sale price, so nothing else can be touched even by accident.
+ * The server enforces the same rule independently.
+ */
+
+import { el, icon, replaceChildren } from '../core/dom.js';
+import { sprintf } from '../core/format.js';
+import { ApiError } from '../core/api.js';
+import { getCatalogOptions, invalidateCatalogOptions } from '../core/catalog.js';
+import {
+	alert,
+	button,
+	card,
+	checkbox,
+	chip,
+	emptyState,
+	field,
+	input,
+	inputGroup,
+	section,
+	select,
+	setBusy,
+	setFieldError,
+	textarea,
+	toggle,
+} from '../ui/components.js';
+import { confirmDialog } from '../ui/modal.js';
+
+/** The fields this editor manages. Nothing outside this list is ever sent. */
+const EDITABLE = [
+	'name',
+	'status',
+	'shortDescription',
+	'description',
+	'regularPrice',
+	'salePrice',
+	'saleFrom',
+	'saleTo',
+	'sku',
+	'manageStock',
+	'stockQuantity',
+	'stockStatus',
+	'backorders',
+	'lowStockAmount',
+	'soldIndividually',
+	'categories',
+	'tags',
+];
+
+/**
+ * Whether the editor currently holds unsaved work.
+ *
+ * Module scope so the page-unload warning can read it without the editor
+ * having to register and tear down a listener on every render.
+ */
+let unsavedChanges = false;
+
+window.addEventListener( 'beforeunload', ( event ) => {
+	if ( ! unsavedChanges ) {
+		return;
+	}
+
+	// The browser shows its own wording; assigning returnValue is what asks.
+	event.preventDefault();
+	event.returnValue = '';
+} );
+
+/**
+ * Compare two field values for equality.
+ *
+ * @param {*} a First value.
+ * @param {*} b Second value.
+ *
+ * @return {boolean} True when they are the same.
+ */
+function same( a, b ) {
+	if ( Array.isArray( a ) && Array.isArray( b ) ) {
+		return a.length === b.length && a.every( ( value, index ) => String( value ) === String( b[ index ] ) );
+	}
+
+	return String( a ?? '' ) === String( b ?? '' );
+}
+
+/**
+ * The fields that differ from the loaded record.
+ *
+ * @param {Object} draft    Current values.
+ * @param {Object} baseline Values as loaded.
+ *
+ * @return {Object} Changed fields only.
+ */
+function changedFields( draft, baseline ) {
+	const changes = {};
+
+	EDITABLE.forEach( ( key ) => {
+		if ( ! same( draft[ key ], baseline[ key ] ) ) {
+			changes[ key ] = draft[ key ];
+		}
+	} );
+
+	return changes;
+}
+
+export default {
+	/**
+	 * Page title.
+	 *
+	 * @param {Object} strings Translated strings.
+	 * @param {string} path    Portal path being rendered.
+	 *
+	 * @return {string} Title.
+	 */
+	title( strings, path ) {
+		return String( path || '' ).endsWith( '/new' ) ? strings.addProductTitle : strings.editProductTitle;
+	},
+
+	/**
+	 * Build the page.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Promise<Node>} Page content.
+	 */
+	async render( context ) {
+		const { api, strings, router, shell, toasts, signal, path } = context;
+
+		const isNew = path.endsWith( '/new' );
+		const options = await getCatalogOptions( api, signal );
+
+		let baseline;
+
+		if ( isNew ) {
+			baseline = { ...options.blank };
+		} else {
+			const id = Number.parseInt( path.split( '/' )[ 2 ], 10 );
+
+			if ( ! Number.isInteger( id ) || id <= 0 ) {
+				return this.notFound( context );
+			}
+
+			try {
+				baseline = await api.get( `products/${ id }`, {}, { signal } );
+			} catch ( error ) {
+				if ( error instanceof ApiError && error.status === 404 ) {
+					return this.notFound( context );
+				}
+
+				throw error;
+			}
+		}
+
+		const draft = {};
+
+		EDITABLE.forEach( ( key ) => {
+			draft[ key ] = Array.isArray( baseline[ key ] ) ? baseline[ key ].slice() : baseline[ key ];
+		} );
+
+		const controls = {};
+		const state = { busy: false };
+
+		const stateNode = el( 'span', {} );
+		const stateDot = el( 'span', { class: 'kzsm-dot' } );
+
+		/**
+		 * Whether anything has changed since the last successful save.
+		 *
+		 * @return {boolean} True when there is work to save.
+		 */
+		const isDirty = () => Object.keys( changedFields( draft, baseline ) ).length > 0;
+
+		/**
+		 * Refresh the save bar's state indicator.
+		 */
+		const refreshState = () => {
+			const dirty = isDirty();
+
+			unsavedChanges = dirty;
+			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
+			stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
+		};
+
+		/**
+		 * Record a change and update the indicator.
+		 *
+		 * @param {string} key   Field key.
+		 * @param {*}      value New value.
+		 */
+		const change = ( key, value ) => {
+			draft[ key ] = value;
+			refreshState();
+		};
+
+		/**
+		 * Build a text-like control bound to a field.
+		 *
+		 * @param {string} key     Field key.
+		 * @param {Object} options Control attributes.
+		 *
+		 * @return {HTMLElement} Control.
+		 */
+		const bindInput = ( key, options = {} ) => {
+			const control = input( { id: `kzsm-${ key }`, name: key, value: draft[ key ] ?? '', ...options } );
+
+			control.addEventListener( 'input', () => change( key, control.value ) );
+			controls[ key ] = control;
+
+			return control;
+		};
+
+		/**
+		 * Build a textarea bound to a field.
+		 *
+		 * @param {string} key   Field key.
+		 * @param {number} rows  Visible rows.
+		 *
+		 * @return {HTMLElement} Control.
+		 */
+		const bindTextarea = ( key, rows ) => {
+			const control = textarea( { id: `kzsm-${ key }`, name: key, rows, value: draft[ key ] ?? '' } );
+
+			control.addEventListener( 'input', () => change( key, control.value ) );
+			controls[ key ] = control;
+
+			return control;
+		};
+
+		// ---------------------------------------------------------------
+		// Sections
+		// ---------------------------------------------------------------
+
+		const generalCard = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				field( {
+					id: 'kzsm-name',
+					label: strings.productName,
+					control: bindInput( 'name', { placeholder: strings.productNamePlaceholder, required: true, autocomplete: 'off' } ),
+				} ),
+				field( {
+					id: 'kzsm-shortDescription',
+					label: strings.shortDescription,
+					control: bindTextarea( 'shortDescription', 3 ),
+					help: strings.shortDescriptionHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				field( {
+					id: 'kzsm-description',
+					label: strings.fullDescription,
+					control: bindTextarea( 'description', 10 ),
+					help: strings.fullDescriptionHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} )
+			),
+		} );
+
+		const currency = ( context.bootstrap.currency && context.bootstrap.currency.symbol ) || '';
+
+		const saleFromField = field( {
+			id: 'kzsm-saleFrom',
+			label: strings.saleStarts,
+			control: bindInput( 'saleFrom', { type: 'date' } ),
+		} );
+
+		const saleToField = field( {
+			id: 'kzsm-saleTo',
+			label: strings.saleEnds,
+			control: bindInput( 'saleTo', { type: 'date' } ),
+			help: strings.saleScheduleHelp,
+		} );
+
+		const scheduleGroup = el( 'div', { class: 'kzsm-field-pair' }, saleFromField, saleToField );
+
+		scheduleGroup.hidden = ! ( draft.saleFrom || draft.saleTo );
+
+		const scheduleToggle = toggle( {
+			id: 'kzsm-schedule-sale',
+			label: strings.scheduleSale,
+			checked: Boolean( draft.saleFrom || draft.saleTo ),
+			onChange: ( on ) => {
+				scheduleGroup.hidden = ! on;
+
+				if ( ! on ) {
+					controls.saleFrom.value = '';
+					controls.saleTo.value = '';
+					change( 'saleFrom', '' );
+					change( 'saleTo', '' );
+				}
+			},
+		} );
+
+		const pricingCard = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				el(
+					'div',
+					{ class: 'kzsm-field-pair' },
+					field( {
+						id: 'kzsm-regularPrice',
+						label: strings.regularPrice,
+						control: inputGroup( currency, bindInput( 'regularPrice', { inputmode: 'decimal', autocomplete: 'off' } ) ),
+					} ),
+					field( {
+						id: 'kzsm-salePrice',
+						label: strings.salePrice,
+						control: inputGroup( currency, bindInput( 'salePrice', { inputmode: 'decimal', autocomplete: 'off' } ) ),
+						help: strings.salePriceHelp,
+					} )
+				),
+				scheduleToggle,
+				scheduleGroup
+			),
+		} );
+
+		// Inventory: managing stock and not managing it are different questions,
+		// so only the relevant set of controls is shown.
+		const trackedGroup = el( 'div', { class: 'kzsm-fieldset' } );
+		const untrackedGroup = el( 'div', { class: 'kzsm-fieldset' } );
+
+		replaceChildren(
+			trackedGroup,
+			el(
+				'div',
+				{ class: 'kzsm-field-pair' },
+				field( {
+					id: 'kzsm-stockQuantity',
+					label: strings.stockQuantity,
+					control: bindInput( 'stockQuantity', { type: 'number', step: '1', inputmode: 'numeric' } ),
+				} ),
+				field( {
+					id: 'kzsm-lowStockAmount',
+					label: strings.lowStockThreshold,
+					control: bindInput( 'lowStockAmount', { type: 'number', step: '1', min: '0', inputmode: 'numeric' } ),
+					help: strings.lowStockThresholdHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} )
+			),
+			field( {
+				id: 'kzsm-backorders',
+				label: strings.whenOutOfStock,
+				control: ( () => {
+					const control = select( {
+						id: 'kzsm-backorders',
+						name: 'backorders',
+						value: draft.backorders,
+						choices: options.backorders,
+						onChange: ( value ) => change( 'backorders', value ),
+					} );
+
+					controls.backorders = control;
+
+					return control;
+				} )(),
+			} )
+		);
+
+		replaceChildren(
+			untrackedGroup,
+			field( {
+				id: 'kzsm-stockStatus',
+				label: strings.availability,
+				control: ( () => {
+					const control = select( {
+						id: 'kzsm-stockStatus',
+						name: 'stockStatus',
+						value: draft.stockStatus,
+						choices: options.stockStatuses,
+						onChange: ( value ) => change( 'stockStatus', value ),
+					} );
+
+					controls.stockStatus = control;
+
+					return control;
+				} )(),
+			} )
+		);
+
+		trackedGroup.hidden = ! draft.manageStock;
+		untrackedGroup.hidden = Boolean( draft.manageStock );
+
+		const inventoryCard = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				field( {
+					id: 'kzsm-sku',
+					label: strings.sku,
+					control: bindInput( 'sku', { autocomplete: 'off', spellcheck: 'false' } ),
+					help: strings.skuHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				toggle( {
+					id: 'kzsm-manageStock',
+					label: strings.manageStock,
+					description: strings.manageStockHelp,
+					checked: Boolean( draft.manageStock ),
+					onChange: ( on ) => {
+						trackedGroup.hidden = ! on;
+						untrackedGroup.hidden = on;
+						change( 'manageStock', on );
+					},
+				} ),
+				trackedGroup,
+				untrackedGroup,
+				toggle( {
+					id: 'kzsm-soldIndividually',
+					label: strings.soldIndividually,
+					description: strings.soldIndividuallyHelp,
+					checked: Boolean( draft.soldIndividually ),
+					onChange: ( on ) => change( 'soldIndividually', on ),
+				} )
+			),
+		} );
+
+		// ---------------------------------------------------------------
+		// Side column
+		// ---------------------------------------------------------------
+
+		const categoryList = options.categories.length
+			? el(
+				'div',
+				{ class: 'kzsm-checkbox-list', role: 'group', 'aria-label': strings.categories },
+				options.categories.map( ( category ) =>
+					el(
+						'div',
+						{ class: category.depth > 0 ? 'kzsm-checkbox-list__item--child' : '' },
+						checkbox( {
+							id: `kzsm-category-${ category.value }`,
+							label: category.label,
+							checked: draft.categories.includes( Number( category.value ) ),
+							onChange: ( on ) => {
+								const id = Number( category.value );
+								const next = draft.categories.filter( ( value ) => value !== id );
+
+								if ( on ) {
+									next.push( id );
+								}
+
+								change( 'categories', next );
+							},
+						} )
+					)
+				)
+			)
+			: el( 'p', { class: 'kzsm-help' }, strings.noCategoriesYet );
+
+		const chipsNode = el( 'div', { class: 'kzsm-chips' } );
+
+		/**
+		 * Re-render the tag chips.
+		 */
+		const renderTags = () => {
+			replaceChildren(
+				chipsNode,
+				draft.tags.map( ( name ) =>
+					chip( {
+						label: name,
+						removeLabel: sprintf( strings.removeTag, name ),
+						onRemove: () => {
+							change( 'tags', draft.tags.filter( ( tag ) => tag !== name ) );
+							renderTags();
+						},
+					} )
+				)
+			);
+		};
+
+		const tagInput = input( {
+			id: 'kzsm-tag-input',
+			placeholder: strings.addTag,
+			autocomplete: 'off',
+		} );
+
+		/**
+		 * Add whatever is typed in the tag box.
+		 */
+		const commitTag = () => {
+			const name = tagInput.value.trim().replace( /,+$/, '' ).trim();
+
+			tagInput.value = '';
+
+			if ( ! name || draft.tags.includes( name ) ) {
+				return;
+			}
+
+			change( 'tags', draft.tags.concat( [ name ] ) );
+			renderTags();
+		};
+
+		tagInput.addEventListener( 'keydown', ( event ) => {
+			if ( event.key === 'Enter' || event.key === ',' ) {
+				event.preventDefault();
+				commitTag();
+			}
+		} );
+
+		tagInput.addEventListener( 'blur', commitTag );
+
+		renderTags();
+
+		const organizationCard = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				el( 'div', { class: 'kzsm-field' }, el( 'span', { class: 'kzsm-label' }, strings.categories ), categoryList ),
+				field( {
+					id: 'kzsm-tag-input',
+					label: strings.tags,
+					control: tagInput,
+					help: strings.tagsHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				chipsNode
+			),
+		} );
+
+		const statusSelect = select( {
+			id: 'kzsm-status',
+			name: 'status',
+			value: draft.status,
+			choices: options.editableStatuses,
+			onChange: ( value ) => change( 'status', value ),
+		} );
+
+		controls.status = statusSelect;
+
+		const publishingBody = el(
+			'div',
+			{ class: 'kzsm-fieldset' },
+			isNew
+				? el( 'p', { class: 'kzsm-help' }, strings.newProductPublishingHelp )
+				: field( { id: 'kzsm-status', label: strings.status, control: statusSelect } ),
+			! isNew && baseline.updatedAt
+				? el(
+					'p',
+					{ class: 'kzsm-help' },
+					`${ strings.columnUpdated }: ${ context.formatter.dateTime( baseline.updatedAt ) }`
+				)
+				: null,
+			! isNew && baseline.permalink
+				? el(
+					'a',
+					{ class: 'kzsm-button kzsm-button--ghost kzsm-button--sm', href: baseline.permalink, target: '_blank', rel: 'noopener' },
+					strings.viewProduct
+				)
+				: null
+		);
+
+		const publishingCard = card( { body: publishingBody } );
+
+		// ---------------------------------------------------------------
+		// Save bar
+		// ---------------------------------------------------------------
+
+		/*
+		 * The save bar is sticky, which means it lives outside the form
+		 * element. A type="submit" button out there submits nothing, so the
+		 * press calls save() directly; the form's own submit handler still
+		 * covers pressing Enter inside a field.
+		 */
+		const primaryButton = button( {
+			label: isNew ? strings.publish : strings.update,
+			variant: 'primary',
+			onClick: () => save( {} ),
+		} );
+
+		const draftButton = isNew
+			? button( {
+				label: strings.saveDraft,
+				variant: 'secondary',
+				onClick: () => save( { status: 'draft' } ),
+			} )
+			: null;
+
+		const trashButton =
+			! isNew && baseline.capabilities.canDelete
+				? button( {
+					label: strings.moveToTrash,
+					variant: 'ghost',
+					iconName: 'trash',
+					onClick: () => trash(),
+				} )
+				: null;
+
+		const savebar = el(
+			'div',
+			{ class: 'kzsm-savebar' },
+			el( 'span', { class: 'kzsm-savebar__state', role: 'status' }, stateDot, stateNode ),
+			trashButton,
+			draftButton,
+			primaryButton
+		);
+
+		const conflictSlot = el( 'div', {} );
+
+		const noticeMap = {
+			hasOptions: { title: strings.hasOptionsTitle, text: strings.hasOptionsText },
+			otherType: { title: strings.otherTypeTitle, text: strings.otherTypeText },
+		};
+
+		const form = el(
+			'form',
+			{
+				class: 'kzsm-editor',
+				novalidate: true,
+				onSubmit: ( event ) => {
+					event.preventDefault();
+					save( {} );
+				},
+			},
+			el(
+				'div',
+				{ class: 'kzsm-editor__main' },
+				conflictSlot,
+				baseline.notice && noticeMap[ baseline.notice ]
+					? alert( { tone: 'info', ...noticeMap[ baseline.notice ] } )
+					: null,
+				baseline.priceOutOfDate
+					? alert( { tone: 'warning', title: strings.priceOutOfDateTitle, text: strings.priceOutOfDateText } )
+					: null,
+				section( { title: strings.sectionGeneral, body: generalCard } ),
+				baseline.supports.pricing ? section( { title: strings.sectionPricing, body: pricingCard } ) : null,
+				baseline.supports.inventory ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null
+			),
+			el(
+				'div',
+				{ class: 'kzsm-editor__side' },
+				section( { title: strings.sectionPublishing, body: publishingCard } ),
+				section( { title: strings.sectionOrganization, body: organizationCard } )
+			)
+		);
+
+		const backlink = el(
+			'a',
+			{ class: 'kzsm-backlink', href: router.href( '/products' ), dataset: { path: '/products' } },
+			icon( 'chevron-left', 'kzsm-icon--sm' ),
+			strings.backToProducts
+		);
+
+		const page = el( 'div', { class: 'kzsm-page' }, backlink, form, savebar );
+
+		refreshState();
+
+		// ---------------------------------------------------------------
+		// Behaviour
+		// ---------------------------------------------------------------
+
+		/**
+		 * Clear every field error currently shown.
+		 */
+		const clearErrors = () => {
+			form.querySelectorAll( '.kzsm-field' ).forEach( ( node ) => setFieldError( node, '' ) );
+			replaceChildren( conflictSlot );
+		};
+
+		/**
+		 * Show server-side field errors and focus the first offender.
+		 *
+		 * @param {Object} fields Field errors keyed by field name.
+		 */
+		const applyErrors = ( fields ) => {
+			let focused = false;
+
+			Object.keys( fields || {} ).forEach( ( key ) => {
+				const control = controls[ key ];
+
+				if ( ! control ) {
+					return;
+				}
+
+				setFieldError( control.closest( '.kzsm-field' ), fields[ key ] );
+
+				if ( ! focused ) {
+					control.focus();
+					focused = true;
+				}
+			} );
+		};
+
+		/*
+		 * `save` and `trash` are function declarations so the buttons above can
+		 * reference them; hoisting is deliberate, not accidental.
+		 */
+
+		/**
+		 * Save the product.
+		 *
+		 * @param {Object} overrides Field values to apply before saving, such
+		 *                           as the status a Save draft press implies.
+		 */
+		async function save( overrides ) {
+			if ( state.busy ) {
+				return;
+			}
+
+			Object.keys( overrides || {} ).forEach( ( key ) => {
+				draft[ key ] = overrides[ key ];
+
+				if ( controls[ key ] ) {
+					controls[ key ].value = overrides[ key ];
+				}
+			} );
+
+			clearErrors();
+			state.busy = true;
+			setBusy( primaryButton, true );
+
+			if ( draftButton ) {
+				draftButton.disabled = true;
+			}
+
+			try {
+				let saved;
+
+				if ( isNew ) {
+					const body = {};
+
+					EDITABLE.forEach( ( key ) => {
+						body[ key ] = draft[ key ];
+					} );
+
+					saved = await api.post( 'products', body );
+				} else {
+					const changes = changedFields( draft, baseline );
+
+					if ( Object.keys( changes ).length === 0 ) {
+						return;
+					}
+
+					saved = await api.patch( `products/${ baseline.id }`, { ...changes, version: baseline.version } );
+				}
+
+				invalidateCatalogOptions();
+				unsavedChanges = false;
+
+				if ( isNew ) {
+					toasts.success( strings.productCreated );
+					router.navigate( `/products/${ saved.id }`, { replace: true, force: true } );
+
+					return;
+				}
+
+				baseline = saved;
+
+				EDITABLE.forEach( ( key ) => {
+					draft[ key ] = Array.isArray( saved[ key ] ) ? saved[ key ].slice() : saved[ key ];
+				} );
+
+				refreshState();
+				shell.setTitle( saved.name || strings.editProductTitle );
+				toasts.success( strings.productUpdated );
+			} catch ( error ) {
+				if ( error instanceof ApiError && error.status === 409 ) {
+					replaceChildren(
+						conflictSlot,
+						alert( { tone: 'warning', title: strings.conflictTitle, text: strings.conflictText } )
+					);
+
+					return;
+				}
+
+				if ( error instanceof ApiError && Object.keys( error.fields ).length > 0 ) {
+					applyErrors( error.fields );
+					toasts.error( strings.checkFields );
+
+					return;
+				}
+
+				toasts.error( error.message || strings.genericError );
+			} finally {
+				state.busy = false;
+				setBusy( primaryButton, false );
+
+				if ( draftButton ) {
+					draftButton.disabled = false;
+				}
+			}
+		}
+
+		/**
+		 * Move this product to trash, after confirming.
+		 */
+		async function trash() {
+			const confirmed = await confirmDialog( {
+				title: strings.trashProductTitle,
+				text: sprintf( strings.trashProductText, baseline.name ),
+				confirmLabel: strings.moveToTrash,
+				cancelLabel: strings.cancel,
+				destructive: true,
+			} );
+
+			if ( ! confirmed ) {
+				return;
+			}
+
+			try {
+				await api.request( `products/${ baseline.id }`, { method: 'DELETE' } );
+				unsavedChanges = false;
+				toasts.success( strings.productTrashed );
+				router.navigate( '/products', { force: true } );
+			} catch ( error ) {
+				toasts.error( error.message || strings.genericError );
+			}
+		}
+
+		// Ask before leaving with unsaved work, for in-app navigation.
+		router.setGuard( async () => {
+			if ( ! isDirty() ) {
+				unsavedChanges = false;
+
+				return true;
+			}
+
+			const leave = await confirmDialog( {
+				title: strings.leaveWithoutSavingTitle,
+				text: strings.leaveWithoutSavingText,
+				confirmLabel: strings.leaveWithoutSaving,
+				cancelLabel: strings.keepEditing,
+				destructive: true,
+			} );
+
+			if ( leave ) {
+				unsavedChanges = false;
+			}
+
+			return leave;
+		} );
+
+		if ( ! isNew ) {
+			shell.setTitle( baseline.name || strings.editProductTitle );
+		}
+
+		return page;
+	},
+
+	/**
+	 * The screen shown when a product id does not resolve.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Node} Page content.
+	 */
+	notFound( context ) {
+		const { strings, router } = context;
+
+		return el(
+			'div',
+			{ class: 'kzsm-page' },
+			card( {
+				body: emptyState( {
+					iconName: 'search',
+					title: strings.productNotFoundTitle,
+					text: strings.productNotFoundText,
+					action: button( {
+						label: strings.backToProducts,
+						variant: 'primary',
+						href: router.href( '/products' ),
+						path: '/products',
+					} ),
+				} ),
+			} )
+		);
+	},
+};

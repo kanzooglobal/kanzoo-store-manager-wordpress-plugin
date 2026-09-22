@@ -16,6 +16,8 @@ import { Toasts } from './ui/toast.js';
 import { button, card, emptyState, pageHeader } from './ui/components.js';
 import dashboardView from './views/dashboard.js';
 import accountView from './views/account.js';
+import productsView from './views/products.js';
+import productEditorView from './views/product-editor.js';
 import notFoundView from './views/not-found.js';
 
 /**
@@ -73,10 +75,19 @@ class App {
 	 * @return {Array<Object>} Routes.
 	 */
 	buildRoutes() {
-		return [
+		const sections = new Set( ( this.bootstrap.navigation || [] ).map( ( item ) => item.path ) );
+
+		const routes = [
 			{ test: ( path ) => path === '/' || path === '/dashboard', view: dashboardView },
 			{ test: ( path ) => path === '/account', view: accountView },
 		];
+
+		if ( sections.has( '/products' ) ) {
+			routes.push( { test: ( path ) => path === '/products', view: productsView } );
+			routes.push( { test: ( path ) => /^\/products\/(new|[1-9]\d*)$/.test( path ), view: productEditorView } );
+		}
+
+		return routes;
 	}
 
 	/**
@@ -124,7 +135,7 @@ class App {
 		this.pending = controller;
 
 		this.shell.setActivePath( path );
-		this.shell.setTitle( view.title ? view.title( this.strings ) : '' );
+		this.shell.setTitle( view.title ? view.title( this.strings, path ) : '' );
 		this.shell.setActions( view.actions ? view.actions( this.context( controller.signal, path ) ) : null );
 
 		if ( ! options.initial ) {

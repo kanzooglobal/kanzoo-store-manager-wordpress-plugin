@@ -134,11 +134,13 @@ understands, so the portal still works before permalinks are configured.
 | Address | Screen |
 | --- | --- |
 | `/manage/` | Dashboard |
+| `/manage/products/` | Products list |
+| `/manage/products/new/` | Add product |
+| `/manage/products/{id}/` | Edit product |
 | `/manage/account/` | Account |
 | anything else | Not found (HTTP 404, portal shell) |
 
-Later phases add `/manage/products/`, `/manage/products/new/`,
-`/manage/products/{id}/`, `/manage/inventory/`, `/manage/orders/`,
+Later phases add `/manage/inventory/`, `/manage/orders/`,
 `/manage/orders/{id}/`, `/manage/coupons/`, `/manage/coupons/new/`,
 `/manage/coupons/{id}/` and `/manage/reports/`.
 
@@ -150,9 +152,21 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | --- | --- | --- |
 | `GET` | `/session` | `dashboard.view` |
 | `GET` | `/dashboard` | `dashboard.view` |
+| `GET` | `/products` | `products.read` |
+| `POST` | `/products` | `products.create` |
+| `GET` | `/products/options` | `products.read` |
+| `GET` | `/products/{id}` | `products.edit` on that product |
+| `PATCH`, `PUT`, `POST` | `/products/{id}` | `products.edit` on that product |
+| `DELETE` | `/products/{id}` | `products.delete` on that product |
+| `POST` | `/products/{id}/duplicate` | `products.edit` on the source, plus `products.create` |
 | `GET` | `/profile` | `account.view` |
 | `PATCH`, `PUT`, `POST` | `/profile` | `account.edit` |
 | `POST` | `/profile/password` | `account.edit` |
+
+A route carrying an id in its path uses `permission_for_object()`, not
+`permission_for()`. The latter cannot see the request, so on an object route it
+would silently degrade to a plural capability check and stop defending against a
+request for somebody else's product.
 
 Responses share one envelope:
 
@@ -275,6 +289,79 @@ Planned for Phase 3, on the contract above. The rules it will follow:
 `Diagnostics/SiteInspector` already reports the ACF groups bound to products and
 variations, with each field's key, name, type and whether the editor supports
 it, so this work can be planned against the real site.
+
+## The product write contract
+
+The product editor exists to change a few fields without disturbing anything
+else on the product. Three properties of WooCommerce make that harder than it
+sounds. Each was confirmed by reading WooCommerce's source, and each has a
+guard in `modules/Products/ProductWriter.php`.
+
+**1. Post columns are written as one block.** `WC_Product_Data_Store_CPT::update()`
+checks whether any post-backed property changed and, if so, writes
+`post_content`, `post_excerpt`, `post_title`, `post_status`, `post_name`,
+`menu_order`, `post_password` and `comment_status` in a single `wp_update_post()`
+call, sourced from the in-memory object. So changing only a product's name still
+rewrites its description from whatever was loaded. Guards: the product is loaded
+immediately before it is written, and a version token refuses the save if
+anything changed in between.
+
+**2. An unknown product type silently becomes `simple`.**
+`WC_Product_Factory::get_product_classname()` falls back to `WC_Product_Simple`
+when the class for a type does not exist, and
+`WC_Product_Data_Store_CPT::update_version_and_type()` writes the type term
+whenever the stored slug differs from the loaded object's type. If the plugin
+registering a bespoke type is inactive for a minute — mid-update, say — an
+innocent save would permanently convert that product and orphan everything the
+type owned. Guard: `ProductWriter::assert_type_is_intact()` compares the stored
+`product_type` term with the loaded object and refuses the save when they
+disagree.
+
+**3. Stock moves without touching the modified time.** WooCommerce reduces stock
+when an order is placed, and that write does not bump `post_modified`. A version
+token made only of the modified time would not notice, and an absolute quantity
+from a form opened ten minutes ago would be written straight over real sales.
+Guard: the token is `modifiedTimestamp:stockQuantity`. A change to the stock
+half only blocks the save when the request actually touches stock.
+
+### Partial updates
+
+`ProductWriter::MANAGED` is the complete list of fields this editor will ever
+write. The payload is reduced to that list before anything else happens, which
+is what makes a crafted body unable to reach catalog visibility, the featured
+flag, the gallery, attributes, downloads, the shipping class, menu order or
+arbitrary metadata.
+
+Within that list, only keys actually present in the request are applied, tested
+with `array_key_exists()` against the decoded body — never `isset()` or
+`empty()`. An empty array is a legitimate instruction to remove every category,
+so treating absent and empty as the same thing is precisely how an editor wipes
+a field it never rendered. The REST write routes therefore declare almost no
+`args`: declaring a field would make WordPress materialise it with its default
+and destroy the distinction.
+
+The client cooperates by diffing against the record it loaded and sending only
+what changed, so a save that moved the sale price sends the sale price and
+nothing else. Both halves are enforced independently.
+
+### WooCommerce behaviours the editor does not fight
+
+- Switching stock counting off clears the quantity, the backorder setting and
+  the low-stock threshold, inside `WC_Product::validate_props()`. With counting
+  on, the stock status is derived from the quantity, so the editor hides the
+  availability control in that state rather than offering one WooCommerce will
+  overwrite.
+- A new product with no categories is assigned the store's default category:
+  `update_terms()` runs with `$force` on create and substitutes
+  `default_product_cat` for an empty list.
+- A scheduled sale is started and ended by the daily `woocommerce_scheduled_sales`
+  cron event, not by re-evaluating the schedule per request. Where cron does not
+  run, the price customers pay can disagree with the schedule. The editor
+  detects that and says so rather than hiding it; saving the product
+  recalculates the price.
+- Sale dates are stored as a full day: the start at `00:00:00` and the end at
+  `23:59:59`, matching WooCommerce's own editor. Storing a bare date for the end
+  would finish every scheduled sale a day early.
 
 ## Extension hooks
 

@@ -12,12 +12,21 @@ namespace Kanzoo\StoreManager\Fields;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The hard deny-list.
+ * The hard deny-list for the custom field system.
  *
  * The portal works from an allow-list: a field is editable because an
  * administrator approved it, never because it happens to exist in the database.
- * This class is the second line of defence — even an approved or filter-added
- * field is refused if its key belongs to WordPress or WooCommerce internals.
+ * Within the custom field system this class is the second line of defence —
+ * even an approved or filter-added field is refused if its key belongs to
+ * WordPress or WooCommerce internals.
+ *
+ * Its scope is exactly that and no wider. It is consulted by
+ * `FieldDefinition::from_array()`, which every custom field passes through. It
+ * is deliberately not consulted by the product editor's save path: that path
+ * writes a fixed list of WooCommerce properties through CRUD setters and never
+ * touches a meta key by name, so there is nothing there for a deny-list to
+ * deny. Do not read this class as a guarantee that other code cannot write a
+ * reserved key — `ProductWriter::MANAGED` is what protects that path.
  */
 final class ReservedKeys {
 

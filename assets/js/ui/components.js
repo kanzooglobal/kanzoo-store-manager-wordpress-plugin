@@ -7,6 +7,7 @@
  */
 
 import { el, icon, replaceChildren } from '../core/dom.js';
+import { sprintf } from '../core/format.js';
 
 /**
  * A button.
@@ -452,4 +453,411 @@ export function skeleton( options = {} ) {
 	}
 
 	return el( 'div', { 'aria-hidden': 'true' }, children );
+}
+
+/**
+ * A visually hidden label, for controls whose purpose is clear visually but
+ * not to a screen reader.
+ *
+ * @param {string} text  Label text.
+ * @param {string} forId Control id.
+ *
+ * @return {HTMLElement} Label.
+ */
+export function hiddenLabel( text, forId ) {
+	return el( 'label', { class: 'kzsm-sr-only', for: forId }, text );
+}
+
+/**
+ * A textarea.
+ *
+ * @param {Object} options Standard textarea attributes, plus `value`.
+ *
+ * @return {HTMLElement} Textarea.
+ */
+export function textarea( options = {} ) {
+	const { value = '', ...rest } = options;
+	const node = el( 'textarea', { class: 'kzsm-textarea', ...rest } );
+
+	node.value = value;
+
+	return node;
+}
+
+/**
+ * A select.
+ *
+ * @param {Object} options `id`, `value`, `choices` ([{value, label}]), `onChange`,
+ *                         plus standard attributes.
+ *
+ * @return {HTMLElement} Select.
+ */
+export function select( options = {} ) {
+	const { choices = [], value = '', onChange, ...rest } = options;
+
+	const node = el(
+		'select',
+		{ class: 'kzsm-select', ...rest },
+		choices.map( ( choice ) =>
+			el( 'option', { value: choice.value, selected: String( choice.value ) === String( value ) }, choice.label )
+		)
+	);
+
+	node.value = String( value );
+
+	if ( onChange ) {
+		node.addEventListener( 'change', () => onChange( node.value ) );
+	}
+
+	return node;
+}
+
+/**
+ * A checkbox with a label and optional description.
+ *
+ * @param {Object} options `id`, `label`, `description`, `checked`, `onChange`,
+ *                         plus standard attributes.
+ *
+ * @return {HTMLElement} Labelled checkbox.
+ */
+export function checkbox( options = {} ) {
+	const { id, label, description, checked = false, onChange, ...rest } = options;
+	const control = el( 'input', { type: 'checkbox', id, checked, ...rest } );
+
+	if ( onChange ) {
+		control.addEventListener( 'change', () => onChange( control.checked ) );
+	}
+
+	return el(
+		'label',
+		{ class: 'kzsm-checkbox', for: id },
+		control,
+		el(
+			'span',
+			{ class: 'kzsm-checkbox__text' },
+			label,
+			description ? el( 'span', { class: 'kzsm-checkbox__description' }, description ) : null
+		)
+	);
+}
+
+/**
+ * A switch.
+ *
+ * Rendered as a checkbox so it is a real form control with real keyboard
+ * behaviour; the track is decoration.
+ *
+ * @param {Object} options `id`, `label`, `description`, `checked`, `onChange`.
+ *
+ * @return {HTMLElement} Labelled toggle.
+ */
+export function toggle( options = {} ) {
+	const { id, label, description, checked = false, onChange, ...rest } = options;
+	const control = el( 'input', { type: 'checkbox', id, checked, role: 'switch', ...rest } );
+
+	if ( onChange ) {
+		control.addEventListener( 'change', () => onChange( control.checked ) );
+	}
+
+	return el(
+		'label',
+		{ class: 'kzsm-toggle', for: id },
+		control,
+		el( 'span', { class: 'kzsm-toggle__track', 'aria-hidden': 'true' } ),
+		el(
+			'span',
+			{ class: 'kzsm-checkbox__text' },
+			label,
+			description ? el( 'span', { class: 'kzsm-checkbox__description' }, description ) : null
+		)
+	);
+}
+
+/**
+ * A search field with a leading icon.
+ *
+ * @param {Object} options `id`, `label`, `placeholder`, `value`, `onInput`, `delay`.
+ *
+ * @return {HTMLElement} Search field.
+ */
+export function searchInput( options = {} ) {
+	const { id, label, placeholder = '', value = '', onInput, delay = 300 } = options;
+	const control = input( { id, type: 'search', placeholder, value, autocomplete: 'off' } );
+
+	if ( onInput ) {
+		let timer = null;
+
+		control.addEventListener( 'input', () => {
+			window.clearTimeout( timer );
+			timer = window.setTimeout( () => onInput( control.value ), delay );
+		} );
+
+		// Enter searches immediately rather than waiting out the debounce.
+		control.addEventListener( 'keydown', ( event ) => {
+			if ( event.key === 'Enter' ) {
+				event.preventDefault();
+				window.clearTimeout( timer );
+				onInput( control.value );
+			}
+		} );
+	}
+
+	return el(
+		'div',
+		{ class: 'kzsm-search' },
+		label ? hiddenLabel( label, id ) : null,
+		icon( 'search', 'kzsm-icon--sm' ),
+		control
+	);
+}
+
+/**
+ * A prefixed control, such as a price field showing the currency symbol.
+ *
+ * @param {string}      addon   Prefix text.
+ * @param {HTMLElement} control The input.
+ *
+ * @return {HTMLElement} Group.
+ */
+export function inputGroup( addon, control ) {
+	return el(
+		'div',
+		{ class: 'kzsm-input-group' },
+		el( 'span', { class: 'kzsm-input-group__addon', 'aria-hidden': 'true' }, addon ),
+		control
+	);
+}
+
+/**
+ * A sortable column header button.
+ *
+ * @param {Object} options `label`, `active`, `direction`, `onSort`, `sortLabel`.
+ *
+ * @return {HTMLElement} Header button.
+ */
+export function sortButton( options = {} ) {
+	const { label, active = false, direction = 'asc', onSort, sortLabel } = options;
+
+	return el(
+		'button',
+		{
+			class: 'kzsm-sort',
+			type: 'button',
+			'aria-label': sortLabel,
+			'aria-sort': active ? ( direction === 'asc' ? 'ascending' : 'descending' ) : 'none',
+			onClick: onSort,
+		},
+		label,
+		icon( 'chevron-down', 'kzsm-icon--sm kzsm-sort__arrow' )
+	);
+}
+
+/**
+ * A menu anchored to a trigger button.
+ *
+ * Handles the keyboard contract a menu owes: Escape closes and restores focus,
+ * arrow keys move between items, a click outside dismisses it, and the trigger
+ * reports its state.
+ *
+ * @param {Object} options `label`, `iconName`, `items` ([{label, iconName,
+ *                         onSelect, href, danger}]), `align`.
+ *
+ * @return {HTMLElement} Menu button.
+ */
+export function menuButton( options = {} ) {
+	const { label, iconName = 'dots', items = [], align = 'end' } = options;
+	const menuId = `kzsm-menu-${ ++menuButton.counter }`;
+	let open = false;
+
+	const trigger = el( 'button', {
+		class: 'kzsm-icon-button',
+		type: 'button',
+		'aria-label': label,
+		'aria-haspopup': 'menu',
+		'aria-expanded': 'false',
+		'aria-controls': menuId,
+	} );
+
+	trigger.appendChild( icon( iconName ) );
+
+	const menuItems = items.map( ( item ) => {
+		const attributes = {
+			class: `kzsm-menu__item${ item.danger ? ' kzsm-menu__item--danger' : '' }`,
+			role: 'menuitem',
+			tabindex: '-1',
+		};
+
+		const children = [ item.iconName ? icon( item.iconName, 'kzsm-icon--sm' ) : null, item.label ];
+
+		if ( item.href ) {
+			return el(
+				'a',
+				{
+					...attributes,
+					href: item.href,
+					...( item.path !== undefined ? { dataset: { path: item.path } } : {} ),
+					...( item.external ? { target: '_blank', rel: 'noopener' } : {} ),
+					onClick: () => setOpen( false ),
+				},
+				children
+			);
+		}
+
+		return el(
+			'button',
+			{
+				...attributes,
+				type: 'button',
+				onClick: () => {
+					setOpen( false );
+					item.onSelect();
+				},
+			},
+			children
+		);
+	} );
+
+	const menu = el(
+		'div',
+		{ class: 'kzsm-menu', id: menuId, role: 'menu', hidden: true, 'aria-label': label },
+		menuItems
+	);
+
+	const wrapper = el( 'div', { class: `kzsm-row-menu kzsm-row-menu--${ align }` }, trigger, menu );
+
+	function setOpen( next, focusIndex = 0 ) {
+		if ( open === next ) {
+			return;
+		}
+
+		open = next;
+		menu.hidden = ! next;
+		trigger.setAttribute( 'aria-expanded', next ? 'true' : 'false' );
+
+		if ( next ) {
+			// Flip the menu upwards when it would otherwise run off the bottom.
+			const spaceBelow = window.innerHeight - trigger.getBoundingClientRect().bottom;
+
+			wrapper.classList.toggle( 'kzsm-row-menu--up', spaceBelow < menuItems.length * 40 + 24 );
+			document.addEventListener( 'click', onDocumentClick, true );
+
+			if ( menuItems[ focusIndex ] ) {
+				menuItems[ focusIndex ].focus();
+			}
+		} else {
+			document.removeEventListener( 'click', onDocumentClick, true );
+		}
+	}
+
+	function onDocumentClick( event ) {
+		if ( ! wrapper.contains( event.target ) ) {
+			setOpen( false );
+		}
+	}
+
+	trigger.addEventListener( 'click', ( event ) => {
+		event.stopPropagation();
+		setOpen( ! open );
+	} );
+
+	wrapper.addEventListener( 'keydown', ( event ) => {
+		if ( event.key === 'Escape' && open ) {
+			event.preventDefault();
+			setOpen( false );
+			trigger.focus();
+
+			return;
+		}
+
+		if ( event.key === 'ArrowDown' || event.key === 'ArrowUp' ) {
+			event.preventDefault();
+
+			if ( ! open ) {
+				setOpen( true, event.key === 'ArrowDown' ? 0 : menuItems.length - 1 );
+
+				return;
+			}
+
+			const current = menuItems.indexOf( document.activeElement );
+			const step = event.key === 'ArrowDown' ? 1 : -1;
+			const next = ( current + step + menuItems.length ) % menuItems.length;
+
+			if ( menuItems[ next ] ) {
+				menuItems[ next ].focus();
+			}
+		}
+	} );
+
+	return wrapper;
+}
+
+menuButton.counter = 0;
+
+/**
+ * Page controls for a paginated list.
+ *
+ * @param {Object} options `page`, `perPage`, `total`, `onChange`, `strings`.
+ *
+ * @return {HTMLElement|null} Pagination, or null when there is one page.
+ */
+export function pagination( options = {} ) {
+	const { page = 1, perPage = 20, total = 0, onChange, strings = {} } = options;
+	const totalPages = perPage > 0 ? Math.ceil( total / perPage ) : 0;
+
+	if ( totalPages <= 1 ) {
+		return null;
+	}
+
+	const from = ( page - 1 ) * perPage + 1;
+	const to = Math.min( total, page * perPage );
+
+	return el(
+		'nav',
+		{ class: 'kzsm-pagination', 'aria-label': strings.pagination },
+		el( 'p', { class: 'kzsm-pagination__status', role: 'status' }, sprintf( strings.showingRange, from, to, total ) ),
+		el(
+			'div',
+			{ class: 'kzsm-pagination__controls' },
+			button( {
+				label: strings.previousPage,
+				variant: 'secondary',
+				size: 'sm',
+				iconName: 'chevron-left',
+				disabled: page <= 1,
+				onClick: () => onChange( page - 1 ),
+			} ),
+			el( 'span', { class: 'kzsm-pagination__status' }, sprintf( strings.pageOf, page, totalPages ) ),
+			button( {
+				label: strings.nextPage,
+				variant: 'secondary',
+				size: 'sm',
+				disabled: page >= totalPages,
+				onClick: () => onChange( page + 1 ),
+			} )
+		)
+	);
+}
+
+/**
+ * A removable chip, used for tags.
+ *
+ * @param {Object} options `label`, `removeLabel`, `onRemove`.
+ *
+ * @return {HTMLElement} Chip.
+ */
+export function chip( options = {} ) {
+	const { label, removeLabel, onRemove } = options;
+
+	return el(
+		'span',
+		{ class: 'kzsm-chip' },
+		el( 'span', {}, label ),
+		onRemove
+			? el(
+				'button',
+				{ class: 'kzsm-chip__remove', type: 'button', 'aria-label': removeLabel, onClick: onRemove },
+				icon( 'close', 'kzsm-icon--sm' )
+			)
+			: null
+	);
 }

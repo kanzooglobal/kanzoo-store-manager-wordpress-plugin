@@ -1505,7 +1505,321 @@
 }
 
 /* ==========================================================================
-   11. Animation
+   11. Components — list screens
+   ========================================================================== */
+
+.kzsm-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-3);
+	flex-wrap: wrap;
+	margin-bottom: var(--kzsm-space-4);
+}
+
+.kzsm-toolbar__search {
+	flex: 1 1 260px;
+	min-width: 200px;
+}
+
+.kzsm-toolbar__filters {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-2);
+	flex-wrap: wrap;
+}
+
+.kzsm-toolbar__filters .kzsm-select {
+	width: auto;
+	min-width: 140px;
+	font-size: var(--kzsm-text-sm);
+	min-height: var(--kzsm-control-height-sm);
+	padding-block: 0;
+}
+
+.kzsm-toolbar__count {
+	margin-left: auto;
+	color: var(--kzsm-text-subtle);
+	font-size: var(--kzsm-text-sm);
+	white-space: nowrap;
+}
+
+/* A sortable column header is a button, so it is reachable from the keyboard. */
+.kzsm-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--kzsm-space-1);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	cursor: pointer;
+}
+
+.kzsm-sort:hover {
+	color: var(--kzsm-text);
+}
+
+.kzsm-sort__arrow {
+	opacity: 0;
+	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
+}
+
+.kzsm-sort[aria-sort="ascending"] .kzsm-sort__arrow,
+.kzsm-sort[aria-sort="descending"] .kzsm-sort__arrow,
+.kzsm-sort:hover .kzsm-sort__arrow {
+	opacity: 1;
+}
+
+.kzsm-sort[aria-sort="ascending"],
+.kzsm-sort[aria-sort="descending"] {
+	color: var(--kzsm-text);
+}
+
+.kzsm-sort[aria-sort="descending"] .kzsm-sort__arrow {
+	transform: rotate(180deg);
+}
+
+.kzsm-table__actions {
+	width: 1%;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.kzsm-row-menu {
+	position: relative;
+	display: inline-block;
+}
+
+.kzsm-row-menu .kzsm-menu {
+	top: calc(100% + 4px);
+}
+
+/* Flip upward for the last rows so the menu is not clipped by the page edge. */
+.kzsm-row-menu--up .kzsm-menu {
+	top: auto;
+	bottom: calc(100% + 4px);
+}
+
+.kzsm-pagination {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--kzsm-space-3);
+	flex-wrap: wrap;
+}
+
+.kzsm-pagination__status {
+	color: var(--kzsm-text-muted);
+	font-size: var(--kzsm-text-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.kzsm-pagination__controls {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-2);
+}
+
+/* ==========================================================================
+   12. Components — editor screens
+   ========================================================================== */
+
+.kzsm-editor {
+	display: grid;
+	gap: var(--kzsm-space-6);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+	align-items: start;
+	padding-bottom: var(--kzsm-space-16);
+}
+
+.kzsm-editor__main,
+.kzsm-editor__side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-5);
+	min-width: 0;
+}
+
+.kzsm-editor__side {
+	position: sticky;
+	top: calc(var(--kzsm-topbar-height) + var(--kzsm-space-5));
+}
+
+/* The columns space themselves with gap, so section margins double up. */
+.kzsm-editor__main > .kzsm-section,
+.kzsm-editor__side > .kzsm-section {
+	margin-top: 0;
+}
+
+.kzsm-backlink {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--kzsm-space-1);
+	margin-bottom: var(--kzsm-space-2);
+	color: var(--kzsm-text-muted);
+	font-size: var(--kzsm-text-sm);
+	font-weight: 550;
+}
+
+.kzsm-backlink:hover {
+	color: var(--kzsm-text);
+	text-decoration: none;
+}
+
+.kzsm-fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-4);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.kzsm-field-pair {
+	display: grid;
+	gap: var(--kzsm-space-4);
+	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+/* A control with a fixed prefix or suffix, such as a currency symbol. */
+.kzsm-input-group {
+	display: flex;
+	align-items: stretch;
+}
+
+.kzsm-input-group__addon {
+	display: grid;
+	place-items: center;
+	padding-inline: var(--kzsm-space-3);
+	border: 1px solid var(--kzsm-border-strong);
+	border-right: 0;
+	border-radius: var(--kzsm-radius) 0 0 var(--kzsm-radius);
+	background: var(--kzsm-surface-sunken);
+	color: var(--kzsm-text-muted);
+	font-size: var(--kzsm-text-sm);
+	white-space: nowrap;
+}
+
+.kzsm-input-group .kzsm-input {
+	border-radius: 0 var(--kzsm-radius) var(--kzsm-radius) 0;
+}
+
+/* Keep the focus ring above the addon border. */
+.kzsm-input-group .kzsm-input:focus {
+	position: relative;
+	z-index: 1;
+}
+
+.kzsm-checkbox-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-2);
+	max-height: 260px;
+	overflow-y: auto;
+	padding: var(--kzsm-space-3);
+	border: 1px solid var(--kzsm-border);
+	border-radius: var(--kzsm-radius);
+	background: var(--kzsm-surface-sunken);
+}
+
+.kzsm-checkbox-list__item--child {
+	padding-left: var(--kzsm-space-5);
+}
+
+.kzsm-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-2);
+}
+
+.kzsm-chips:empty {
+	display: none;
+}
+
+.kzsm-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--kzsm-space-1);
+	padding: 3px 3px 3px var(--kzsm-space-3);
+	border: 1px solid var(--kzsm-border);
+	border-radius: var(--kzsm-radius-pill);
+	background: var(--kzsm-surface-sunken);
+	font-size: var(--kzsm-text-sm);
+}
+
+.kzsm-chip__remove {
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--kzsm-text-subtle);
+	cursor: pointer;
+}
+
+.kzsm-chip__remove:hover {
+	background: var(--kzsm-border);
+	color: var(--kzsm-text);
+}
+
+/*
+ * The save bar is pinned to the bottom of the viewport so the save action is
+ * never below the fold on a long form.
+ */
+.kzsm-savebar {
+	position: sticky;
+	bottom: 0;
+	z-index: var(--kzsm-z-topbar);
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-3);
+	flex-wrap: wrap;
+	margin: var(--kzsm-space-6) calc(-1 * var(--kzsm-space-6)) 0;
+	padding: var(--kzsm-space-3) var(--kzsm-space-6);
+	background: color-mix(in srgb, var(--kzsm-surface) 92%, transparent);
+	backdrop-filter: saturate(180%) blur(12px);
+	border-top: 1px solid var(--kzsm-border);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+	.kzsm-savebar {
+		background: var(--kzsm-surface);
+	}
+}
+
+.kzsm-savebar__state {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-2);
+	margin-right: auto;
+	color: var(--kzsm-text-muted);
+	font-size: var(--kzsm-text-sm);
+}
+
+.kzsm-dot {
+	width: 7px;
+	height: 7px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--kzsm-text-subtle);
+}
+
+.kzsm-dot--unsaved {
+	background: var(--kzsm-warning);
+}
+
+.kzsm-dot--saved {
+	background: var(--kzsm-success);
+}
+
+/* ==========================================================================
+   13. Animation
    ========================================================================== */
 
 @keyframes kzsm-spin {
@@ -1539,12 +1853,24 @@
 }
 
 /* ==========================================================================
-   12. Responsive
+   14. Responsive
    ========================================================================== */
 
 @media (max-width: 1100px) {
 	.kzsm-columns {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.kzsm-editor {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/*
+	 * Sticky only works while the side column is beside the main one. Stacked,
+	 * it would pin the publishing panel over the fields being edited.
+	 */
+	.kzsm-editor__side {
+		position: static;
 	}
 }
 
@@ -1577,6 +1903,11 @@
 
 	.kzsm-page {
 		padding: var(--kzsm-space-6) var(--kzsm-space-4) var(--kzsm-space-12);
+	}
+
+	.kzsm-savebar {
+		margin-inline: calc(-1 * var(--kzsm-space-4));
+		padding-inline: var(--kzsm-space-4);
 	}
 }
 
@@ -1623,6 +1954,46 @@
 	}
 
 	.kzsm-modal__actions .kzsm-button {
+		flex: 1;
+	}
+
+	.kzsm-toolbar__search {
+		flex-basis: 100%;
+	}
+
+	.kzsm-toolbar__filters {
+		width: 100%;
+	}
+
+	.kzsm-toolbar__filters .kzsm-select {
+		flex: 1 1 130px;
+		min-width: 0;
+	}
+
+	.kzsm-toolbar__count {
+		margin-left: 0;
+	}
+
+	.kzsm-pagination {
+		justify-content: center;
+	}
+
+	.kzsm-pagination__status {
+		width: 100%;
+		text-align: center;
+	}
+
+	.kzsm-savebar {
+		margin-inline: calc(-1 * var(--kzsm-space-4));
+		padding-inline: var(--kzsm-space-4);
+	}
+
+	.kzsm-savebar__state {
+		width: 100%;
+		margin-right: 0;
+	}
+
+	.kzsm-savebar .kzsm-button {
 		flex: 1;
 	}
 }

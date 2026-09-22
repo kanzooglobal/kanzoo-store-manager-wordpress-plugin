@@ -76,6 +76,50 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Change password successfully | Toast, and the page keeps working without a reload |
 | Six wrong current-password attempts | Locked out for fifteen minutes with a clear message |
 
+### Products list
+
+| Case | Expected |
+| --- | --- |
+| Store with products | Rows match WooCommerce: name, SKU, type, price, stock, status, last updated |
+| Variable product | Price shows a range, and stock reflects the parent, not a variation |
+| Product on sale | Sale price shown with the regular price struck through |
+| Product with no price | "No price set", not a zero |
+| Search by part of a name | Matches |
+| Search by part of a SKU | Matches — this is the case `wc_get_products` alone cannot do |
+| Search matching nothing | "Nothing matches that search", with a working Clear filters that also empties the search box |
+| Store with no products at all | "You have not added any products yet" with Add your first product |
+| Each filter, alone and combined | Narrows correctly; Low stock agrees with WooCommerce's own low-stock emails |
+| Sort by name, price, stock, last updated | Correct order in both directions; price descending orders a variable product by the top of its range |
+| Page 2, then a filter that leaves one page | Returns to page 1 with the real total, not an empty table |
+| A store with 10,000 products | List responds; check the query count does not scale with the page size |
+| Row menu | Edit, Duplicate, View product, Move to trash; keyboard reachable, Escape closes |
+| Trash a product | Confirmation names the product; it disappears and is in the WordPress trash |
+| Duplicate a product | Copy is a draft, has no SKU, and opens in the editor |
+
+### Product editor
+
+| Case | Expected |
+| --- | --- |
+| Open a simple product | Every field matches WooCommerce's own editor |
+| Change one field and save | Only that field changes — verify the others in wp-admin, especially the description |
+| Save with an empty name | Field-level error, nothing saved |
+| Sale price at or above the regular price | Field-level error |
+| Sale ending before it starts | Field-level error |
+| Schedule a sale, then check wp-admin | Start is 00:00:00 and end is 23:59:59 on the chosen days |
+| Duplicate SKU | Field-level error naming the SKU field |
+| Turn stock counting on | Quantity, threshold and backorder controls appear; availability disappears |
+| Turn stock counting off and save | WooCommerce clears the quantity — confirm this is what the interface led the person to expect |
+| Add a tag that does not exist | Created and attached |
+| Remove every category and save | Categories are cleared |
+| Create a product with no category | Lands in the store's default category — WooCommerce's behaviour, not a portal bug |
+| Edit in two tabs, save both | The second save is refused with "Someone else changed this product" |
+| Open a product, sell one through the storefront, then save a stock change | Refused rather than overwriting the sale |
+| Open a variable product | Explains that options carry their own pricing; name, description, categories and status still save |
+| Open a product whose type plugin is deactivated | Save is refused, and the product's type is intact afterwards |
+| Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
+| Edit, then close the tab | Browser asks before unloading |
+| A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
+
 ### Security
 
 | Case | Expected |
@@ -84,6 +128,12 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Same request as a Subscriber | HTTP 403 |
 | Any write without `X-WP-Nonce` | HTTP 403 |
 | `POST /profile` with a `role` or `ID` field | Ignored; role and user unchanged |
+| `PATCH /products/{id}` as a user without `edit_post` on it | HTTP 403 |
+| `PATCH /products/{id}` with `type`, `featured`, `catalogVisibility`, `galleryImageIds`, `menuOrder` or arbitrary meta | All ignored; verify each in wp-admin afterwards |
+| `PATCH /products/{id}` with `categories: [1]` where 1 is a term in another taxonomy | Refused |
+| `PATCH /products/{id}` with `categories: [true]` | Refused, not treated as term 1 |
+| `PATCH /products/{id}` setting `status: publish` as a role without `publish_products` | Field-level refusal |
+| A store name or product name containing `</script>` | Rendered as text; view source and confirm the bootstrap block is not closed early |
 | Product named `<img src=x onerror=alert(1)>` | Rendered as text everywhere it appears |
 | Store name set to a script tag | Rendered as text in the shell |
 | Diagnostics tab as a Store Manager | Not reachable |

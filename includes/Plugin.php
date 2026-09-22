@@ -14,6 +14,7 @@ use Kanzoo\StoreManager\Admin\SettingsPage;
 use Kanzoo\StoreManager\Fields\FieldRegistry;
 use Kanzoo\StoreManager\Modules\Account\AccountModule;
 use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
+use Kanzoo\StoreManager\Modules\Products\ProductsModule;
 use Kanzoo\StoreManager\Modules\ModuleRegistry;
 use Kanzoo\StoreManager\Rest\RestServer;
 
@@ -173,6 +174,7 @@ final class Plugin {
 		$registry = $this->modules();
 
 		$registry->register( new DashboardModule() );
+		$registry->register( new ProductsModule() );
 		$registry->register( new AccountModule() );
 
 		/**

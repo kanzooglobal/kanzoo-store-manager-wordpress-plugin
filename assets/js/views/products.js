@@ -1,0 +1,628 @@
+/**
+ * Products list.
+ *
+ * Filter and search state lives in this module rather than in the URL, so
+ * stepping into a product and coming back returns to the same filtered view.
+ * Changing a filter swaps only the results region, not the whole page, so the
+ * toolbar does not flicker under the person using it.
+ */
+
+import { el, replaceChildren } from '../core/dom.js';
+import { sprintf } from '../core/format.js';
+import { getCatalogOptions } from '../core/catalog.js';
+import {
+	badge,
+	button,
+	card,
+	emptyState,
+	hiddenLabel,
+	menuButton,
+	pagination,
+	searchInput,
+	select,
+	skeleton,
+	sortButton,
+	table,
+	thumbnail,
+} from '../ui/components.js';
+import { confirmDialog } from '../ui/modal.js';
+
+/** Columns the server can sort on without scanning the whole catalogue. */
+const SORTABLE = {
+	name: 'title',
+	price: 'price',
+	stock: 'stock',
+	updatedAt: 'modified',
+};
+
+/** Stock status to badge tone. */
+const STOCK_TONES = {
+	instock: 'success',
+	outofstock: 'danger',
+	onbackorder: 'warning',
+};
+
+/** Post status to badge tone. */
+const STATUS_TONES = {
+	publish: 'success',
+	draft: '',
+	pending: 'warning',
+	private: 'info',
+};
+
+/** List state, deliberately persistent for the lifetime of the page. */
+const state = {
+	page: 1,
+	perPage: 20,
+	search: '',
+	status: '',
+	type: '',
+	category: '',
+	stock: '',
+	orderby: 'modified',
+	order: 'desc',
+};
+
+/**
+ * Whether the person has narrowed the list at all.
+ *
+ * A store with no products needs a different empty state from a search that
+ * matched nothing, and this is how the view tells them apart.
+ *
+ * @return {boolean} True when any filter or search is active.
+ */
+function isFiltered() {
+	return Boolean( state.search || state.status || state.type || state.category || state.stock );
+}
+
+/**
+ * Reset every filter and return to the first page.
+ */
+function clearFilters() {
+	state.page = 1;
+	state.search = '';
+	state.status = '';
+	state.type = '';
+	state.category = '';
+	state.stock = '';
+}
+
+/**
+ * The search and filter controls.
+ *
+ * @param {Object}   context View context.
+ * @param {Object}   options Catalogue options.
+ * @param {Function} refresh Reloads the results region.
+ *
+ * @return {Node} Toolbar.
+ */
+function buildToolbar( context, options, refresh ) {
+	const { strings } = context;
+
+	const filter = ( key, label, choices, allLabel ) =>
+		el(
+			'div',
+			{},
+			hiddenLabel( label, `kzsm-filter-${ key }` ),
+			select( {
+				id: `kzsm-filter-${ key }`,
+				value: state[ key ],
+				choices: [ { value: '', label: allLabel } ].concat( choices ),
+				onChange: ( value ) => {
+					state[ key ] = value;
+					state.page = 1;
+					refresh();
+				},
+			} )
+		);
+
+	return el(
+		'div',
+		{ class: 'kzsm-toolbar' },
+		el(
+			'div',
+			{ class: 'kzsm-toolbar__search' },
+			searchInput( {
+				id: 'kzsm-product-search',
+				label: strings.searchProducts,
+				placeholder: strings.searchProductsPlaceholder,
+				value: state.search,
+				onInput: ( value ) => {
+					if ( value === state.search ) {
+						return;
+					}
+
+					state.search = value;
+					state.page = 1;
+					refresh();
+				},
+			} )
+		),
+		el(
+			'div',
+			{ class: 'kzsm-toolbar__filters' },
+			filter( 'status', strings.filterStatus, options.statuses, strings.allStatuses ),
+			filter( 'type', strings.filterType, options.types, strings.allTypes ),
+			filter( 'category', strings.filterCategory, options.categories, strings.allCategories ),
+			filter( 'stock', strings.filterStock, options.stock, strings.allStock )
+		)
+	);
+}
+
+/**
+ * The product name cell, linking to the editor when it can be opened.
+ *
+ * @param {Object} context View context.
+ * @param {Object} row     Product row.
+ *
+ * @return {Node} Cell contents.
+ */
+function nameCell( context, row ) {
+	const { router, strings } = context;
+	const path = `/products/${ row.id }`;
+
+	const label = row.canEdit
+		? el( 'a', { class: 'kzsm-table__primary', href: router.href( path ), dataset: { path } }, row.name )
+		: el( 'span', { class: 'kzsm-table__primary' }, row.name );
+
+	return el(
+		'div',
+		{},
+		label,
+		row.sku ? el( 'span', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ row.sku }` ) : null
+	);
+}
+
+/**
+ * The price cell, covering a single price, a range and a sale.
+ *
+ * @param {Object} formatter Currency formatter.
+ * @param {Object} strings   Translated strings.
+ * @param {Object} row       Product row.
+ *
+ * @return {Node} Cell contents.
+ */
+function priceCell( formatter, strings, row ) {
+	const { min, max, regular, isOnSale } = row.price;
+
+	if ( min === null && max === null ) {
+		return el( 'span', { class: 'kzsm-table__meta' }, strings.noPrice );
+	}
+
+	if ( min !== null && max !== null && max !== min ) {
+		return el( 'span', {}, `${ formatter.money( min ) } – ${ formatter.money( max ) }` );
+	}
+
+	const current = el( 'span', {}, formatter.money( min ) );
+
+	if ( isOnSale && regular !== null && regular !== min ) {
+		return el( 'span', {}, current, ' ', el( 's', { class: 'kzsm-table__meta' }, formatter.money( regular ) ) );
+	}
+
+	return current;
+}
+
+/**
+ * The stock cell.
+ *
+ * @param {Object} strings Translated strings.
+ * @param {Object} row     Product row.
+ *
+ * @return {Node} Cell contents.
+ */
+function stockCell( strings, row ) {
+	const stock = row.stock;
+
+	if ( stock.status === 'outofstock' ) {
+		return badge( strings.outOfStock, 'danger' );
+	}
+
+	if ( stock.status === 'onbackorder' ) {
+		return badge( stock.statusLabel, 'warning' );
+	}
+
+	/*
+	 * Only an exception gets a badge. Giving every healthy row one trains
+	 * people to stop reading them, which defeats the point of the column.
+	 */
+	if ( ! stock.managed || stock.quantity === null ) {
+		return el( 'span', { class: 'kzsm-table__meta' }, stock.statusLabel );
+	}
+
+	const label = sprintf( strings.unitsInStock, stock.quantity );
+
+	return stock.isLow ? badge( label, 'warning' ) : el( 'span', { class: 'kzsm-table__meta' }, label );
+}
+
+/**
+ * Duplicate a product and open the copy.
+ *
+ * @param {Object} context View context.
+ * @param {Object} row     Product row.
+ */
+async function duplicateProduct( context, row ) {
+	const { api, strings, toasts, router } = context;
+
+	try {
+		const copy = await api.post( `products/${ row.id }/duplicate` );
+
+		toasts.success( strings.productDuplicated );
+		router.navigate( `/products/${ copy.id }` );
+	} catch ( error ) {
+		toasts.error( error.message || strings.genericError );
+	}
+}
+
+/**
+ * Move a product to trash, after confirming.
+ *
+ * @param {Object}   context View context.
+ * @param {Object}   row     Product row.
+ * @param {Function} refresh Reloads the results region.
+ */
+async function trashProduct( context, row, refresh ) {
+	const { api, strings, toasts } = context;
+
+	const confirmed = await confirmDialog( {
+		title: strings.trashProductTitle,
+		text: sprintf( strings.trashProductText, row.name ),
+		confirmLabel: strings.moveToTrash,
+		cancelLabel: strings.cancel,
+		destructive: true,
+	} );
+
+	if ( ! confirmed ) {
+		return;
+	}
+
+	try {
+		await api.request( `products/${ row.id }`, { method: 'DELETE' } );
+		toasts.success( strings.productTrashed );
+		refresh();
+	} catch ( error ) {
+		toasts.error( error.message || strings.genericError );
+	}
+}
+
+/**
+ * The row actions menu.
+ *
+ * @param {Object}   context View context.
+ * @param {Object}   row     Product row.
+ * @param {Function} refresh Reloads the results region.
+ *
+ * @return {Node} Cell contents.
+ */
+function actionsCell( context, row, refresh ) {
+	const { strings, router, bootstrap } = context;
+	const items = [];
+
+	if ( row.canEdit ) {
+		items.push( {
+			label: strings.edit,
+			iconName: 'edit',
+			href: router.href( `/products/${ row.id }` ),
+			path: `/products/${ row.id }`,
+		} );
+
+		if ( bootstrap.capabilities[ 'products.create' ] ) {
+			items.push( {
+				label: strings.duplicate,
+				iconName: 'copy',
+				onSelect: () => duplicateProduct( context, row ),
+			} );
+		}
+	}
+
+	if ( row.permalink ) {
+		items.push( {
+			label: strings.viewProduct,
+			iconName: 'external',
+			href: row.permalink,
+			external: true,
+		} );
+	}
+
+	if ( row.canDelete ) {
+		items.push( {
+			label: strings.moveToTrash,
+			iconName: 'trash',
+			danger: true,
+			onSelect: () => trashProduct( context, row, refresh ),
+		} );
+	}
+
+	return el(
+		'div',
+		{ class: 'kzsm-table__actions' },
+		items.length > 0
+			? menuButton( { label: sprintf( strings.actionsForProduct, row.name ), items } )
+			: null
+	);
+}
+
+/**
+ * The products table.
+ *
+ * @param {Object}        context View context.
+ * @param {Array<Object>} rows    Product rows.
+ * @param {Function}      refresh Reloads the results region.
+ *
+ * @return {Node} Table.
+ */
+function buildTable( context, rows, refresh ) {
+	const { strings, formatter } = context;
+
+	const sortable = ( key, label ) => {
+		const field = SORTABLE[ key ];
+
+		return sortButton( {
+			label,
+			sortLabel: sprintf( strings.sortByColumn, label ),
+			active: state.orderby === field,
+			direction: state.order,
+			onSort: () => {
+				state.order = state.orderby === field && state.order === 'asc' ? 'desc' : 'asc';
+				state.orderby = field;
+				state.page = 1;
+				refresh();
+			},
+		} );
+	};
+
+	return table( {
+		caption: strings.productsTitle,
+		columns: [
+			{
+				key: 'image',
+				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnImage ),
+				nowrap: true,
+				render: ( row ) => thumbnail( row.image ? row.image.url : '', row.image ? row.image.alt : '' ),
+			},
+			{
+				key: 'name',
+				label: sortable( 'name', strings.columnProduct ),
+				render: ( row ) => nameCell( context, row ),
+			},
+			{
+				key: 'type',
+				label: strings.columnType,
+				nowrap: true,
+				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, row.typeLabel ),
+			},
+			{
+				key: 'price',
+				label: sortable( 'price', strings.columnPrice ),
+				numeric: true,
+				nowrap: true,
+				render: ( row ) => priceCell( formatter, strings, row ),
+			},
+			{
+				key: 'stock',
+				label: sortable( 'stock', strings.columnStock ),
+				nowrap: true,
+				render: ( row ) => stockCell( strings, row ),
+			},
+			{
+				key: 'status',
+				label: strings.columnStatus,
+				nowrap: true,
+				render: ( row ) => badge( row.statusLabel, STATUS_TONES[ row.status ] ?? '', true ),
+			},
+			{
+				key: 'updatedAt',
+				label: sortable( 'updatedAt', strings.columnUpdated ),
+				nowrap: true,
+				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, formatter.date( row.updatedAt ) ),
+			},
+			{
+				key: 'actions',
+				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
+				render: ( row ) => actionsCell( context, row, refresh ),
+			},
+		],
+		rows,
+	} );
+}
+
+/**
+ * The results card: a table, or the empty state that fits the situation.
+ *
+ * @param {Object}        context View context.
+ * @param {Array<Object>} rows    Product rows.
+ * @param {Object}        paging  Pagination metadata.
+ * @param {Function}      refresh Reloads the results region.
+ *
+ * @return {Node} Results.
+ */
+function buildResults( context, rows, paging, refresh ) {
+	const { strings, bootstrap, router } = context;
+
+	if ( rows.length === 0 ) {
+		return card( {
+			body: isFiltered()
+				? emptyState( {
+					iconName: 'search',
+					title: strings.noMatchesTitle,
+					text: strings.noMatchesText,
+					action: button( {
+						label: strings.clearFilters,
+						variant: 'secondary',
+						onClick: () => {
+							clearFilters();
+							refresh( { rebuildToolbar: true } );
+						},
+					} ),
+				} )
+				: emptyState( {
+					iconName: 'products',
+					title: strings.noProductsTitle,
+					text: strings.noProductsText,
+					action: bootstrap.capabilities[ 'products.create' ]
+						? button( {
+							label: strings.addFirstProduct,
+							variant: 'primary',
+							iconName: 'plus',
+							href: router.href( '/products/new' ),
+							path: '/products/new',
+						} )
+						: null,
+				} ),
+		} );
+	}
+
+	return el(
+		'div',
+		{ class: 'kzsm-stack' },
+		el(
+			'p',
+			{ class: 'kzsm-toolbar__count', role: 'status' },
+			sprintf(
+				strings.showingRange,
+				( paging.page - 1 ) * paging.perPage + 1,
+				Math.min( paging.total, paging.page * paging.perPage ),
+				paging.total
+			)
+		),
+		card( { flush: true, body: buildTable( context, rows, refresh ) } )
+	);
+}
+
+export default {
+	/**
+	 * Page title.
+	 *
+	 * @param {Object} strings Translated strings.
+	 *
+	 * @return {string} Title.
+	 */
+	title( strings ) {
+		return strings.productsTitle;
+	},
+
+	/**
+	 * Top bar actions.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Node|null} Actions.
+	 */
+	actions( context ) {
+		if ( ! context.bootstrap.capabilities[ 'products.create' ] ) {
+			return null;
+		}
+
+		return button( {
+			label: context.strings.addProduct,
+			variant: 'primary',
+			iconName: 'plus',
+			href: context.router.href( '/products/new' ),
+			path: '/products/new',
+		} );
+	},
+
+	/**
+	 * Build the page.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Promise<Node>} Page content.
+	 */
+	async render( context ) {
+		const { api, strings, signal } = context;
+		const options = await getCatalogOptions( api, signal );
+
+		const region = el( 'div', { class: 'kzsm-stack' } );
+		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
+		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region );
+
+		/**
+		 * Reload the results region in place.
+		 *
+		 * @param {Object} settings `rebuildToolbar` to re-render the controls,
+		 *                          `signal` for the initial render.
+		 */
+		async function refresh( settings = {} ) {
+			if ( settings.rebuildToolbar ) {
+				const rebuilt = buildToolbar( context, options, ( next ) => refresh( next ) );
+
+				page.replaceChild( rebuilt, toolbar );
+				toolbar = rebuilt;
+			}
+
+			region.setAttribute( 'aria-busy', 'true' );
+
+			if ( region.childNodes.length === 0 ) {
+				replaceChildren( region, skeleton( { rows: 8 } ) );
+			}
+
+			try {
+				const { data, meta } = await api.request( 'products', {
+					method: 'GET',
+					params: {
+						page: state.page,
+						per_page: state.perPage,
+						search: state.search,
+						status: state.status,
+						type: state.type,
+						category: state.category,
+						stock: state.stock,
+						orderby: state.orderby,
+						order: state.order,
+					},
+					signal: settings.signal,
+					envelope: true,
+				} );
+
+				const paging = ( meta && meta.pagination ) || {
+					page: state.page,
+					perPage: state.perPage,
+					total: data.length,
+				};
+
+				replaceChildren(
+					region,
+					buildResults( context, data, paging, refresh ),
+					pagination( {
+						page: paging.page,
+						perPage: paging.perPage,
+						total: paging.total,
+						strings,
+						onChange: ( next ) => {
+							state.page = next;
+							refresh();
+							context.shell.focusPage();
+						},
+					} )
+				);
+			} catch ( error ) {
+				if ( error && error.name === 'AbortError' ) {
+					return;
+				}
+
+				replaceChildren(
+					region,
+					card( {
+						body: emptyState( {
+							iconName: 'alert',
+							title: strings.couldNotLoad,
+							text: error.message || strings.genericError,
+							action: button( {
+								label: strings.tryAgain,
+								variant: 'primary',
+								iconName: 'refresh',
+								onClick: () => refresh(),
+							} ),
+						} ),
+					} )
+				);
+			} finally {
+				region.removeAttribute( 'aria-busy' );
+			}
+		}
+
+		await refresh( { signal } );
+
+		return page;
+	},
+};

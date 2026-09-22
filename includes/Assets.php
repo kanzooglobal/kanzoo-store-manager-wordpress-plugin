@@ -113,11 +113,19 @@ final class Assets {
 	 * @param array<string, mixed> $bootstrap Bootstrap payload.
 	 */
 	public static function print_scripts( array $bootstrap ): void {
-		$json = wp_json_encode( $bootstrap );
+		/*
+		 * The escaping flags are what stop a value closing the script block:
+		 * with JSON_HEX_TAG a literal end-of-script sequence inside any string
+		 * is encoded as an escape and cannot terminate the element. Done by the
+		 * encoder rather than by a replacement afterwards, because a
+		 * replacement is easy to write, easy to break silently, and gives no
+		 * sign when it stops working.
+		 */
+		$json = wp_json_encode( $bootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 
 		printf(
 			'<script type="application/json" id="kzsm-bootstrap">%s</script>' . "\n",
-			$json ? str_replace( '<', '<', $json ) : '{}' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded above, `<` escaped so the block cannot be closed early.
+			$json ? $json : '{}' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with tag, ampersand and quote escaping above.
 		);
 
 		// phpcs:disable WordPress.WP.EnqueuedResources.NonEnqueuedScript -- See the note in print_head(); the portal has no wp_head() pipeline.

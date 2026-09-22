@@ -177,8 +177,15 @@ export class Shell {
 	setActivePath( path ) {
 		findAll( '[data-kzsm-nav] .kzsm-nav__link, .kzsm-sidebar__footer .kzsm-nav__link' ).forEach( ( link ) => {
 			const linkPath = link.dataset.path;
+
+			/*
+			 * A section stays current while you are anywhere inside it, so
+			 * editing a product still highlights Products in the sidebar.
+			 */
 			const isActive =
-				linkPath === path || ( linkPath === '/' && ( path === '/' || path === '/dashboard' ) );
+				linkPath === path ||
+				( linkPath === '/' && ( path === '/' || path === '/dashboard' ) ) ||
+				( linkPath !== '/' && path.startsWith( `${ linkPath }/` ) );
 
 			link.classList.toggle( 'is-active', isActive );
 

@@ -41,15 +41,45 @@ abstract class AbstractController implements ControllerInterface {
 	}
 
 	/**
-	 * Build a permission callback for an action.
+	 * Build a permission callback for an action with no object.
 	 *
-	 * @param string $action Authorization action, e.g. `products.edit`.
+	 * This deliberately performs no object-level check, because there is no
+	 * object to check. A route carrying an id in its path must use
+	 * `permission_for_object()` instead: used here, that route would be
+	 * reduced to a plural capability check and stop defending against a
+	 * request for someone else's product.
+	 *
+	 * @param string $action Authorization action, e.g. `products.read`.
 	 *
 	 * @return callable
 	 */
 	protected function permission_for( string $action ): callable {
 		return function () use ( $action ) {
 			return $this->authorize( $action );
+		};
+	}
+
+	/**
+	 * Build a permission callback for an action against the object in the route.
+	 *
+	 * @param string $action Authorization action, e.g. `products.edit`.
+	 * @param string $param  Route parameter carrying the object id.
+	 *
+	 * @return callable
+	 */
+	protected function permission_for_object( string $action, string $param = 'id' ): callable {
+		return function ( \WP_REST_Request $request ) use ( $action, $param ) {
+			$id = (int) $request->get_param( $param );
+
+			if ( $id <= 0 ) {
+				return $this->error(
+					'kzsm_invalid_object',
+					__( 'That link is not valid.', 'kanzoo-store-manager' ),
+					400
+				);
+			}
+
+			return $this->authorize( $action, $id );
 		};
 	}
 

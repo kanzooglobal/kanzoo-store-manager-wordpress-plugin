@@ -115,6 +115,21 @@ if ( ! function_exists( 'wp_unslash' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	/**
+	 * Stub JSON encoding, matching WordPress's signature.
+	 *
+	 * @param mixed $data    Value to encode.
+	 * @param int   $options Encoding options.
+	 * @param int   $depth   Maximum depth.
+	 *
+	 * @return string|false
+	 */
+	function wp_json_encode( $data, int $options = 0, int $depth = 512 ) {
+		return json_encode( $data, $options, $depth ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
+	}
+}
+
 if ( ! function_exists( 'current_user_can' ) ) {
 	/**
 	 * Stub capability check. Tests set the allow-list explicitly.
@@ -123,6 +138,71 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	 */
 	function current_user_can( string $capability ): bool {
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
+	}
+}
+
+if ( ! class_exists( 'WP_Error' ) ) {
+	/**
+	 * Minimal stand-in for WordPress's error object.
+	 */
+	class WP_Error { // phpcs:ignore
+
+		/**
+		 * Error code.
+		 *
+		 * @var string
+		 */
+		public string $code;
+
+		/**
+		 * Error message.
+		 *
+		 * @var string
+		 */
+		public string $message;
+
+		/**
+		 * Error data.
+		 *
+		 * @var array<string, mixed>
+		 */
+		public array $error_data;
+
+		/**
+		 * Constructor.
+		 *
+		 * @param string               $code    Error code.
+		 * @param string               $message Error message.
+		 * @param array<string, mixed> $data    Error data.
+		 */
+		public function __construct( string $code = '', string $message = '', array $data = array() ) {
+			$this->code       = $code;
+			$this->message    = $message;
+			$this->error_data = $data;
+		}
+
+		/**
+		 * The error code.
+		 */
+		public function get_error_code(): string {
+			return $this->code;
+		}
+
+		/**
+		 * The error message.
+		 */
+		public function get_error_message(): string {
+			return $this->message;
+		}
+
+		/**
+		 * The error data.
+		 *
+		 * @return array<string, mixed>
+		 */
+		public function get_error_data() {
+			return $this->error_data;
+		}
 	}
 }
 

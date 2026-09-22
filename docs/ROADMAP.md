@@ -6,7 +6,7 @@ not registered, so it is absent from the portal rather than present and empty.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Foundation: bootstrap, requirements gate, autoloader, container, module registry, role and capabilities, `/manage/` routing, authentication guard, wp-admin restriction, application shell, design system, live dashboard, account, REST foundation, field provider contracts, site diagnostics, administrator settings | **Complete** |
-| 2 | Products: service and API, list with search, filters, sorting and pagination, simple product creation and editing, pricing, inventory basics, categories, tags, status, duplicate and trash | Not started |
+| 2 | Products: service and API, list with search, filters, sorting and pagination, simple product creation and editing, pricing, inventory basics, categories, tags, status, duplicate and trash | **Complete** |
 | 3 | Media and custom fields: featured image, gallery, upload handling, provider implementations (WooCommerce core, native meta, ACF), field sections, validation, safe persistence | Not started |
 | 4 | Attributes and variations: global and custom attributes, variable products, variation generation and editing, variation images, pricing, inventory, variation custom fields, safe bulk actions | Not started |
 | 5 | Inventory: dedicated screen, search, filters, inline stock editing, variation stock, low-stock and out-of-stock views | Not started |

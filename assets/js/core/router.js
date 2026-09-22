@@ -35,6 +35,7 @@ export class Router {
 		this.base = config.base || '/';
 		this.queryVar = config.queryVar || 'kzsm_route';
 		this.listeners = [];
+		this.guard = null;
 		this.current = this.readLocation();
 	}
 
@@ -100,13 +101,47 @@ export class Router {
 	}
 
 	/**
+	 * Register a guard that can veto leaving the current screen.
+	 *
+	 * Used by the product editor to ask before discarding unsaved changes. The
+	 * guard is asked before the URL changes, so declining leaves the browser
+	 * exactly where it was.
+	 *
+	 * @param {Function|null} guard Async predicate returning true to allow.
+	 */
+	setGuard( guard ) {
+		this.guard = typeof guard === 'function' ? guard : null;
+	}
+
+	/**
+	 * Ask the guard, if one is registered.
+	 *
+	 * @return {Promise<boolean>} Whether navigation may proceed.
+	 */
+	async mayLeave() {
+		if ( ! this.guard ) {
+			return true;
+		}
+
+		return Boolean( await this.guard() );
+	}
+
+	/**
 	 * Navigate to a portal path.
 	 *
 	 * @param {string}  path     Portal path.
-	 * @param {Object}  options  `replace` to avoid adding a history entry.
+	 * @param {Object}  options  `replace` to avoid adding a history entry,
+	 *                           `force` to bypass the guard.
 	 */
-	navigate( path, options = {} ) {
+	async navigate( path, options = {} ) {
 		const normalized = normalizePath( path );
+
+		if ( ! options.force && normalized !== this.current && ! ( await this.mayLeave() ) ) {
+			return;
+		}
+
+		this.guard = null;
+
 		const url = this.href( normalized );
 
 		if ( options.replace ) {
@@ -141,9 +176,24 @@ export class Router {
 	 * Begin listening for history and link navigation.
 	 */
 	start() {
-		window.addEventListener( 'popstate', () => {
-			this.current = this.readLocation();
-			this.emit( this.current );
+		window.addEventListener( 'popstate', async () => {
+			const target = this.readLocation();
+			const from = this.current;
+
+			/*
+			 * A back or forward press cannot be prevented, only undone. If the
+			 * guard declines, push the previous entry straight back so the
+			 * browser ends up where the person actually still is.
+			 */
+			if ( target !== from && ! ( await this.mayLeave() ) ) {
+				window.history.pushState( { path: from }, '', this.href( from ) );
+
+				return;
+			}
+
+			this.guard = null;
+			this.current = target;
+			this.emit( target );
 		} );
 
 		document.addEventListener( 'click', ( event ) => this.handleClick( event ) );
