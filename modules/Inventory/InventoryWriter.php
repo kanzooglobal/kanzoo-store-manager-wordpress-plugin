@@ -1,0 +1,218 @@
+<?php
+/**
+ * Inventory writes.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Modules\Inventory;
+
+use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
+use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
+use Kanzoo\StoreManager\Support\Logger;
+use Kanzoo\StoreManager\Support\Validator;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Changes stock, and only stock.
+ *
+ * The allow-list here is four fields long, which is the point: this screen
+ * exists so somebody can walk the shelves with a tablet and correct the
+ * numbers, and nothing else on the product should be reachable from a screen
+ * used that way. A payload naming a price or a description is discarded before
+ * validation, exactly as it is in the product editor.
+ *
+ * The conflict check is stricter than the editor's, and deliberately so. Every
+ * field this writer touches is a stock field, and stock moves without touching
+ * a product's modified date: WooCommerce reduces it through
+ * `wc_update_product_stock()`, which writes the meta directly. So any
+ * disagreement in the version token refuses the save. A stock take that
+ * silently undoes three sales made while the tablet was open is worse than one
+ * that asks the person to look again.
+ */
+final class InventoryWriter {
+
+	/**
+	 * The only fields this writer will ever set.
+	 *
+	 * @var array<int, string>
+	 */
+	public const MANAGED = array( 'manageStock', 'stockQuantity', 'stockStatus', 'lowStockAmount' );
+
+	/**
+	 * Change the stock on a product or a variation.
+	 *
+	 * @param \WC_Product          $product   Product or variation.
+	 * @param array<string, mixed> $submitted Submitted body.
+	 * @param string               $version   Version token the screen loaded.
+	 *
+	 * @return \WC_Product|\WP_Error
+	 */
+	public function update( \WC_Product $product, array $submitted, string $version ) {
+		$fields = array();
+
+		foreach ( self::MANAGED as $key ) {
+			if ( array_key_exists( $key, $submitted ) ) {
+				$fields[ $key ] = $submitted[ $key ];
+			}
+		}
+
+		if ( array() === $fields ) {
+			return $product;
+		}
+
+		$conflict = $this->assert_version_matches( $product, $version );
+
+		if ( null !== $conflict ) {
+			return $conflict;
+		}
+
+		$validator = new Validator();
+
+		$this->validate( $validator, $fields );
+
+		if ( $validator->has_errors() ) {
+			return $validator->to_wp_error(
+				'kzsm_invalid_stock',
+				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' )
+			);
+		}
+
+		$this->apply( $product, $fields );
+
+		try {
+			$product->save();
+		} catch ( \Throwable $exception ) {
+			Logger::error(
+				'Saving stock failed: ' . $exception->getMessage(),
+				array( 'product_id' => $product->get_id() )
+			);
+
+			return new \WP_Error(
+				'kzsm_stock_not_saved',
+				__( 'That stock change could not be saved. Please try again.', 'kanzoo-store-manager' ),
+				array( 'status' => 500 )
+			);
+		}
+
+		/*
+		 * A variation's change alters what its parent reports as available, and
+		 * the parent caches that. Without this the catalogue keeps showing a
+		 * product as sold out after its last variation was restocked.
+		 */
+		if ( $product instanceof \WC_Product_Variation ) {
+			$parent_id = (int) $product->get_parent_id();
+
+			if ( $parent_id > 0 && method_exists( '\WC_Product_Variable', 'sync' ) ) {
+				\WC_Product_Variable::sync( $parent_id );
+			}
+
+			if ( $parent_id > 0 && function_exists( 'wc_delete_product_transients' ) ) {
+				wc_delete_product_transients( $parent_id );
+			}
+		}
+
+		return $product;
+	}
+
+	/**
+	 * Check the submitted fields.
+	 *
+	 * @param Validator            $validator Error collector.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 */
+	private function validate( Validator $validator, array $fields ): void {
+		if ( array_key_exists( 'stockQuantity', $fields ) ) {
+			$quantity = trim( (string) $fields['stockQuantity'] );
+
+			/*
+			 * Negative is allowed and meaningful: WooCommerce lets stock go
+			 * below zero when backorders are on, and a stock take that could
+			 * not record an oversell would be a stock take that lies.
+			 */
+			if ( '' !== $quantity && ! Validator::is_integer_between( $quantity, -1000000, 1000000 ) ) {
+				$validator->add_error( 'stockQuantity', __( 'Please enter a whole number.', 'kanzoo-store-manager' ) );
+			}
+		}
+
+		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
+			$low = trim( (string) $fields['lowStockAmount'] );
+
+			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, 1000000 ) ) {
+				$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it blank.', 'kanzoo-store-manager' ) );
+			}
+		}
+
+		if ( array_key_exists( 'stockStatus', $fields ) ) {
+			$allowed = function_exists( 'wc_get_product_stock_status_options' )
+				? array_keys( (array) wc_get_product_stock_status_options() )
+				: array( 'instock', 'outofstock', 'onbackorder' );
+
+			if ( ! Validator::is_one_of( $fields['stockStatus'], $allowed ) ) {
+				$validator->add_error( 'stockStatus', __( 'Please choose one of the listed options.', 'kanzoo-store-manager' ) );
+			}
+		}
+	}
+
+	/**
+	 * Apply the submitted fields.
+	 *
+	 * @param \WC_Product          $product Product or variation.
+	 * @param array<string, mixed> $fields  Managed fields.
+	 */
+	private function apply( \WC_Product $product, array $fields ): void {
+		if ( array_key_exists( 'manageStock', $fields ) ) {
+			$product->set_manage_stock( Validator::to_bool( $fields['manageStock'] ) );
+		}
+
+		if ( array_key_exists( 'stockQuantity', $fields ) ) {
+			$quantity = trim( (string) $fields['stockQuantity'] );
+
+			$product->set_stock_quantity( '' === $quantity ? '' : (int) $quantity );
+		}
+
+		/*
+		 * Only meaningful when nothing is being counted. With counting on,
+		 * WooCommerce works the status out from the quantity during save and
+		 * would overwrite whatever was set here.
+		 */
+		if ( array_key_exists( 'stockStatus', $fields ) && ! $product->get_manage_stock() ) {
+			$product->set_stock_status( sanitize_key( (string) $fields['stockStatus'] ) );
+		}
+
+		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
+			$low = trim( (string) $fields['lowStockAmount'] );
+
+			$product->set_low_stock_amount( '' === $low ? '' : (int) $low );
+		}
+	}
+
+	/**
+	 * Refuse a save built on a stale copy.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @param string      $version Token the screen loaded.
+	 */
+	private function assert_version_matches( \WC_Product $product, string $version ): ?\WP_Error {
+		if ( '' === $version ) {
+			return null;
+		}
+
+		$current = $product instanceof \WC_Product_Variation
+			? VariationPresenter::version_token( $product )
+			: ProductPresenter::version_token( $product );
+
+		if ( $current === $version ) {
+			return null;
+		}
+
+		return new \WP_Error(
+			'kzsm_stock_conflict',
+			__( 'The stock for this item changed while this screen was open. Reload to see the current numbers.', 'kanzoo-store-manager' ),
+			array( 'status' => 409 )
+		);
+	}
+}

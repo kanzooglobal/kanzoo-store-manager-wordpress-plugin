@@ -86,14 +86,14 @@ define( 'WC_VERSION', '9.3.0' );
 function WC() { return null; }
 
 use Kanzoo\StoreManager\Plugin;
-use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
-use Kanzoo\StoreManager\Modules\Account\AccountModule;
-use Kanzoo\StoreManager\Modules\Products\ProductsModule;
 
+// The plugin's own list, not a copy of it. Maintaining a second list here is
+// how the inventory module came to be missing from this harness entirely.
 $plugin = Plugin::instance();
-$plugin->modules()->register( new DashboardModule() );
-$plugin->modules()->register( new ProductsModule() );
-$plugin->modules()->register( new AccountModule() );
+
+foreach ( Plugin::default_modules() as $kzsm_module ) {
+	$plugin->modules()->register( $kzsm_module );
+}
 
 $path = $argv[1] ?? '/';
 

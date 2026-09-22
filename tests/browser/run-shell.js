@@ -42,9 +42,16 @@ const pass = (m) => { results.push(['ok  ', m]); };
   const quickLabels = await page.$$eval('.kzsm-section .kzsm-row .kzsm-button', (n) => n.map((x) => x.textContent.trim()));
   quickLabels.includes('Add product') ? pass('quick actions offer Add product') : fail('quick actions were ' + JSON.stringify(quickLabels));
 
+  // Derived from the sections the portal actually registered, not from a list
+  // written here: a hardcoded one goes stale the moment a module is added, and
+  // then reports a working link as a dead one.
+  const sections = await page.$$eval('.kzsm-nav__link', (n) => n.map((x) => x.dataset.path));
   const deadLinks = await page.$$eval('.kzsm-page a[data-path]', (n) => n.map((x) => x.dataset.path));
-  const known = deadLinks.every((p) => p === '/' || p.startsWith('/products') || p === '/account');
-  known ? pass('dashboard links only point at sections that exist') : fail('dashboard links to ' + JSON.stringify(deadLinks));
+  const known = deadLinks.every((path) =>
+    path === '/' || path === '/account' || sections.some((section) => path === section || path.startsWith(section + '/')));
+  known
+    ? pass(`dashboard links only point at sections that exist (${sections.join(', ')})`)
+    : fail('dashboard links to ' + JSON.stringify(deadLinks) + ' but sections are ' + JSON.stringify(sections));
   sectionTitles.includes('Recent orders') && sectionTitles.includes('Inventory alerts') ? pass('orders and inventory sections present') : fail('sections were ' + JSON.stringify(sectionTitles));
 
   const outBadge = await page.$$eval('.kzsm-badge--danger', (n) => n.map((x) => x.textContent.trim()));

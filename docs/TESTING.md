@@ -126,6 +126,27 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
 
+### Stock
+
+The stock filters are SQL against `wc_product_meta_lookup` and the posts table.
+There is no database in the automated suites, so the browser harness mirrors
+that logic rather than running it: these cases are the only thing that checks
+the real query, and the variation-aware ones especially.
+
+| Case | Expected |
+| --- | --- |
+| Open Inventory | Every product is listed; variable products show their variations underneath |
+| A variable product's own line | Says its stock is kept on the variations, and offers no control of its own |
+| Change a number and save | Only that item changes — check the product's other fields in wp-admin |
+| Sell one through the storefront, then save from an already-open screen | Refused with "changed while this screen was open" |
+| Set a negative quantity on a product that allows backorders | Accepted — WooCommerce allows it, and an oversell has to be recordable |
+| Turn stock counting off on a product, then set its availability here | Accepted, and it is the availability that changes |
+| With counting on, try to set availability | The control is absent; WooCommerce derives it from the quantity |
+| Filter by Running low | Matches WooCommerce's own low-stock threshold, including per-product overrides |
+| Filter by Running low on a variable product | Finds it when any variation is low, even though the product has no number |
+| Search a variation's reference code | Finds the product it belongs to |
+| Sign in as a role that can edit only its own products | Another author's products are absent, and their variations with them |
+
 ### Option sets and variations
 
 | Case | Expected |

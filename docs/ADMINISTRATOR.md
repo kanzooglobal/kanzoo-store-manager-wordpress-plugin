@@ -117,6 +117,17 @@ and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
 
+**Inventory.** A screen built for counting rather than browsing: search, filter
+by what is running low or sold out, and correct a number in place. A product
+that comes in several variations shows them underneath, because that is where
+its stock actually lives.
+
+Two things it will not do. It reaches nothing but stock — a price or a name
+cannot be changed from there, which matters on a screen used one-handed on a
+shop floor. And it refuses a save if the item sold while the screen was open,
+because a stock take that silently undid three sales would be worse than one
+that asks your team to look again.
+
 **Options and variations.** For a product that comes in several versions, your
 team can edit the option sets it offers — size, colour, finish — and then the
 variations built from them, each with its own price, stock, photo and note.

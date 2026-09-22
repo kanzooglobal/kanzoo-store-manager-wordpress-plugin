@@ -265,6 +265,27 @@ final class Strings {
 			'trackStock'                  => __( 'Count stock for this variation', 'kanzoo-store-manager' ),
 			'trackStockHelp'              => __( 'Turn this on to keep a number that goes down as customers buy.', 'kanzoo-store-manager' ),
 			'backToProduct'               => __( 'Back to the product', 'kanzoo-store-manager' ),
+
+			// Stock.
+			'inventoryTitle'              => __( 'Inventory', 'kanzoo-store-manager' ),
+			'searchStock'                 => __( 'Search stock', 'kanzoo-store-manager' ),
+			'searchStockPlaceholder'      => __( 'Search by name or code', 'kanzoo-store-manager' ),
+			'sortBy'                      => __( 'Sort by', 'kanzoo-store-manager' ),
+			'sortByName'                  => __( 'Name, A to Z', 'kanzoo-store-manager' ),
+			'sortByStockLowest'           => __( 'Fewest in stock first', 'kanzoo-store-manager' ),
+			'sortByStockHighest'          => __( 'Most in stock first', 'kanzoo-store-manager' ),
+			'sortByUpdated'               => __( 'Recently updated', 'kanzoo-store-manager' ),
+			'noStockTitle'                => __( 'Nothing to count yet', 'kanzoo-store-manager' ),
+			'noStockText'                 => __( 'Once you add a product it will appear here, ready to count.', 'kanzoo-store-manager' ),
+			'noStockMatchesTitle'         => __( 'Nothing matches', 'kanzoo-store-manager' ),
+			'noStockMatchesText'          => __( 'Try a different word, or clear the filters to see everything.', 'kanzoo-store-manager' ),
+			'stockSaved'                  => __( 'Stock updated.', 'kanzoo-store-manager' ),
+			'stockLivesOnVariations'      => __( 'Stock is kept on each variation below.', 'kanzoo-store-manager' ),
+			'stockCountedOnProduct'       => __( 'Counted on the product, not here.', 'kanzoo-store-manager' ),
+			/* translators: %s: the product or variation name. */
+			'stockForItem'                => __( 'Quantity in stock for %s', 'kanzoo-store-manager' ),
+			/* translators: %s: the product or variation name. */
+			'availabilityForItem'         => __( 'Availability for %s', 'kanzoo-store-manager' ),
 			'sectionPublishing'           => __( 'Publishing', 'kanzoo-store-manager' ),
 			'productName'                 => __( 'Product name', 'kanzoo-store-manager' ),
 			'productNamePlaceholder'      => __( 'For example, Hand-thrown ceramic mug', 'kanzoo-store-manager' ),

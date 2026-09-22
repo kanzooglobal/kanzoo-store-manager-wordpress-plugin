@@ -16,7 +16,9 @@ use Kanzoo\StoreManager\Fields\Providers\MetaFieldProvider;
 use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Modules\Account\AccountModule;
 use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
+use Kanzoo\StoreManager\Modules\Inventory\InventoryModule;
 use Kanzoo\StoreManager\Modules\Products\ProductsModule;
+use Kanzoo\StoreManager\Modules\ModuleInterface;
 use Kanzoo\StoreManager\Modules\ModuleRegistry;
 use Kanzoo\StoreManager\Rest\RestServer;
 
@@ -166,6 +168,25 @@ final class Plugin {
 	}
 
 	/**
+	 * The modules that ship with the plugin, in registration order.
+	 *
+	 * Public and static because the browser harness stands in for WordPress
+	 * and has to register the same set. Kept as one list so a module added
+	 * here cannot quietly go missing there, which is exactly what happened
+	 * when the two were maintained separately.
+	 *
+	 * @return array<int, ModuleInterface>
+	 */
+	public static function default_modules(): array {
+		return array(
+			new DashboardModule(),
+			new ProductsModule(),
+			new InventoryModule(),
+			new AccountModule(),
+		);
+	}
+
+	/**
 	 * Register the modules that ship with the plugin.
 	 *
 	 * Modules that are not yet implemented are not registered, so they do not
@@ -175,9 +196,9 @@ final class Plugin {
 	private function register_modules(): void {
 		$registry = $this->modules();
 
-		$registry->register( new DashboardModule() );
-		$registry->register( new ProductsModule() );
-		$registry->register( new AccountModule() );
+		foreach ( self::default_modules() as $module ) {
+			$registry->register( $module );
+		}
 
 		/**
 		 * Fires so integrations can register additional portal modules.

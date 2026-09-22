@@ -100,6 +100,7 @@ modules/                   Kanzoo\StoreManager\Modules\
   AbstractModule.php       Defaults
   ModuleRegistry.php       Navigation, routing and availability
   Dashboard/               Dashboard module, service, controller
+  Inventory/               Stock module, query, writer, controller
   Products/                Products module, query, writer, presenter, options
   Account/                 Account module, service, controller
 
@@ -348,6 +349,36 @@ that wrote three fields and then failed on the fourth would leave the product in
 a state the person never asked for and cannot see from the screen that reported
 the error.
 
+### Stock
+
+`modules/Inventory/` pages over **products**, not over products and variations
+mixed together, for two reasons. A variation carries its own `post_author` —
+WooCommerce sets it to whoever created the variation — so asking WordPress
+whether a variation is editable answers a question about the wrong object;
+permission on a variation belongs to its parent, and `InventoryController`
+resolves it that way. And a page of twenty rows that sometimes means twenty
+products and sometimes one product's twenty variations is a page nobody can
+reason about.
+
+The stock filter still reaches into the variations, with an `EXISTS` subquery
+over the product and its `product_variation` children. A variable product's own
+lookup row holds no quantity, so without it "show me what is running low" would
+never find the product whose medium is down to two. Variations do appear in
+`wc_product_meta_lookup`: the variation data store does not override
+`handle_updated_props()`, so it inherits the base one, which writes the lookup
+row keyed by the variation's own id.
+
+`InventoryWriter::MANAGED` is four fields long, and that is the point — this
+screen is used with a tablet on a shop floor, so nothing else about a product
+should be reachable from it.
+
+Its conflict check is stricter than the product editor's: **any** disagreement
+in the version token refuses the save, rather than only one that touches stock.
+Every field this writer sets is a stock field, and stock moves without touching
+`post_modified` because `wc_update_product_stock()` writes the meta directly. A
+stock take that silently undoes three sales made while the tablet was open is
+worse than one that asks the person to look again.
+
 ### Attributes and variations
 
 Three WooCommerce behaviours shape `AttributeWriter` and `VariationWriter`, each
@@ -527,8 +558,7 @@ nothing else. Both halves are enforced independently.
   exactly as it is, rather than risking a rich text editor rewriting somebody's
   hand-written HTML. A `richtext` custom field is likewise a text area whose
   contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
-- **Phase 4 scope.** Inventory, orders, coupons and reports are not implemented
-  yet. Their sections are not registered, so they are absent from navigation
+- **Phase 5 scope.** Orders, coupons and reports are not implemented yet. Their sections are not registered, so they are absent from navigation
   rather than present and empty.
 - **No bulk edits across variations.** Setting one price on every variation at
   once is not offered. It is the obvious next thing to want and the obvious

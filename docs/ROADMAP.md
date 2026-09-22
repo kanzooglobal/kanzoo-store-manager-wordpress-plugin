@@ -9,7 +9,7 @@ not registered, so it is absent from the portal rather than present and empty.
 | 2 | Products: service and API, list with search, filters, sorting and pagination, simple product creation and editing, pricing, inventory basics, categories, tags, status, duplicate and trash | **Complete** |
 | 3 | Media and custom fields: featured image, gallery, upload handling, provider implementations (approved meta, ACF), field sections, validation, safe persistence | **Complete** |
 | 4 | Attributes and variations: shared and product-owned attributes, variable products, variation generation and editing, variation images, pricing, inventory, variation custom fields | **Complete** |
-| 5 | Inventory: dedicated screen, search, filters, inline stock editing, variation stock, low-stock and out-of-stock views | Not started |
+| 5 | Inventory: dedicated screen, search, filters, inline stock editing, variation stock, low-stock and out-of-stock views | **Complete** |
 | 6 | Orders: list, search, filters, order detail, status updates, HPOS verification | Not started |
 | 7 | Coupons: list, creation, editing, usage restrictions, usage limits, deletion, checkout verification | Not started |
 | 8 | Analytics: dashboard revenue metrics, reports screen, date ranges, sales over time, product performance | Not started |

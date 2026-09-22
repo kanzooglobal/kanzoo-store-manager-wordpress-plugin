@@ -336,7 +336,7 @@ final class ProductPresenter {
 			'quantity'    => null === $quantity ? null : (int) $quantity,
 			'status'      => $status,
 			'statusLabel' => self::stock_status_label( $status ),
-			'isLow'       => $this->is_low_stock( $product ),
+			'isLow'       => self::is_low_stock( $product ),
 		);
 	}
 
@@ -354,7 +354,7 @@ final class ProductPresenter {
 	 *
 	 * @param \WC_Product $product Product.
 	 */
-	private function is_low_stock( \WC_Product $product ): bool {
+	public static function is_low_stock( \WC_Product $product ): bool {
 		if ( ! $product->get_manage_stock() || 'instock' !== $product->get_stock_status() ) {
 			return false;
 		}

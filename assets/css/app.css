@@ -2273,6 +2273,72 @@
 	flex-wrap: wrap;
 }
 
+
+/* ---------------------------------------------------------------------------
+   Stock
+   --------------------------------------------------------------------------- */
+
+/*
+ * A line rather than a table row. The screen is used one-handed on a tablet
+ * while walking shelves, where a wide table means horizontal scrolling and a
+ * mis-tap on the wrong row; a line that wraps keeps the number beside the name
+ * at every width.
+ */
+.kzsm-stock {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--kzsm-space-4);
+	flex-wrap: wrap;
+	padding: var(--kzsm-space-3) 0;
+}
+
+.kzsm-stock + .kzsm-stock {
+	border-top: 1px solid var(--kzsm-border);
+}
+
+.kzsm-stock__product {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-3);
+	min-width: 0;
+	flex: 1 1 240px;
+}
+
+/* Variations are indented under the product whose stock they hold. */
+.kzsm-stock--child {
+	padding-inline-start: var(--kzsm-space-6);
+	border-inline-start: 2px solid var(--kzsm-border);
+}
+
+.kzsm-stock__controls {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-2);
+	flex-wrap: wrap;
+}
+
+.kzsm-stock__field {
+	display: flex;
+	align-items: center;
+}
+
+/*
+ * Wide enough for five digits and a negative sign, which is as much as a stock
+ * figure ever needs, and narrow enough that it never crowds the name.
+ */
+.kzsm-stock__quantity {
+	width: 7em;
+	text-align: end;
+}
+
+@media (max-width: 599px) {
+	.kzsm-stock__controls {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}
+
 @media (forced-colors: active) {
 	.kzsm-button,
 	.kzsm-card,

@@ -237,6 +237,46 @@ function withPhotos(p) {
   };
 }
 
+// Mirrors InventoryPresenter: a variable product's own controls are absent
+// because WooCommerce derives its availability from the variations.
+function toStockRow(p) {
+  const kids = (variations[p.id] || []).map(v => ({
+    id: v.id, parentId: p.id, name: v.summary, sku: v.sku, enabled: v.enabled,
+    holdsStock: true,
+    stock: stockOf(v),
+    version: v.version, canEdit: true,
+  }));
+
+  return {
+    id: p.id, name: p.name, sku: p.sku, type: p.type, typeLabel: p.typeLabel,
+    status: p.status, image: p.image,
+    holdsStock: kids.length === 0,
+    stock: stockOf(p),
+    version: p.version, canEdit: true, variations: kids,
+  };
+}
+
+function stockOf(record) {
+  const quantity = record.stockQuantity === '' ? null : Number(record.stockQuantity);
+
+  return {
+    managed: Boolean(record.manageStock),
+    quantity: record.stockQuantity === '' ? '' : String(record.stockQuantity),
+    status: record.stockStatus,
+    statusLabel: (STOCK_STATUSES.find(s => s.value === record.stockStatus) || {}).label,
+    backorders: record.backorders || 'no',
+    lowStockAmount: record.lowStockAmount || '',
+    isLow: Boolean(record.manageStock) && record.stockStatus === 'instock'
+      && quantity !== null && quantity > 0 && quantity <= 2,
+  };
+}
+
+function matchesStockFilter(entry, filter) {
+  if (filter === 'lowstock') return entry.stock.isLow;
+  if (filter === 'untracked') return entry.stock.quantity === '';
+  return entry.stock.status === filter;
+}
+
 function signatureOf(combination, sets) {
   return sets.map(set => `${set.name}=${combination[set.name] || ''}`).sort().join('|');
 }
@@ -579,6 +619,93 @@ function handle(method, path, query, body) {
         return { status: 200, payload: { data: { id: variationId, deleted: true } } };
       }
     }
+  }
+
+  if (path === 'inventory/options' && method === 'GET') {
+    return { status: 200, payload: { data: {
+      stockStatuses: STOCK_STATUSES,
+      filters: [
+        { value: 'all', label: 'Everything' },
+        { value: 'lowstock', label: 'Running low' },
+        { value: 'outofstock', label: 'Out of stock' },
+        { value: 'onbackorder', label: 'On backorder' },
+        { value: 'instock', label: 'In stock' },
+        { value: 'untracked', label: 'Not counted' },
+      ],
+    } } };
+  }
+
+  if (path === 'inventory' && method === 'GET') {
+    const search = String(query.get('search') || '').toLowerCase();
+    const filter = String(query.get('filter') || 'all');
+    const orderby = String(query.get('orderby') || 'title');
+    const order = String(query.get('order') || 'asc') === 'desc' ? -1 : 1;
+
+    let rows = products.map(toStockRow);
+
+    if (search) {
+      rows = rows.filter(r => r.name.toLowerCase().includes(search)
+        || r.sku.toLowerCase().includes(search)
+        || r.variations.some(v => v.sku.toLowerCase().includes(search)));
+    }
+
+    // Mirrors InventoryQuery: the filter matches the product or any of its
+    // variations, because a variable product holds no quantity of its own.
+    if (filter !== 'all') {
+      rows = rows.filter(r => [r, ...r.variations].some(entry => matchesStockFilter(entry, filter)));
+    }
+
+    rows.sort((a, b) => {
+      if (orderby === 'stock') {
+        const av = a.stock.quantity === '' ? -Infinity : Number(a.stock.quantity);
+        const bv = b.stock.quantity === '' ? -Infinity : Number(b.stock.quantity);
+        return av < bv ? -order : av > bv ? order : 0;
+      }
+      return a.name.localeCompare(b.name) * order;
+    });
+
+    const perPage = Number(query.get('per_page') || 20);
+    let page = Number(query.get('page') || 1);
+    let slice = rows.slice((page - 1) * perPage, page * perPage);
+
+    if (slice.length === 0 && page > 1) { page = 1; slice = rows.slice(0, perPage); }
+
+    return { status: 200, payload: {
+      data: slice,
+      meta: { pagination: { page, perPage, total: rows.length } },
+    } };
+  }
+
+  const stockRoute = path.match(/^inventory\/(\d+)$/);
+
+  if (stockRoute && (method === 'PATCH' || method === 'PUT')) {
+    const id = Number(stockRoute[1]);
+    const product = products.find(p => p.id === id);
+    const owner = product || products.find(p => (variations[p.id] || []).some(v => v.id === id));
+
+    if (!owner) {
+      return { status: 404, payload: { code: 'kzsm_product_not_found', message: 'We could not find that item.', data: { status: 404 } } };
+    }
+
+    const target = product || (variations[owner.id] || []).find(v => v.id === id);
+    const currentVersion = product ? product.version : target.version;
+
+    if (body.version && body.version !== currentVersion) {
+      return { status: 409, payload: { code: 'kzsm_stock_conflict',
+        message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.',
+        data: { status: 409 } } };
+    }
+
+    if ('stockQuantity' in body && body.stockQuantity !== '' && !/^-?\d+$/.test(String(body.stockQuantity))) {
+      return { status: 422, payload: { code: 'kzsm_invalid_stock', message: 'Please check the highlighted fields and try again.',
+        data: { status: 422, fields: { stockQuantity: 'Please enter a whole number.' } } } };
+    }
+
+    if ('stockQuantity' in body) target.stockQuantity = String(body.stockQuantity);
+    if ('stockStatus' in body && !target.manageStock) target.stockStatus = String(body.stockStatus);
+    target.version = String(Number(String(currentVersion).split(':')[0]) + 1) + ':' + (target.stockQuantity || 'n');
+
+    return { status: 200, payload: { data: toStockRow(owner) } };
   }
 
   if (path === 'media' && method === 'GET') {
