@@ -86,6 +86,16 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
 == Changelog ==
 
 = 1.0.0 =
+* Products: catalogue list with search by name or SKU, filters by status, type,
+  category and stock, sortable columns, pagination, and row actions to edit,
+  duplicate, view or trash.
+* Product editor: basic information, pricing with a scheduled sale, inventory,
+  categories and tags, and publishing. Saves only the fields that were edited,
+  so data the editor does not manage is never disturbed.
+* Protection against the ways a product save can destroy data: a product whose
+  type plugin is inactive is refused rather than converted, a product changed
+  elsewhere is refused rather than overwritten, and stock sold through the
+  storefront cannot be overwritten by a stale figure.
 * Foundation release: portal routing, authentication guard, WordPress admin
   restriction, Store Manager role, application shell and design system, live
   store dashboard, account management, REST foundation, custom field provider

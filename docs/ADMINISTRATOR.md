@@ -82,6 +82,41 @@ custom field becomes editable only when it is explicitly approved.
 The report is visible only to administrators. Copy it with the button at the
 bottom when you need to send it to a developer.
 
+## What your store manager can do there
+
+**Products.** See the whole catalogue with search, filters and sorting; add a
+product; edit one; duplicate one; move one to the trash.
+
+The product editor is deliberately narrower than WooCommerce's own. It edits the
+name, the two descriptions, pricing including a scheduled sale, the SKU, stock,
+categories and tags, and the publishing status. It does not touch anything else
+on the product, and it is built so that it cannot: a save writes the fields that
+were edited and leaves everything else exactly as it was, including data other
+plugins keep on your products.
+
+Some things follow from that and are worth knowing before you see them:
+
+- **Products with options** (variable products) open with an explanation that
+  their prices and stock belong to each option, so those sections are not shown.
+  Everything else about the product still edits and saves normally.
+- **Products another plugin looks after** — subscriptions, bookings, and so on —
+  behave the same way. If that plugin happens to be switched off at the moment,
+  the portal refuses to save the product at all rather than risk converting it
+  into an ordinary one.
+- **Product images and galleries are not editable yet.** They arrive in the next
+  phase. Existing images are shown and are never altered.
+- **A new product with no category** is filed under your store's default
+  category. That is WooCommerce's own behaviour, not the portal's.
+- **Turning off "count stock for this product"** clears the stored quantity.
+  Again, WooCommerce's behaviour; the portal says so on the screen.
+- **If two people edit the same product**, the second one to save is told rather
+  than silently overwriting the first. The same protection covers stock sold
+  through your storefront while somebody had the product open.
+
+**Account.** Their own name, email address and password.
+
+Everything else in the portal arrives in later phases.
+
 ## Giving someone access
 
 **Users → Add New**, or edit an existing user, and set their role to **Store
