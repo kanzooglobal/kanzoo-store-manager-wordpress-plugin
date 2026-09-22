@@ -25,6 +25,7 @@ import ordersView from './views/orders.js';
 import orderDetailView from './views/order-detail.js';
 import couponsView from './views/coupons.js';
 import couponEditorView from './views/coupon-editor.js';
+import reportsView from './views/reports.js';
 import notFoundView from './views/not-found.js';
 
 /**
@@ -108,6 +109,10 @@ class App {
 		if ( sections.has( '/coupons' ) ) {
 			routes.push( { test: ( path ) => path === '/coupons', view: couponsView } );
 			routes.push( { test: ( path ) => /^\/coupons\/(new|[1-9]\d*)$/.test( path ), view: couponEditorView } );
+		}
+
+		if ( sections.has( '/reports' ) ) {
+			routes.push( { test: ( path ) => path === '/reports', view: reportsView } );
 		}
 
 		return routes;

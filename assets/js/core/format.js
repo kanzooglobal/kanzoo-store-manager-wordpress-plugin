@@ -6,6 +6,9 @@
  * a total rendered in another.
  */
 
+/** A date with no time of day: a day in the calendar rather than an instant. */
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * Builds formatters from the bootstrap payload.
  */
@@ -63,23 +66,30 @@ export class Formatter {
 		const fixed = Math.abs( numeric ).toFixed( decimals );
 		const [ whole, fraction ] = fixed.split( '.' );
 		const grouped = whole.replace( /\B(?=(\d{3})+(?!\d))/g, thousandSeparator );
+		const amount = grouped + ( fraction ? decimalSeparator + fraction : '' );
 
-		let amount = grouped + ( fraction ? decimalSeparator + fraction : '' );
-
-		if ( numeric < 0 ) {
-			amount = `-${ amount }`;
-		}
+		let formatted;
 
 		switch ( this.currency.position ) {
 			case 'right':
-				return `${ amount }${ symbol }`;
+				formatted = `${ amount }${ symbol }`;
+				break;
 			case 'left_space':
-				return `${ symbol } ${ amount }`;
+				formatted = `${ symbol } ${ amount }`;
+				break;
 			case 'right_space':
-				return `${ amount } ${ symbol }`;
+				formatted = `${ amount } ${ symbol }`;
+				break;
 			default:
-				return `${ symbol }${ amount }`;
+				formatted = `${ symbol }${ amount }`;
 		}
+
+		/*
+		 * The sign goes in front of the whole amount, symbol included. Applied
+		 * to the digits alone it lands between the symbol and the number —
+		 * "£-2,026.21" — which is not how any currency is written.
+		 */
+		return numeric < 0 ? `-${ formatted }` : formatted;
 	}
 
 	/**
@@ -90,6 +100,94 @@ export class Formatter {
 	 * @return {string} Formatted date.
 	 */
 	date( iso ) {
+		return this.parts( iso, { day: 'numeric', month: 'short', year: 'numeric' } );
+	}
+
+	/**
+	 * Format an ISO date as a time of day.
+	 *
+	 * @param {string} iso ISO 8601 date string.
+	 *
+	 * @return {string} Formatted time.
+	 */
+	time( iso ) {
+		return this.parts( iso, { hour: 'numeric', minute: '2-digit' } );
+	}
+
+	/**
+	 * Format an ISO date as a day and month, without the year.
+	 *
+	 * Used on chart axes, where the year is already established by the range
+	 * and repeating it on ninety labels would crowd out the days.
+	 *
+	 * @param {string} iso ISO 8601 date string.
+	 *
+	 * @return {string} Formatted day.
+	 */
+	dayShort( iso ) {
+		return this.parts( iso, { day: 'numeric', month: 'short' } );
+	}
+
+	/**
+	 * Format an ISO date as a month and year.
+	 *
+	 * @param {string} iso ISO 8601 date string.
+	 *
+	 * @return {string} Formatted month.
+	 */
+	month( iso ) {
+		return this.parts( iso, { month: 'short', year: 'numeric' } );
+	}
+
+	/**
+	 * Format an ISO date as a year.
+	 *
+	 * @param {string} iso ISO 8601 date string.
+	 *
+	 * @return {string} Formatted year.
+	 */
+	year( iso ) {
+		return this.parts( iso, { year: 'numeric' } );
+	}
+
+	/**
+	 * Format a percentage change, signed.
+	 *
+	 * The value arrives already expressed as a percentage, so it is divided
+	 * back down for Intl, which is the only thing that knows where the sign
+	 * and the symbol belong in this language.
+	 *
+	 * @param {number} value Percentage, e.g. 12.3.
+	 *
+	 * @return {string} Formatted percentage.
+	 */
+	percent( value ) {
+		const numeric = Number( value );
+
+		if ( ! Number.isFinite( numeric ) ) {
+			return '—';
+		}
+
+		try {
+			return new Intl.NumberFormat( this.locale, {
+				style: 'percent',
+				signDisplay: 'exceptZero',
+				maximumFractionDigits: 1,
+			} ).format( numeric / 100 );
+		} catch ( error ) {
+			return `${ numeric > 0 ? '+' : '' }${ numeric }%`;
+		}
+	}
+
+	/**
+	 * Format a date with the given Intl options, in the store's timezone.
+	 *
+	 * @param {string} iso     ISO 8601 date string.
+	 * @param {Object} options Intl.DateTimeFormat options.
+	 *
+	 * @return {string} Formatted date.
+	 */
+	parts( iso, options ) {
 		const parsed = this.parse( iso );
 
 		if ( ! parsed ) {
@@ -98,14 +196,28 @@ export class Formatter {
 
 		try {
 			return new Intl.DateTimeFormat( this.locale, {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric',
-				timeZone: this.formats.timezone || undefined,
+				...options,
+				timeZone: this.zoneFor( iso ),
 			} ).format( parsed );
 		} catch ( error ) {
-			return parsed.toLocaleDateString();
+			return parsed.toLocaleString();
 		}
+	}
+
+	/**
+	 * Which timezone a value should be read in.
+	 *
+	 * A value carrying a time is an instant, and an instant is read in the
+	 * store's timezone. A bare date is not an instant: a coupon that expires on
+	 * the 30th expires on the 30th, and shifting it into a timezone would show
+	 * it as the 29th to a store in the Americas.
+	 *
+	 * @param {string} iso ISO 8601 date string.
+	 *
+	 * @return {string|undefined} Timezone name.
+	 */
+	zoneFor( iso ) {
+		return CALENDAR_DATE.test( String( iso ) ) ? 'UTC' : this.formats.timezone || undefined;
 	}
 
 	/**
@@ -116,24 +228,13 @@ export class Formatter {
 	 * @return {string} Formatted date and time.
 	 */
 	dateTime( iso ) {
-		const parsed = this.parse( iso );
-
-		if ( ! parsed ) {
-			return '—';
-		}
-
-		try {
-			return new Intl.DateTimeFormat( this.locale, {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric',
-				hour: 'numeric',
-				minute: '2-digit',
-				timeZone: this.formats.timezone || undefined,
-			} ).format( parsed );
-		} catch ( error ) {
-			return parsed.toLocaleString();
-		}
+		return this.parts( iso, {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+		} );
 	}
 
 	/**
@@ -148,7 +249,10 @@ export class Formatter {
 			return null;
 		}
 
-		const parsed = new Date( iso );
+		// Midday, so that reading the day back out cannot be moved across a
+		// date boundary by any timezone on earth.
+		const value = CALENDAR_DATE.test( String( iso ) ) ? `${ iso }T12:00:00Z` : iso;
+		const parsed = new Date( value );
 
 		return Number.isNaN( parsed.getTime() ) ? null : parsed;
 	}

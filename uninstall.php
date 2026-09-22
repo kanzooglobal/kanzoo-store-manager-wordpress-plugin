@@ -34,6 +34,7 @@ function kzsm_uninstall_site(): void {
 	delete_option( 'kzsm_rewrite_version' );
 	delete_option( 'kzsm_activated_at' );
 	delete_transient( 'kzsm_activation_without_woocommerce' );
+	delete_transient( 'kzsm_reports_backlog' );
 
 	if ( ! function_exists( 'wp_roles' ) ) {
 		return;

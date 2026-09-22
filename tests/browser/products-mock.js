@@ -457,7 +457,254 @@ function toRow(p) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Reporting fixtures.
+//
+// The real plugin reads WooCommerce's order statistics; there is no WooCommerce
+// here, so the shape of that data is reproduced deterministically instead. Every
+// figure below is a pure function of the date, so the same range always returns
+// the same numbers and a browser check can assert on them.
+// ---------------------------------------------------------------------------
+
+// A fixed "now", so the fixtures do not drift as the calendar moves.
+const REPORT_NOW = { year: 2026, month: 9, day: 22, hour: 15, minute: 0 };
+
+// How busy the shop is through the day, hour by hour.
+const HOUR_WEIGHTS = [0, 0, 0, 0, 0, 1, 2, 4, 6, 8, 9, 10, 10, 9, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+
+const REPORT_PRODUCTS = [
+  { id: 101, name: 'Hand-thrown ceramic mug', sku: 'HTC-MUG', itemsSold: 412, netRevenue: 7134.8, orders: 296 },
+  { id: 102, name: 'Linen table runner', sku: 'LTR-NAT', itemsSold: 96, netRevenue: 5244.0, orders: 88 },
+  { id: 103, name: 'Beeswax candle set', sku: 'BWC-SET', itemsSold: 260, netRevenue: 3510.5, orders: 174 },
+  { id: 104, name: 'Woven storage basket', sku: 'WSB-LRG', itemsSold: 61, netRevenue: 2989.4, orders: 58 },
+  { id: 105, name: 'Recycled glass tumbler', sku: 'RGT-06', itemsSold: 318, netRevenue: 2226.0, orders: 121 },
+  { id: 0, name: 'Summer picnic blanket (no longer in your store)', sku: '', itemsSold: 44, netRevenue: 1188.0, orders: 41, deleted: true },
+];
+
+function reportHash(key) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+function utc(year, month, day, hour = 0, minute = 0, second = 0) {
+  return Date.UTC(year, month - 1, day, hour, minute, second);
+}
+
+// The fixtures keep to UTC. The real plugin stamps each interval with the
+// store's own offset, which the browser then renders in; here the two are the
+// same, so a day in the fixture is the day the chart labels.
+function stamp(ms) {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, '+00:00');
+}
+
+function dayKey(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+// One hour of trading. Everything else is a sum of these.
+function hourCell(ms) {
+  const hour = new Date(ms).getUTCHours();
+  const weight = HOUR_WEIGHTS[hour];
+
+  if (weight === 0) return { netRevenue: 0, orders: 0, itemsSold: 0 };
+
+  // A shop that is slowly growing, so a period genuinely compares against the
+  // one before it and the comparison on screen is worth asserting on.
+  const trend = Math.max(0.2, 1 + Math.floor((ms - Date.UTC(2026, 0, 1)) / 86400000) / 400);
+  const h = reportHash(dayKey(ms) + ':' + hour);
+  const netRevenue = Math.round(weight * (240 + (h % 900)) * trend) / 100;
+  const orders = Math.max(1, Math.round(netRevenue / 58));
+
+  return { netRevenue, orders, itemsSold: orders * 2 + (h % 3) };
+}
+
+function sumCells(startMs, endMs) {
+  const totals = { netRevenue: 0, orders: 0, itemsSold: 0 };
+
+  for (let ms = Math.floor(startMs / 3600000) * 3600000; ms <= endMs; ms += 3600000) {
+    if (ms < startMs) continue;
+    const cell = hourCell(ms);
+    totals.netRevenue += cell.netRevenue;
+    totals.orders += cell.orders;
+    totals.itemsSold += cell.itemsSold;
+  }
+
+  totals.netRevenue = Math.round(totals.netRevenue * 100) / 100;
+
+  return totals;
+}
+
+// Mirrors DateRange on the server: which instants a named period covers, and
+// how the chart is grouped.
+function reportRange(query) {
+  const now = utc(REPORT_NOW.year, REPORT_NOW.month, REPORT_NOW.day, REPORT_NOW.hour, REPORT_NOW.minute);
+  const midnight = utc(REPORT_NOW.year, REPORT_NOW.month, REPORT_NOW.day);
+  const id = query.get('range') || 'last_30_days';
+  const day = 86400000;
+
+  if (id === 'custom') {
+    const from = query.get('from') || '';
+    const to = query.get('to') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return null;
+    return finishRange('custom', Date.parse(from + 'T00:00:00Z'), Date.parse(to + 'T23:59:59Z'));
+  }
+
+  switch (id) {
+    case 'today': return finishRange(id, midnight, now);
+    case 'yesterday': return finishRange(id, midnight - day, midnight - 1000);
+    case 'last_7_days': return finishRange(id, midnight - 6 * day, now);
+    case 'this_month': return finishRange(id, utc(REPORT_NOW.year, REPORT_NOW.month, 1), now);
+    case 'last_month': return finishRange(id, utc(REPORT_NOW.year, REPORT_NOW.month - 1, 1), utc(REPORT_NOW.year, REPORT_NOW.month, 1) - 1000);
+    case 'this_year': return finishRange(id, utc(REPORT_NOW.year, 1, 1), now);
+    default: return finishRange('last_30_days', midnight - 29 * day, now);
+  }
+}
+
+function finishRange(id, startMs, endMs) {
+  const days = Math.max(1, Math.ceil((endMs - startMs + 1000) / 86400000));
+  const interval = days <= 2 ? 'hour' : days <= 95 ? 'day' : days <= 800 ? 'week' : 'month';
+
+  return { id, startMs, endMs, days, interval };
+}
+
+function previousRange(range) {
+  const length = range.endMs - range.startMs;
+  return { id: 'previous', startMs: range.startMs - 1000 - length, endMs: range.startMs - 1000, interval: range.interval };
+}
+
+function rangePayload(range) {
+  return {
+    id: range.id,
+    from: dayKey(range.startMs),
+    to: dayKey(range.endMs),
+    start: stamp(range.startMs),
+    end: stamp(range.endMs),
+  };
+}
+
+function reportPoints(range) {
+  const points = [];
+  const step = range.interval === 'hour' ? 3600000 : 86400000;
+  const group = range.interval === 'week' ? 7 : range.interval === 'month' ? 30 : 1;
+
+  for (let ms = range.startMs; ms <= range.endMs; ms += step * group) {
+    const end = Math.min(range.endMs, ms + step * group - 1000);
+    const cell = sumCells(ms, end);
+    points.push({ start: stamp(ms), end: stamp(end), ...cell });
+  }
+
+  return points;
+}
+
+function reportTotals(range) {
+  const cells = sumCells(range.startMs, range.endMs);
+  const net = cells.netRevenue;
+  const coupons = Math.round(net * 6) / 100;
+  const refunds = Math.round(net * 2) / 100;
+  const taxes = Math.round(net * 20) / 100;
+  const shipping = Math.round(cells.orders * 495) / 100;
+
+  return {
+    netRevenue: net,
+    grossSales: Math.round((net + coupons + refunds) * 100) / 100,
+    totalSales: Math.round((net + taxes + shipping) * 100) / 100,
+    coupons,
+    refunds,
+    taxes,
+    shipping,
+    orders: cells.orders,
+    itemsSold: cells.itemsSold,
+    averageOrder: cells.orders > 0 ? net / cells.orders : null,
+  };
+}
+
+function reportChange(current, previous) {
+  const change = {};
+
+  ['netRevenue', 'orders', 'itemsSold', 'averageOrder'].forEach((key) => {
+    const now = current ? current[key] : null;
+    const before = previous ? previous[key] : null;
+
+    if (typeof now !== 'number' || typeof before !== 'number' || Math.abs(before) < 0.005) {
+      change[key] = null;
+      return;
+    }
+
+    change[key] = Math.round(((now - before) / Math.abs(before)) * 1000) / 10;
+  });
+
+  return change;
+}
+
+function reportBreakdown(totals) {
+  return [
+    { key: 'grossSales', value: totals.grossSales, sign: '' },
+    { key: 'coupons', value: totals.coupons, sign: '-' },
+    { key: 'refunds', value: totals.refunds, sign: '-' },
+    { key: 'netRevenue', value: totals.netRevenue, sign: '=' },
+    { key: 'taxes', value: totals.taxes, sign: '+' },
+    { key: 'shipping', value: totals.shipping, sign: '+' },
+    { key: 'totalSales', value: totals.totalSales, sign: '=' },
+  ];
+}
+
+function reportTopProducts(query) {
+  const by = query.get('products_by') === 'items_sold' ? 'itemsSold' : 'netRevenue';
+  const limit = Math.min(20, Math.max(1, Number(query.get('products') || 8)));
+
+  return REPORT_PRODUCTS.slice()
+    .sort((a, b) => b[by] - a[by])
+    .slice(0, limit)
+    .map((row) => ({
+      id: row.deleted ? 0 : row.id,
+      name: row.name,
+      sku: row.sku,
+      image: null,
+      itemsSold: row.itemsSold,
+      netRevenue: row.netRevenue,
+      orders: row.orders,
+      available: !row.deleted,
+      canEdit: !row.deleted,
+    }));
+}
+
 function handle(method, path, query, body) {
+  if (path === 'reports' || path === 'reports/products') {
+    const range = reportRange(query);
+
+    if (!range) {
+      return { status: 400, payload: { code: 'kzsm_invalid_date_range', message: 'Please choose a start date and an end date, with the start first.', data: { status: 400 } } };
+    }
+
+    if (path === 'reports/products') {
+      return { status: 200, payload: { data: reportTopProducts(query) } };
+    }
+
+    const comparison = previousRange(range);
+    const totals = reportTotals(range);
+    const previous = reportTotals(comparison);
+
+    return { status: 200, payload: { data: {
+      range: rangePayload(range),
+      comparison: rangePayload(comparison),
+      interval: range.interval,
+      totals,
+      previous,
+      change: reportChange(totals, previous),
+      breakdown: reportBreakdown(totals),
+      points: reportPoints(range),
+      topProducts: reportTopProducts(query),
+      topProductsBy: query.get('products_by') === 'items_sold' ? 'items_sold' : 'net_revenue',
+      availability: { ready: true, importing: false, pending: 0 },
+    }, meta: { generatedAt: '2026-09-22T15:00:00+00:00' } } };
+  }
+
   if (path === 'products/options') {
     return { status: 200, payload: { data: {
       statuses: STATUSES, editableStatuses: STATUSES, types: TYPES,
@@ -1103,4 +1350,24 @@ function reset() {
   nextVariationId = 9100;
 }
 
-module.exports = { handle, reset };
+// The dashboard shows the same headline block as the top of the reports screen,
+// so the harness builds it from the same fixtures rather than writing a second
+// set of numbers that could disagree with them.
+function headline(rangeId) {
+  const range = reportRange(new URLSearchParams({ range: rangeId }));
+  const comparison = previousRange(range);
+  const totals = reportTotals(range);
+  const previous = reportTotals(comparison);
+
+  return {
+    range: rangePayload(range),
+    comparison: rangePayload(comparison),
+    interval: range.interval,
+    totals,
+    previous,
+    change: reportChange(totals, previous),
+    points: reportPoints(range),
+  };
+}
+
+module.exports = { handle, reset, headline };

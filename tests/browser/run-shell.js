@@ -22,8 +22,23 @@ const pass = (m) => { results.push(['ok  ', m]); };
   await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });
   await page.waitForSelector('.kzsm-stat__value', { timeout: 5000 }).catch(() => {});
 
-  const statValues = await page.$$eval('.kzsm-stat__value', (n) => n.map((x) => x.textContent.trim()));
+  // Scoped to the operational grid: the sales panel above it carries figures of
+  // its own, and an unscoped count would read them as stats and drift.
+  const statValues = await page.$$eval('.kzsm-page > .kzsm-grid .kzsm-stat__value', (n) => n.map((x) => x.textContent.trim()));
   statValues.join(',') === '128,7,4,2' ? pass('dashboard stats render from the API') : fail('stats were ' + JSON.stringify(statValues));
+
+  const revenue = await page.$$eval('.kzsm-revenue__figures .kzsm-stat', (nodes) => nodes.map((node) => ({
+    label: node.querySelector('.kzsm-stat__label').textContent.trim(),
+    value: node.querySelector('.kzsm-stat__value').textContent.trim(),
+    change: (node.querySelector('.kzsm-stat__change') || {}).textContent || '',
+  })));
+  revenue.length === 3 && revenue[0].value.startsWith('£') && revenue.every((r) => r.change.trim() !== '')
+    ? pass('the dashboard shows how the store has been trading, against the period before')
+    : fail('revenue panel was ' + JSON.stringify(revenue));
+
+  (await page.$$('.kzsm-revenue .kzsm-chart__bar')).length === 30
+    ? pass('the dashboard charts the last thirty days')
+    : fail('dashboard chart had ' + (await page.$$('.kzsm-revenue .kzsm-chart__bar')).length + ' bars');
 
   const heading = await page.textContent('.kzsm-page__title').catch(() => '');
   heading.includes('Sarah') ? pass('greeting uses the signed-in first name') : fail('greeting was ' + JSON.stringify(heading));
@@ -53,6 +68,7 @@ const pass = (m) => { results.push(['ok  ', m]); };
     ? pass(`dashboard links only point at sections that exist (${sections.join(', ')})`)
     : fail('dashboard links to ' + JSON.stringify(deadLinks) + ' but sections are ' + JSON.stringify(sections));
   sectionTitles.includes('Recent orders') && sectionTitles.includes('Inventory alerts') ? pass('orders and inventory sections present') : fail('sections were ' + JSON.stringify(sectionTitles));
+  sectionTitles.includes('Sales in the last 30 days') ? pass('the sales panel is on the dashboard') : fail('sales panel missing: ' + JSON.stringify(sectionTitles));
 
   const outBadge = await page.$$eval('.kzsm-badge--danger', (n) => n.map((x) => x.textContent.trim()));
   outBadge.includes('Out of stock') ? pass('out-of-stock alert badged as danger') : fail('danger badges were ' + JSON.stringify(outBadge));
@@ -87,7 +103,7 @@ const pass = (m) => { results.push(['ok  ', m]); };
   // --- Browser back ---
   await page.goBack();
   await page.waitForSelector('.kzsm-stat__value', { timeout: 5000 }).catch(() => {});
-  (await page.$$('.kzsm-stat__value')).length === 4 ? pass('browser back returns to the dashboard') : fail('back did not restore the dashboard');
+  (await page.$$('.kzsm-page > .kzsm-grid .kzsm-stat__value')).length === 4 ? pass('browser back returns to the dashboard') : fail('back did not restore the dashboard');
 
   // --- Direct deep link / refresh ---
   await page.goto(BASE + '/manage/account/', { waitUntil: 'networkidle' });

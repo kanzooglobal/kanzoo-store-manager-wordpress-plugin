@@ -15,9 +15,11 @@ import {
 	pageHeader,
 	section,
 	stat,
+	statChange,
 	table,
 	thumbnail,
 } from '../ui/components.js';
+import { barChart } from '../ui/chart.js';
 import { sprintf } from '../core/format.js';
 
 /** Maps a WooCommerce order status to a badge tone. */
@@ -75,6 +77,7 @@ export default {
 			'div',
 			{ class: 'kzsm-page' },
 			this.heading( context ),
+			this.revenue( context, snapshot.revenue ),
 			this.stats( context, snapshot.stats || {} ),
 			this.quickActions( context ),
 			this.orders( context, snapshot ),
@@ -95,6 +98,109 @@ export default {
 		return pageHeader( {
 			title: name ? sprintf( context.strings.welcomeBack, name ) : context.strings.dashboardTitle,
 			subtitle: context.strings.dashboardSubtitle,
+		} );
+	},
+
+	/**
+	 * How the store has been trading.
+	 *
+	 * Absent entirely when the server sends nothing, which is what it does when
+	 * this person may not see revenue, the reports section is switched off, or
+	 * WooCommerce has no sales figures to read. An empty sales panel would
+	 * look like a store that had sold nothing.
+	 *
+	 * @param {Object}      context View context.
+	 * @param {Object|null} revenue Revenue payload.
+	 *
+	 * @return {Node|null} Section, or null.
+	 */
+	revenue( context, revenue ) {
+		if ( ! revenue || ! revenue.totals ) {
+			return null;
+		}
+
+		const { strings, formatter, bootstrap, router } = context;
+		const totals = revenue.totals;
+		const previous = revenue.previous || {};
+		const change = revenue.change || {};
+		const reportsAvailable = ( bootstrap.navigation || [] ).some( ( item ) => item.path === '/reports' );
+
+		const figures = [
+			{
+				key: 'netRevenue',
+				label: strings.statNetSales,
+				iconName: 'reports',
+				format: ( value ) => formatter.money( value ),
+			},
+			{
+				key: 'orders',
+				label: strings.statOrdersPlaced,
+				iconName: 'orders',
+				format: ( value ) => formatter.number( value ),
+			},
+			{
+				key: 'averageOrder',
+				label: strings.statAverageOrder,
+				iconName: 'coupons',
+				format: ( value ) => formatter.money( value ),
+			},
+		];
+
+		const points = ( revenue.points || [] ).map( ( point ) => ( {
+			...point,
+			label: formatter.dayShort( point.start ),
+			full: formatter.date( point.start ),
+			value: point.netRevenue,
+		} ) );
+
+		return section( {
+			title: strings.salesLast30Days,
+			action: reportsAvailable
+				? button( {
+					label: strings.viewReports,
+					variant: 'ghost',
+					size: 'sm',
+					href: router.href( '/reports' ),
+					path: '/reports',
+				} )
+				: null,
+			body: card( {
+				body: el(
+					'div',
+					{ class: 'kzsm-revenue' },
+					el(
+						'div',
+						{ class: 'kzsm-revenue__figures' },
+						figures.map( ( figure ) => {
+							const value = totals[ figure.key ];
+
+							const node = stat( {
+								label: figure.label,
+								value: value === null || value === undefined ? '—' : figure.format( value ),
+								iconName: figure.iconName,
+							} );
+
+							node.append(
+								statChange( {
+									change: change[ figure.key ],
+									previous: previous[ figure.key ],
+									format: figure.format,
+									strings,
+									formatter,
+								} )
+							);
+
+							return node;
+						} )
+					),
+					barChart( {
+						points,
+						strings,
+						compact: true,
+						formatValue: ( value ) => formatter.money( value ),
+					} )
+				),
+			} ),
 		} );
 	},
 

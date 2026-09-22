@@ -188,6 +188,36 @@ uses for the media library. They cannot delete anything from your library: a
 picture they have finished with on one product may still be in use elsewhere on
 your site, so removing it from a product leaves the file where it is.
 
+**Reports.** How the store is trading: sales, orders, average order value and
+items sold, over today, yesterday, the last week or month, this month, last
+month, this year, or any two dates your team chooses. Each figure is shown
+beside the same figure for the period immediately before, so "up 12%" is against
+a period of the same length rather than against whatever came before it.
+
+Under the headline figures is a chart of sales over the period and, under that,
+how the sales figure is arrived at: what was taken before discounts, what the
+discounts and refunds came to, and what the tax and delivery added on top. The
+numbers behind the chart are available as a table for anyone who wants the exact
+figure for a particular day. Last is which products sold best, by money taken or
+by items sold.
+
+Three things are worth knowing:
+
+- **The figures are WooCommerce's, not the portal's.** They come from the same
+  sales records WooCommerce's own Analytics screens read, so the two agree. The
+  portal never works revenue out for itself.
+- **WooCommerce builds those records in the background.** On a store that has
+  just installed or re-imported them, the portal says the figures are still
+  being prepared rather than showing you a total that is missing half your
+  orders.
+- **A refund counts on the day it was issued**, not on the day of the sale it
+  refunds. That is WooCommerce's own behaviour, and the portal does not quietly
+  differ from it.
+
+Seeing any of this needs the WooCommerce reports permission, which the Store
+Manager role has. Take it away, or switch the Reports section off, and both this
+screen and the sales panel on the dashboard disappear together.
+
 Some things follow from that and are worth knowing before you see them:
 
 - **Products with options** (variable products) open with an explanation that
@@ -197,8 +227,6 @@ Some things follow from that and are worth knowing before you see them:
   behave the same way. If that plugin happens to be switched off at the moment,
   the portal refuses to save the product at all rather than risk converting it
   into an ordinary one.
-- **Product images and galleries are not editable yet.** They arrive in the next
-  phase. Existing images are shown and are never altered.
 - **A new product with no category** is filed under your store's default
   category. That is WooCommerce's own behaviour, not the portal's.
 - **Turning off "count stock for this product"** clears the stored quantity.

@@ -9,7 +9,11 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Dashboard;
 
+use Kanzoo\StoreManager\Modules\Reports\DateRange;
+use Kanzoo\StoreManager\Modules\Reports\ReportsPresenter;
+use Kanzoo\StoreManager\Modules\Reports\ReportsQuery;
 use Kanzoo\StoreManager\Permissions;
+use Kanzoo\StoreManager\Plugin;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -43,10 +47,49 @@ final class DashboardService {
 				'lowStock'       => $low_stock,
 				'outOfStock'     => $out_of_stock,
 			),
+			'revenue'         => $this->revenue(),
 			'recentOrders'    => Permissions::can( 'orders.read' ) ? $this->recent_orders( $order_limit ) : array(),
 			'inventoryAlerts' => Permissions::can( 'inventory.read' ) ? $this->inventory_alerts( $alert_limit ) : array(),
 			'canSeeOrders'    => Permissions::can( 'orders.read' ),
 			'canSeeInventory' => Permissions::can( 'inventory.read' ),
+		);
+	}
+
+	/**
+	 * The last thirty days of trading, or null.
+	 *
+	 * Null in three cases, each of which means the dashboard simply does not
+	 * show the section rather than showing it empty: the reports section is
+	 * switched off, this person may not see revenue, or WooCommerce has no
+	 * reporting data to read.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function revenue(): ?array {
+		if ( ! array_key_exists( 'reports', Plugin::instance()->modules()->available() ) ) {
+			return null;
+		}
+
+		$reports = new ReportsQuery();
+
+		if ( ! $reports->is_available() ) {
+			return null;
+		}
+
+		$range   = DateRange::resolve( 'last_30_days' );
+		$revenue = $reports->revenue( $range );
+
+		if ( null === $revenue ) {
+			return null;
+		}
+
+		$comparison = $range->previous();
+
+		return ( new ReportsPresenter() )->headline(
+			$range,
+			$comparison,
+			$revenue,
+			$reports->totals_only( $comparison )
 		);
 	}
 

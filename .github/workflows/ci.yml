@@ -107,6 +107,10 @@ jobs:
         working-directory: tests/browser
         run: node run-coupons.js
 
+      - name: Reports
+        working-directory: tests/browser
+        run: node run-reports.js
+
       - name: Keep the screenshots from a failed run
         if: failure()
         uses: actions/upload-artifact@v4

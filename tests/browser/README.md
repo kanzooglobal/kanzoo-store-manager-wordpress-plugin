@@ -33,7 +33,14 @@ npx playwright install chromium   # skip where a browser is already provided
 node server.js &                  # serves the portal on http://localhost:8765
 node run-shell.js                 # shell, dashboard, account, accessibility
 node run-products.js              # products list and editor
+node run-inventory.js             # stock screen and inline editing
+node run-orders.js                # orders list, order, status changes
+node run-coupons.js               # coupons list and editor
+node run-reports.js               # reports, charts, date ranges
 ```
+
+`products-mock.js` is loaded once when the server starts, so a change to the
+fixtures needs the server restarting before a suite will see it.
 
 Each suite prints one line per check and exits non-zero if any fails. Set
 `KZSM_SHOT_DIR` to collect the screenshots somewhere other than this directory.
@@ -53,5 +60,13 @@ which is an argument for breadth.
 Keep the mock honest: it should return what the real endpoint returns, including
 its awkward cases. `products-mock.js` deliberately includes a product with no
 SKU, a variable product, a product whose customer name contains markup, a
-product whose price the sale schedule left behind, and a version token that
-triggers the conflict response.
+product whose price the sale schedule left behind, a version token that
+triggers the conflict response, and a best-selling product that has since been
+deleted.
+
+The reporting fixtures are a pure function of the date, reckoned from a fixed
+"now", so the same range always returns the same numbers and a check can assert
+on them. They also reproduce the arithmetic WooCommerce's own figures satisfy —
+sales are gross less discounts and refunds, and the total is sales plus tax and
+delivery — because a check that the breakdown reconciles is worthless against a
+mock whose numbers never did.

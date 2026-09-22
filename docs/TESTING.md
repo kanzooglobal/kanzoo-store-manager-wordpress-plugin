@@ -7,10 +7,17 @@ composer run test   # unit tests
 composer run lint   # WordPress coding standards + PHP 7.4–8.x compatibility
 ```
 
-`tests/` covers the logic that has no WordPress behaviour to borrow and every
-reason to be wrong: portal path parsing, settings sanitisation, accent colour
-derivation and contrast, the custom field schema, the reserved key guard, and
-whether every string the interface reads is actually defined on the server.
+`tests/unit/` covers the logic that has no WordPress behaviour to borrow and
+every reason to be wrong: portal path parsing, settings sanitisation, accent
+colour derivation and contrast, the custom field schema, the reserved key guard,
+what each writer will and will not save, how a named reporting period resolves
+in the store's timezone, and whether every string the interface reads is
+actually defined on the server.
+
+`tests/browser/` drives the real portal in a real browser against a mock server.
+It asserts that the interface behaves correctly given a correct server; the
+server being correct is asserted by the unit tests and by the checklist below.
+See `tests/browser/README.md`.
 
 These tests stub the handful of WordPress functions the units under test call.
 They are not a substitute for running the plugin on a real site, and they do not
@@ -239,6 +246,30 @@ the real query, and the variation-aware ones especially.
 | Edit an ACF field in the portal, then open the product in wp-admin | ACF shows the new value, and its own editor still works |
 | Edit, then close the tab | Browser asks before unloading |
 | A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
+
+### Reports
+
+The first row is the one that matters. The portal's whole claim about reporting
+is that it does not have an opinion of its own: it shows WooCommerce's figures.
+If these disagree, nothing else in this section is worth checking.
+
+| Case | Expected |
+| --- | --- |
+| **Compare each figure against WooCommerce → Analytics → Revenue for the same dates** | Sales, orders, items, discounts, refunds, tax and delivery all match exactly |
+| Compare the best sellers against Analytics → Products for the same dates | The same products in the same order |
+| A store whose timezone is well away from UTC | "Today" covers the shop's day, not UTC's; check just after midnight local time |
+| A custom range crossing a daylight saving change | Covers the right number of days, and the first and last bars are the days chosen |
+| Refund an order from last month, today | Today's figures fall; last month's are unchanged — this is WooCommerce's own behaviour, and the portal does not correct for it |
+| A period that took nothing, followed by one that took something | No percentage is shown; the two amounts are shown instead |
+| A store with no orders at all | "Nothing sold in this period", and dashes rather than a page of zeroes where a figure cannot be produced |
+| WooCommerce → Analytics → Settings → delete report data, then reload | The screen says the figures are still being prepared, and does not present the partial total as a whole one |
+| Trigger a re-import, then reload while it runs | The same notice, naming how many orders are waiting |
+| Disable the analytics feature in WooCommerce | "Sales figures are not available" — not zeroes |
+| A best seller that has since been deleted | Still listed, under the name it was sold with, and not linked to |
+| Sign in as a role without `view_woocommerce_reports` | Reports is absent from navigation, the dashboard sales panel is absent, and `GET /reports` returns 403 |
+| Switch the Reports module off in settings | Both the section and the dashboard sales panel disappear; `/manage/reports/` is not found |
+| A store with several years of orders, on This year | Loads in a reasonable time and groups by week rather than drawing hundreds of bars |
+| Hand a range of ten years to `GET /reports?range=custom&from=…` | Answers, grouped coarsely; it does not try to build a point per day |
 
 ### Things that only a real catalogue shows
 

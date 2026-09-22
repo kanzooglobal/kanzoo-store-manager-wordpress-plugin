@@ -290,6 +290,19 @@ if ( ! class_exists( 'WP_Error' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_timezone' ) ) {
+	/**
+	 * Stub for the store's timezone.
+	 *
+	 * The reporting code asks WordPress what a day means to this shop, and a
+	 * shop east or west of UTC is exactly where that code is most likely to be
+	 * wrong. The tests move the store around by setting the global below.
+	 */
+	function wp_timezone(): \DateTimeZone {
+		return new \DateTimeZone( $GLOBALS['kzsm_test_timezone'] ?? 'UTC' );
+	}
+}
+
 $kzsm_composer = dirname( __DIR__ ) . '/vendor/autoload.php';
 
 if ( is_readable( $kzsm_composer ) ) {

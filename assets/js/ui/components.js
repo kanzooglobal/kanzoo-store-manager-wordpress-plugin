@@ -148,6 +148,43 @@ export function stat( options = {} ) {
 }
 
 /**
+ * The comparison line under a headline figure.
+ *
+ * Shared by the dashboard and the reports screen so the same comparison is
+ * worded and coloured the same way wherever it appears. A comparison against a
+ * period that took nothing has no percentage, and none is invented: the line
+ * says so in words instead.
+ *
+ * @param {Object} options `change` (percentage or null), `previous` (the figure
+ *                         for the period before), `format`, `strings`,
+ *                         `formatter`.
+ *
+ * @return {HTMLElement} Comparison line.
+ */
+export function statChange( options = {} ) {
+	const { change, previous, format = ( value ) => String( value ), strings = {}, formatter } = options;
+
+	if ( change === null || change === undefined ) {
+		const nothingBefore = previous === null || previous === undefined || Number( previous ) === 0;
+
+		return el(
+			'div',
+			{ class: 'kzsm-stat__change' },
+			nothingBefore ? strings.previousWasNothing : sprintf( strings.comparedWith, format( previous ) )
+		);
+	}
+
+	const direction = change > 0 ? 'up' : change < 0 ? 'down' : '';
+
+	return el(
+		'div',
+		{ class: `kzsm-stat__change${ direction ? ` kzsm-stat__change--${ direction }` : '' }` },
+		el( 'span', { class: 'kzsm-stat__delta' }, formatter ? formatter.percent( change ) : `${ change }%` ),
+		el( 'span', {}, sprintf( strings.comparedWith, format( previous ) ) )
+	);
+}
+
+/**
  * A status pill.
  *
  * @param {string} label Text.
@@ -927,5 +964,60 @@ export function chip( options = {} ) {
 				icon( 'close', 'kzsm-icon--sm' )
 			)
 			: null
+	);
+}
+
+/**
+ * A row of mutually exclusive choices.
+ *
+ * Buttons rather than radio inputs, because each one acts the moment it is
+ * pressed and there is nothing to submit afterwards. `aria-pressed` is what
+ * tells a screen reader which one is currently in force.
+ *
+ * @param {Object} options `label`, `choices` ([{value, label}]), `value`,
+ *                         `onChange`, `size`.
+ *
+ * @return {HTMLElement} Segmented control.
+ */
+export function segmented( options = {} ) {
+	const { label, choices = [], value, onChange, size = '' } = options;
+
+	let current = String( value );
+
+	const buttons = choices.map( ( choice ) =>
+		el(
+			'button',
+			{
+				type: 'button',
+				class: 'kzsm-segmented__option',
+				'aria-pressed': String( choice.value ) === current ? 'true' : 'false',
+				dataset: { value: String( choice.value ) },
+				onClick: () => {
+					if ( String( choice.value ) === current ) {
+						return;
+					}
+
+					current = String( choice.value );
+
+					// The control acts immediately, so it also reports its own
+					// new state immediately rather than waiting to be rebuilt
+					// by whatever the press set in motion.
+					buttons.forEach( ( node ) => {
+						node.setAttribute( 'aria-pressed', node.dataset.value === current ? 'true' : 'false' );
+					} );
+
+					if ( onChange ) {
+						onChange( choice.value );
+					}
+				},
+			},
+			choice.label
+		)
+	);
+
+	return el(
+		'div',
+		{ class: `kzsm-segmented${ size ? ` kzsm-segmented--${ size }` : '' }`, role: 'group', 'aria-label': label },
+		buttons
 	);
 }

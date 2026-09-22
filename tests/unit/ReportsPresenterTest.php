@@ -1,0 +1,245 @@
+<?php
+/**
+ * Reporting payloads.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Tests\Unit;
+
+use Kanzoo\StoreManager\Modules\Reports\DateRange;
+use Kanzoo\StoreManager\Modules\Reports\ReportsPresenter;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The reports screen shows a figure and, under it, how that figure has moved.
+ * A percentage that is wrong, or that is invented out of a period that took
+ * nothing, is worse than no percentage at all: the client will act on it.
+ */
+final class ReportsPresenterTest extends TestCase {
+
+	/**
+	 * Build a payload for a period with the given totals.
+	 *
+	 * @param array<string, float|int|null> $totals   This period.
+	 * @param array<string, float|int|null> $previous The period before.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function summary( array $totals, array $previous ): array {
+		$range = DateRange::resolve( 'custom', '2026-09-01', '2026-09-30' );
+
+		return ( new ReportsPresenter() )->summary(
+			$range,
+			$range->previous(),
+			array(
+				'totals' => $totals,
+				'points' => array(),
+			),
+			$previous,
+			null,
+			'net_revenue',
+			array(
+				'ready'     => true,
+				'importing' => false,
+				'pending'   => 0,
+			)
+		);
+	}
+
+	/**
+	 * A rise is reported as a positive percentage.
+	 */
+	public function test_a_rise_is_a_positive_percentage(): void {
+		$payload = $this->summary(
+			array(
+				'netRevenue'   => 150.0,
+				'orders'       => 12,
+				'itemsSold'    => 30,
+				'averageOrder' => 12.5,
+			),
+			array(
+				'netRevenue'   => 100.0,
+				'orders'       => 10,
+				'itemsSold'    => 30,
+				'averageOrder' => 10.0,
+			)
+		);
+
+		$this->assertSame( 50.0, $payload['change']['netRevenue'] );
+		$this->assertSame( 20.0, $payload['change']['orders'] );
+		$this->assertSame( 25.0, $payload['change']['averageOrder'] );
+	}
+
+	/**
+	 * A fall is reported as a negative percentage.
+	 */
+	public function test_a_fall_is_a_negative_percentage(): void {
+		$payload = $this->summary(
+			array(
+				'netRevenue' => 40.0,
+				'orders'     => 0,
+			),
+			array(
+				'netRevenue' => 100.0,
+				'orders'     => 8,
+			)
+		);
+
+		$this->assertSame( -60.0, $payload['change']['netRevenue'] );
+		$this->assertSame( -100.0, $payload['change']['orders'] );
+	}
+
+	/**
+	 * A period that is unchanged reports no movement, not a missing comparison.
+	 */
+	public function test_no_movement_reports_zero(): void {
+		$payload = $this->summary( array( 'netRevenue' => 100.0 ), array( 'netRevenue' => 100.0 ) );
+
+		$this->assertSame( 0.0, $payload['change']['netRevenue'] );
+	}
+
+	/**
+	 * Growth from nothing has no percentage, so none is sent.
+	 */
+	public function test_growth_from_nothing_has_no_percentage(): void {
+		$payload = $this->summary( array( 'netRevenue' => 500.0 ), array( 'netRevenue' => 0.0 ) );
+
+		$this->assertNull( $payload['change']['netRevenue'] );
+	}
+
+	/**
+	 * Neither does growth from a period so small it rounds to nothing.
+	 */
+	public function test_growth_from_a_rounding_error_has_no_percentage(): void {
+		$payload = $this->summary( array( 'netRevenue' => 500.0 ), array( 'netRevenue' => 0.001 ) );
+
+		$this->assertNull( $payload['change']['netRevenue'] );
+	}
+
+	/**
+	 * A figure that could not be produced is not compared.
+	 */
+	public function test_a_missing_figure_is_not_compared(): void {
+		$payload = $this->summary(
+			array(
+				'netRevenue'   => 0.0,
+				'orders'       => 0,
+				'averageOrder' => null,
+			),
+			array(
+				'netRevenue'   => 0.0,
+				'orders'       => 0,
+				'averageOrder' => null,
+			)
+		);
+
+		$this->assertNull( $payload['change']['averageOrder'] );
+	}
+
+	/**
+	 * A comparison period that was in the red still compares in the right
+	 * direction: less bad is a rise.
+	 */
+	public function test_a_negative_comparison_still_points_the_right_way(): void {
+		$payload = $this->summary( array( 'netRevenue' => -50.0 ), array( 'netRevenue' => -100.0 ) );
+
+		$this->assertSame( 50.0, $payload['change']['netRevenue'] );
+	}
+
+	/**
+	 * Percentages are rounded to one decimal place, not handed over raw.
+	 */
+	public function test_percentages_are_rounded(): void {
+		$payload = $this->summary( array( 'netRevenue' => 100.0 ), array( 'netRevenue' => 73.0 ) );
+
+		$this->assertSame( 37.0, $payload['change']['netRevenue'] );
+	}
+
+	/**
+	 * The breakdown lists the figures in the order they combine, with the sign
+	 * that says whether each one is taken off or added on.
+	 *
+	 * A discount rendered as an addition would present a sale as larger than it
+	 * was, which is the single most damaging thing this screen could do.
+	 */
+	public function test_the_breakdown_is_signed_and_in_order(): void {
+		$payload = $this->summary(
+			array(
+				'grossSales' => 1000.0,
+				'coupons'    => 100.0,
+				'refunds'    => 50.0,
+				'netRevenue' => 850.0,
+				'taxes'      => 170.0,
+				'shipping'   => 30.0,
+				'totalSales' => 1050.0,
+			),
+			array()
+		);
+
+		$this->assertSame(
+			array(
+				array( 'grossSales', '' ),
+				array( 'coupons', '-' ),
+				array( 'refunds', '-' ),
+				array( 'netRevenue', '=' ),
+				array( 'taxes', '+' ),
+				array( 'shipping', '+' ),
+				array( 'totalSales', '=' ),
+			),
+			array_map(
+				static function ( array $line ): array {
+					return array( $line['key'], $line['sign'] );
+				},
+				$payload['breakdown']
+			)
+		);
+	}
+
+	/**
+	 * A store with no reporting data gets nulls, not a page of zeroes.
+	 */
+	public function test_no_data_is_reported_as_nothing_rather_than_zero(): void {
+		$range = DateRange::resolve( 'last_30_days' );
+
+		$payload = ( new ReportsPresenter() )->summary(
+			$range,
+			$range->previous(),
+			null,
+			null,
+			null,
+			'net_revenue',
+			array(
+				'ready'     => false,
+				'importing' => false,
+				'pending'   => 0,
+			)
+		);
+
+		$this->assertNull( $payload['totals'] );
+		$this->assertNull( $payload['previous'] );
+		$this->assertNull( $payload['breakdown'] );
+		$this->assertNull( $payload['topProducts'] );
+		$this->assertSame( array(), $payload['points'] );
+		$this->assertFalse( $payload['availability']['ready'] );
+
+		foreach ( $payload['change'] as $key => $value ) {
+			$this->assertNull( $value, $key . ' should not be compared when there is nothing to compare.' );
+		}
+	}
+
+	/**
+	 * The comparison period travels with the figures, so the screen can say
+	 * what it is comparing against instead of asking the client to assume.
+	 */
+	public function test_the_payload_names_the_period_it_compares_against(): void {
+		$payload = $this->summary( array( 'netRevenue' => 1.0 ), array( 'netRevenue' => 1.0 ) );
+
+		$this->assertSame( '2026-09-01', $payload['range']['from'] );
+		$this->assertSame( '2026-09-30', $payload['range']['to'] );
+		$this->assertSame( '2026-08-02', $payload['comparison']['from'] );
+		$this->assertSame( '2026-08-31', $payload['comparison']['to'] );
+	}
+}

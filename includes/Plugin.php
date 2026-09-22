@@ -20,6 +20,7 @@ use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
 use Kanzoo\StoreManager\Modules\Inventory\InventoryModule;
 use Kanzoo\StoreManager\Modules\Orders\OrdersModule;
 use Kanzoo\StoreManager\Modules\Products\ProductsModule;
+use Kanzoo\StoreManager\Modules\Reports\ReportsModule;
 use Kanzoo\StoreManager\Modules\ModuleInterface;
 use Kanzoo\StoreManager\Modules\ModuleRegistry;
 use Kanzoo\StoreManager\Rest\RestServer;
@@ -186,6 +187,7 @@ final class Plugin {
 			new InventoryModule(),
 			new OrdersModule(),
 			new CouponsModule(),
+			new ReportsModule(),
 			new AccountModule(),
 		);
 	}

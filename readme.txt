@@ -86,17 +86,33 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
 == Changelog ==
 
 = 1.0.0 =
+* Foundation: portal routing, authentication guard, WordPress admin
+  restriction, Store Manager role, application shell and design system, live
+  store dashboard, account management, REST foundation, custom field provider
+  architecture, site inspection diagnostics and administrator settings.
 * Products: catalogue list with search by name or SKU, filters by status, type,
   category and stock, sortable columns, pagination, and row actions to edit,
   duplicate, view or trash.
 * Product editor: basic information, pricing with a scheduled sale, inventory,
   categories and tags, and publishing. Saves only the fields that were edited,
   so data the editor does not manage is never disturbed.
-* Protection against the ways a product save can destroy data: a product whose
-  type plugin is inactive is refused rather than converted, a product changed
+* Photographs and custom fields: main photo, gallery, uploads, alternative text,
+  and administrator-approved extra fields including an ACF integration.
+* Option sets and variations: shared and product-owned attributes, variation
+  generation and editing, per-variation price, stock, photo and fields.
+* Inventory: a screen built for counting, with low-stock and sold-out views,
+  variation stock, and inline editing that refuses a stale figure.
+* Orders: list, search and filters, order detail, notes, and the five status
+  changes that are safe to make from a portal. Identical with High-Performance
+  Order Storage on or off.
+* Coupons: list, creation, editing, usage restrictions and limits, and removal,
+  with duplicate codes refused rather than silently created.
+* Reports: sales, orders, average order value and items sold over a chosen
+  period, each compared with the period before, a chart of sales over time, the
+  breakdown behind the sales figure, and product performance. Read from
+  WooCommerce's own sales records, so the figures agree with WooCommerce's, and
+  reported as incomplete while WooCommerce is still building them.
+* Protection against the ways a save can destroy data: a product whose type
+  plugin is inactive is refused rather than converted, an object changed
   elsewhere is refused rather than overwritten, and stock sold through the
   storefront cannot be overwritten by a stale figure.
-* Foundation release: portal routing, authentication guard, WordPress admin
-  restriction, Store Manager role, application shell and design system, live
-  store dashboard, account management, REST foundation, custom field provider
-  architecture, site inspection diagnostics and administrator settings.

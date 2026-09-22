@@ -155,12 +155,22 @@ understands, so the portal still works before permalinks are configured.
 | `/manage/products/` | Products list |
 | `/manage/products/new/` | Add product |
 | `/manage/products/{id}/` | Edit product |
+| `/manage/products/{id}/options/` | Option sets |
+| `/manage/products/{id}/variations/` | Variations |
+| `/manage/inventory/` | Stock |
+| `/manage/orders/` | Orders list |
+| `/manage/orders/{id}/` | Order |
+| `/manage/coupons/` | Coupons list |
+| `/manage/coupons/new/` | Add coupon |
+| `/manage/coupons/{id}/` | Edit coupon |
+| `/manage/reports/` | Reports |
 | `/manage/account/` | Account |
 | anything else | Not found (HTTP 404, portal shell) |
 
-Later phases add `/manage/inventory/`, `/manage/orders/`,
-`/manage/orders/{id}/`, `/manage/coupons/`, `/manage/coupons/new/`,
-`/manage/coupons/{id}/` and `/manage/reports/`.
+A section that is switched off, or that the person may not use, is not
+registered, so its address resolves to the not-found screen rather than to an
+empty one. That is decided on the server; the client route table is built from
+the navigation the server sent.
 
 ### REST endpoints
 
@@ -177,6 +187,25 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `PATCH`, `PUT`, `POST` | `/products/{id}` | `products.edit` on that product |
 | `DELETE` | `/products/{id}` | `products.delete` on that product |
 | `POST` | `/products/{id}/duplicate` | `products.edit` on the source, plus `products.create` |
+| `GET` | `/products/{id}/attributes` | `products.edit` on that product |
+| `PATCH`, `PUT`, `POST` | `/products/{id}/attributes` | `products.edit` on that product |
+| `GET`, `POST` | `/products/{id}/variations` | `products.edit` on that product |
+| `POST` | `/products/{id}/variations/generate` | `products.edit` on that product |
+| `PATCH`, `PUT`, `POST`, `DELETE` | `/products/{id}/variations/{variation}` | `products.edit` on that product |
+| `GET` | `/inventory`, `/inventory/options` | `inventory.read` |
+| `PATCH`, `PUT`, `POST` | `/inventory/{id}` | `inventory.edit`, then on the product or variation |
+| `GET` | `/orders`, `/orders/options`, `/orders/{id}` | `orders.read` |
+| `PATCH`, `PUT`, `POST` | `/orders/{id}` | `orders.edit` |
+| `POST` | `/orders/{id}/notes` | `orders.edit` |
+| `GET` | `/coupons`, `/coupons/options` | `coupons.read` |
+| `POST` | `/coupons` | `coupons.create` |
+| `GET` | `/coupons/{id}` | `coupons.edit` on that coupon |
+| `PATCH`, `PUT`, `POST` | `/coupons/{id}` | `coupons.edit` on that coupon |
+| `DELETE` | `/coupons/{id}` | `coupons.delete` on that coupon |
+| `GET` | `/reports`, `/reports/products` | `reports.view` |
+| `GET` | `/media` | `media.read` |
+| `POST` | `/media` | `media.upload` |
+| `PATCH`, `PUT`, `POST` | `/media/{id}` | `media.upload`, then `edit_post` on the attachment |
 | `GET` | `/profile` | `account.view` |
 | `PATCH`, `PUT`, `POST` | `/profile` | `account.edit` |
 | `POST` | `/profile/password` | `account.edit` |
@@ -185,6 +214,15 @@ A route carrying an id in its path uses `permission_for_object()`, not
 `permission_for()`. The latter cannot see the request, so on an object route it
 would silently degrade to a plural capability check and stop defending against a
 request for somebody else's product.
+
+Three routes use the plural check at the route and the object check inside the
+handler, each for a stated reason: stock, because whether the id names a product
+or a variation decides which object to check and that takes a load; orders,
+because with HPOS an order is not a post and a singular order capability can map
+to `do_not_allow`; and media, because an id has to be confirmed to name an
+attachment at all before `edit_post` on it means anything. In all three the
+object-level check still happens, inside the handler, before anything is read
+or written.
 
 Responses share one envelope:
 
@@ -518,6 +556,87 @@ There is no delete endpoint: the library is shared with the rest of the site, so
 an image a store manager has finished with may still be the photo on somebody
 else's page. Removing a photo from a product is a product edit.
 
+### Reporting
+
+`modules/Reports/` is four small pieces and no arithmetic of its own.
+
+```text
+DateRange        a named period, resolved in the store's timezone
+ReportsQuery     reads WooCommerce's order statistics
+ReportsPresenter shapes the payload, works out the movement
+ReportsController two read-only routes
+```
+
+**Where the figures come from.** `ReportsQuery` calls
+`\Automattic\WooCommerce\Admin\API\Reports\Revenue\Query` and
+`\Automattic\WooCommerce\Admin\API\Reports\Products\Query`, which read the
+`wc_order_stats` and `wc_order_product_lookup` tables through WooCommerce's own
+data stores. That is the same source WooCommerce Analytics reads, which is the
+point: the portal must never be a second opinion about revenue. Nothing here
+sums order totals itself.
+
+Both classes are guarded with `class_exists()` and every call is wrapped, because
+a site can have the analytics feature switched off. When they are missing the
+screen says the figures are not available rather than rendering zeroes — "we
+sold nothing" and "we cannot tell you" are different sentences, and only one of
+them is true.
+
+**Incomplete data is reported, not hidden.** WooCommerce fills those tables in
+the background, and until it has finished they describe part of the store's
+history. `ReportsQuery::backlog()` asks `ReportsSync` whether an import is
+running and how many orders have not been reached, and the screen carries a
+notice when either is true. That answer is the one cached thing in the module —
+five minutes, because it costs a count across every order and changes over
+minutes. The figures themselves are never cached by the portal; WooCommerce's own
+data store caches those, and caching them twice would mean two ages of the same
+number.
+
+**Dates.** `DateRange` resolves a preset into two instants in the store's own
+timezone, because a day belongs to the shopkeeper and not to UTC. It hands
+WooCommerce local wall-clock strings, which is what WooCommerce expects, and
+hands the browser ISO instants carrying the store's offset. It also derives the
+comparison period, which is the same length and ends the second before the
+period begins: comparing a 30-day month against a 31-day one reports a fall in
+sales that never happened.
+
+The grouping — hour, day, week, month or year — is chosen from the length of the
+range so a chart never has more points than a person can read. It is a property
+of the range, not a request parameter, so no request can ask the site to build a
+ten-thousand-point series.
+
+**Movement.** `ReportsPresenter` works out each percentage. A comparison period
+that took nothing has no percentage, so none is sent and the browser shows the
+two amounts side by side instead. A figure that could not be produced — the
+average order value of a period with no orders — is `null` and renders as a
+dash.
+
+**Product performance.** The ranked list is a separate route so changing what it
+is ranked by does not rebuild the revenue series that has not changed. Names,
+codes and photographs are resolved through the same product objects the rest of
+the portal uses, so a product reads identically here and on the products screen.
+The one thing only WooCommerce can answer is what a product that has since been
+deleted was called; that arrives with its extended information and is the only
+part of it read.
+
+### Charts
+
+`assets/js/ui/chart.js` draws with elements and percentages, not with a charting
+library and not with SVG. A bar whose height is a percentage of its container is
+responsive at every width without measuring anything, survives zoom, prints, and
+costs the client no third-party download on a screen they open every morning.
+
+The bars are decorative and marked `aria-hidden`. The figures they stand for are
+listed underneath in a real table, behind a disclosure, which is the version a
+screen reader, a keyboard, and anyone who wants the exact number actually uses.
+
+Two details are there because they were got wrong first. The scale is rounded up
+to a round figure rather than set to the tallest bar, so the axis reads £1,500
+rather than £1,441.12 and the tallest bar has somewhere to be tallest. And the
+axis labels are positioned over their bars and pulled inside the chart at both
+ends: a label is far wider than the bar it names, `text-align` only moves text
+that has room to move, and the word "Sept" under the last bar of a thirty-day
+chart was enough to give a phone a horizontal scrollbar.
+
 ## The product write contract
 
 The product editor exists to change a few fields without disturbing anything
@@ -643,7 +762,6 @@ nothing else. Both halves are enforced independently.
   exactly as it is, rather than risking a rich text editor rewriting somebody's
   hand-written HTML. A `richtext` custom field is likewise a text area whose
   contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
-- **Phase 7 scope.** Reports are not implemented yet.
 - **A coupon's product and category restrictions are stored but not edited.**
   The editor writes every other restriction; naming individual products needs a
   product picker, and the fields round-trip untouched until it exists rather
@@ -665,10 +783,27 @@ nothing else. Both halves are enforced independently.
   which combination a variation covers is done on that variation. Re-keying a
   whole product's grid of combinations is a larger operation with its own
   failure modes, and nothing needs it yet.
-- **No revenue metrics yet.** The dashboard shows operational counts only.
-  Sales, net sales, average order value and date ranges arrive in Phase 8, built
-  on WooCommerce's own reporting data so the figures match what WooCommerce
-  reports elsewhere.
+- **Reports read WooCommerce's figures; they never recompute them.** Every
+  number comes from the order statistics WooCommerce maintains, through
+  `Revenue\Query` and `Products\Query`, which is the same source WooCommerce
+  Analytics reads. A second implementation of "what did we sell" would be a
+  second set of answers, and the client would be shown two different totals for
+  the same week depending on which screen they opened. It follows that the
+  portal is only as complete as those tables: when WooCommerce has not finished
+  filling them the screen says so rather than presenting a partial total as a
+  whole one.
+- **Reporting is read-only and deliberately narrow.** Sales, orders, items,
+  average order value, the breakdown behind the sales figure and product
+  performance. No customer, coupon, tax, category or download reports, no
+  segmenting, no export and no saved views. Each is an addition to
+  `modules/Reports/`, not a rewrite of it.
+- **Refunds are dated to the refund, not to the sale.** That is WooCommerce's
+  own behaviour: a refund issued in October against a September order reduces
+  October. The portal does not correct for it, because correcting for it would
+  make the portal disagree with WooCommerce.
+- **The comparison period is the same length, immediately before.** It is not
+  the same period a year earlier. Year-on-year needs its own control and its own
+  wording on screen, and nothing has needed it yet.
 - **Field types.** Repeater, flexible content, relationship, post object,
   taxonomy selector, colour, clone and group fields are not editable. This is a
   decision rather than a gap: each holds structure a flat control cannot

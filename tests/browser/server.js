@@ -13,6 +13,7 @@ const TYPES = { '.css':'text/css', '.js':'text/javascript', '.svg':'image/svg+xm
 const dashboard = {
   data: {
     stats: { products: 128, ordersToFulfil: 7, lowStock: 4, outOfStock: 2 },
+    revenue: productsMock.headline('last_30_days'),
     canSeeOrders: true,
     canSeeInventory: true,
     recentOrders: [

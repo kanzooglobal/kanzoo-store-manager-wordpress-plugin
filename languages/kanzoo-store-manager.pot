@@ -7,7 +7,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-22 21:38+0000\n"
+"POT-Creation-Date: 2026-09-22 22:23+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
@@ -34,6 +34,11 @@ msgstr ""
 #. translators: %s: number of items remaining.
 #: includes/Strings.php:87
 msgid "%s left"
+msgstr ""
+
+#. translators: %s: how many orders are waiting.
+#: includes/Strings.php:544
+msgid "%s of your orders have not been added to your sales figures yet, so anything below may be understated. An administrator can start that off in WooCommerce."
 msgstr ""
 
 #. translators: %s: how many variations were created.
@@ -106,6 +111,10 @@ msgstr ""
 #. translators: %s: the largest number of variations allowed.
 #: modules/Products/VariationWriter.php:604
 msgid "A product can have at most %s variations."
+msgstr ""
+
+#: modules/Reports/ReportsPresenter.php:252
+msgid "A product that is no longer in your store"
 msgstr ""
 
 #: includes/Strings.php:399
@@ -209,6 +218,10 @@ msgstr ""
 msgid "Advanced Custom Fields was found. Its field groups attached to products appear in the portal automatically, so they do not need a row here."
 msgstr ""
 
+#: includes/Strings.php:505
+msgid "After discounts and refunds, before tax and delivery"
+msgstr ""
+
 #: includes/Strings.php:119
 msgid "All categories"
 msgstr ""
@@ -231,6 +244,10 @@ msgstr ""
 
 #: includes/Strings.php:403
 msgid "Also gives free delivery"
+msgstr ""
+
+#: includes/Strings.php:523
+msgid "Amount"
 msgstr ""
 
 #: includes/Strings.php:398
@@ -297,6 +314,10 @@ msgstr ""
 msgid "Available sections"
 msgstr ""
 
+#: includes/Strings.php:508
+msgid "Average order"
+msgstr ""
+
 #: includes/Strings.php:321
 msgid "Awaiting payment"
 msgstr ""
@@ -313,7 +334,7 @@ msgstr ""
 msgid "Back to products"
 msgstr ""
 
-#: includes/Strings.php:491
+#: includes/Strings.php:552
 msgid "Back to the dashboard"
 msgstr ""
 
@@ -325,12 +346,28 @@ msgstr ""
 msgid "Basic information"
 msgstr ""
 
+#: includes/Strings.php:525
+msgid "Before discounts"
+msgstr ""
+
+#: includes/Strings.php:532
+msgid "Best sellers"
+msgstr ""
+
 #: includes/Strings.php:315
 msgid "Billing address"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:189
 msgid "Branding"
+msgstr ""
+
+#: includes/Strings.php:535
+msgid "By items sold"
+msgstr ""
+
+#: includes/Strings.php:534
+msgid "By sales"
 msgstr ""
 
 #: includes/Strings.php:47
@@ -373,6 +410,10 @@ msgstr ""
 msgid "Choose a status…"
 msgstr ""
 
+#: includes/Strings.php:497
+msgid "Choose dates"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:335
 msgid "Choose logo"
 msgstr ""
@@ -391,6 +432,11 @@ msgstr ""
 
 #: includes/Strings.php:369
 msgid "Code, A to Z"
+msgstr ""
+
+#. translators: %s: the dates of the period being compared against.
+#: includes/Strings.php:503
+msgid "Compared with %s"
 msgstr ""
 
 #: includes/Strings.php:104
@@ -505,7 +551,12 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
+#: includes/Strings.php:489
+msgid "Date range"
+msgstr ""
+
 #: includes/Strings.php:311
+#: includes/Strings.php:530
 msgid "Delivery"
 msgstr ""
 
@@ -531,6 +582,10 @@ msgstr ""
 
 #: includes/Strings.php:310
 msgid "Discount"
+msgstr ""
+
+#: includes/Strings.php:526
+msgid "Discounts"
 msgstr ""
 
 #: includes/Strings.php:44
@@ -630,6 +685,10 @@ msgstr ""
 msgid "Fewest in stock first"
 msgstr ""
 
+#: includes/Strings.php:522
+msgid "Figure"
+msgstr ""
+
 #: includes/Strings.php:245
 msgid "First mark an option set as used for variations, and give it some values."
 msgstr ""
@@ -654,6 +713,10 @@ msgstr ""
 msgid "Formatted text"
 msgstr ""
 
+#: includes/Strings.php:498
+msgid "From"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:261
 msgid "Frontend manager"
 msgstr ""
@@ -670,7 +733,7 @@ msgstr ""
 msgid "Go to the store"
 msgstr ""
 
-#: modules/Dashboard/DashboardService.php:353
+#: modules/Dashboard/DashboardService.php:396
 #: modules/Orders/OrderPresenter.php:219
 msgid "Guest"
 msgstr ""
@@ -685,6 +748,10 @@ msgstr ""
 
 #: includes/Strings.php:393
 msgid "How often it can be used"
+msgstr ""
+
+#: includes/Strings.php:524
+msgid "How this is worked out"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:589
@@ -724,7 +791,16 @@ msgid "It may have been removed, or the link may be out of date."
 msgstr ""
 
 #: includes/Strings.php:309
+#: includes/Strings.php:521
 msgid "Items"
+msgstr ""
+
+#: includes/Strings.php:511
+msgid "Items across all of those orders"
+msgstr ""
+
+#: includes/Strings.php:510
+msgid "Items sold"
 msgstr ""
 
 #: includes/Requirements.php:85
@@ -770,8 +846,20 @@ msgstr ""
 msgid "Largest order it applies to"
 msgstr ""
 
+#: includes/Strings.php:493
+msgid "Last 30 days"
+msgstr ""
+
+#: includes/Strings.php:492
+msgid "Last 7 days"
+msgstr ""
+
 #: includes/Strings.php:401
 msgid "Last day it works"
+msgstr ""
+
+#: includes/Strings.php:495
+msgid "Last month"
 msgstr ""
 
 #: includes/Strings.php:94
@@ -994,6 +1082,10 @@ msgstr ""
 msgid "No price set"
 msgstr ""
 
+#: includes/Strings.php:516
+msgid "No sales in this period"
+msgstr ""
+
 #: includes/Strings.php:243
 msgid "No variations yet"
 msgstr ""
@@ -1045,6 +1137,10 @@ msgstr ""
 #: includes/Strings.php:135
 #: includes/Strings.php:178
 msgid "Nothing matches that search"
+msgstr ""
+
+#: includes/Strings.php:536
+msgid "Nothing sold in this period"
 msgstr ""
 
 #: includes/Strings.php:278
@@ -1150,8 +1246,14 @@ msgid "Order updated."
 msgstr ""
 
 #: includes/Strings.php:291
+#: includes/Strings.php:506
+#: includes/Strings.php:520
 #: modules/Orders/OrdersModule.php:33
 msgid "Orders"
+msgstr ""
+
+#: includes/Strings.php:507
+msgid "Orders placed in this period"
 msgstr ""
 
 #: includes/Strings.php:56
@@ -1173,7 +1275,7 @@ msgstr ""
 msgid "Page %1$s of %2$s"
 msgstr ""
 
-#: includes/Strings.php:488
+#: includes/Strings.php:549
 msgid "Page not found"
 msgstr ""
 
@@ -1191,6 +1293,10 @@ msgstr ""
 
 #: includes/Strings.php:366
 msgid "Past its date"
+msgstr ""
+
+#: includes/Strings.php:518
+msgid "Period"
 msgstr ""
 
 #: includes/Strings.php:317
@@ -1244,6 +1350,11 @@ msgstr ""
 
 #: modules/Account/AccountService.php:174
 msgid "Please choose a password you have not used here before."
+msgstr ""
+
+#: includes/Strings.php:501
+#: modules/Reports/ReportsController.php:217
+msgid "Please choose a start date and an end date, with the start first."
 msgstr ""
 
 #: modules/Products/ProductWriter.php:567
@@ -1502,6 +1613,10 @@ msgstr ""
 msgid "Quick actions"
 msgstr ""
 
+#: includes/Strings.php:533
+msgid "Rank products by"
+msgstr ""
+
 #: includes/Strings.php:182
 msgid "Read aloud to customers who cannot see the picture, and used by search engines. A short sentence is enough."
 msgstr ""
@@ -1520,6 +1635,10 @@ msgstr ""
 
 #: includes/Strings.php:313
 msgid "Refunded"
+msgstr ""
+
+#: includes/Strings.php:527
+msgid "Refunds"
 msgstr ""
 
 #: includes/Strings.php:430
@@ -1564,6 +1683,11 @@ msgstr ""
 msgid "Report copied to the clipboard."
 msgstr ""
 
+#: includes/Strings.php:488
+#: modules/Reports/ReportsModule.php:33
+msgid "Reports"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:366
 #: includes/Admin/SettingsPage.php:367
 msgid "Roles with portal access"
@@ -1595,6 +1719,28 @@ msgstr ""
 
 #: includes/Strings.php:434
 msgid "Sale starts"
+msgstr ""
+
+#: includes/Strings.php:504
+#: includes/Strings.php:519
+#: includes/Strings.php:528
+msgid "Sales"
+msgstr ""
+
+#: includes/Strings.php:509
+msgid "Sales divided by the number of orders"
+msgstr ""
+
+#: includes/Strings.php:538
+msgid "Sales figures are not available"
+msgstr ""
+
+#: includes/Strings.php:545
+msgid "Sales in the last 30 days"
+msgstr ""
+
+#: includes/Strings.php:515
+msgid "Sales over time"
 msgstr ""
 
 #: includes/Strings.php:191
@@ -1688,6 +1834,14 @@ msgstr ""
 
 #: includes/Strings.php:232
 msgid "Show on the product page"
+msgstr ""
+
+#: includes/Strings.php:517
+msgid "Show the numbers"
+msgstr ""
+
+#: includes/Strings.php:500
+msgid "Show these dates"
 msgstr ""
 
 #. translators: 1: first row number, 2: last row number, 3: total number of products.
@@ -1837,6 +1991,7 @@ msgid "Tags"
 msgstr ""
 
 #: includes/Strings.php:312
+#: includes/Strings.php:529
 msgid "Tax"
 msgstr ""
 
@@ -1987,7 +2142,7 @@ msgstr ""
 msgid "The largest order this applies to cannot be smaller than the smallest."
 msgstr ""
 
-#: includes/Strings.php:490
+#: includes/Strings.php:551
 msgid "The link may be out of date, or this section may not be switched on for your store."
 msgstr ""
 
@@ -2076,6 +2231,10 @@ msgstr ""
 msgid "These are shared with the rest of your catalogue."
 msgstr ""
 
+#: includes/Strings.php:542
+msgid "These figures may be incomplete"
+msgstr ""
+
 #: includes/Strings.php:106
 msgid "These two passwords do not match."
 msgstr ""
@@ -2099,6 +2258,10 @@ msgstr ""
 
 #: includes/Strings.php:96
 msgid "This is the name shown to you inside the Store Manager."
+msgstr ""
+
+#: includes/Strings.php:494
+msgid "This month"
 msgstr ""
 
 #: modules/Orders/OrderWriter.php:281
@@ -2166,6 +2329,10 @@ msgstr ""
 msgid "This will be saved as a draft. Someone with permission to publish can put it on sale."
 msgstr ""
 
+#: includes/Strings.php:496
+msgid "This year"
+msgstr ""
+
 #: includes/Strings.php:251
 msgid "Those could not be created"
 msgstr ""
@@ -2183,6 +2350,14 @@ msgstr ""
 msgid "Times one customer can use it"
 msgstr ""
 
+#: includes/Strings.php:499
+msgid "To"
+msgstr ""
+
+#: includes/Strings.php:490
+msgid "Today"
+msgstr ""
+
 #: modules/Account/AccountService.php:151
 msgid "Too many incorrect attempts. Please wait a few minutes and try again."
 msgstr ""
@@ -2193,6 +2368,10 @@ msgstr ""
 
 #: includes/Strings.php:75
 msgid "Total"
+msgstr ""
+
+#: includes/Strings.php:531
+msgid "Total taken from customers"
 msgstr ""
 
 #: includes/Strings.php:375
@@ -2213,6 +2392,10 @@ msgstr ""
 
 #: includes/Strings.php:179
 msgid "Try a different word, or upload a new photo."
+msgstr ""
+
+#: includes/Strings.php:537
+msgid "Try a longer date range, or come back once you have taken some orders."
 msgstr ""
 
 #: includes/Strings.php:39
@@ -2334,6 +2517,10 @@ msgstr ""
 msgid "View product"
 msgstr ""
 
+#: includes/Strings.php:546
+msgid "View reports"
+msgstr ""
+
 #: templates/app.php:137
 msgid "View store"
 msgstr ""
@@ -2360,7 +2547,7 @@ msgstr ""
 msgid "We could not find that order."
 msgstr ""
 
-#: includes/Strings.php:489
+#: includes/Strings.php:550
 msgid "We could not find that page"
 msgstr ""
 
@@ -2461,6 +2648,10 @@ msgstr ""
 msgid "Yes or no"
 msgstr ""
 
+#: includes/Strings.php:491
+msgid "Yesterday"
+msgstr ""
+
 #. translators: %s: the signed-in user's display name.
 #: templates/denied.php:46
 msgid "You are signed in as %s, and this account is not set up to manage the store. If you think that is wrong, please ask the site owner to give you access."
@@ -2539,6 +2730,10 @@ msgstr ""
 msgid "Your details have been saved."
 msgstr ""
 
+#: includes/Strings.php:540
+msgid "Your figures are still being prepared"
+msgstr ""
+
 #: includes/Strings.php:437
 msgid "Your own reference code. No two products can share one."
 msgstr ""
@@ -2549,6 +2744,14 @@ msgstr ""
 
 #: includes/Strings.php:171
 msgid "Your photos"
+msgstr ""
+
+#: includes/Strings.php:539
+msgid "Your store is not currently keeping the sales figures this page reports on. An administrator can switch them back on in WooCommerce."
+msgstr ""
+
+#: includes/Strings.php:541
+msgid "Your store is still working through its past orders, so the figures below are not complete yet. They will fill in on their own."
 msgstr ""
 
 #: includes/Strings.php:219
@@ -2567,8 +2770,17 @@ msgstr ""
 msgid "e.g. material"
 msgstr ""
 
+#: includes/Strings.php:514
+msgid "nothing in the period before"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:564
 msgid "small|Small\nlarge|Large"
+msgstr ""
+
+#. translators: %s: the same figure for the period before.
+#: includes/Strings.php:513
+msgid "was %s"
 msgstr ""
 
 #. translators: 1: the attribute's name, 2: the largest number of values allowed.

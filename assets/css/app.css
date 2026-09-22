@@ -2418,12 +2418,377 @@
 	letter-spacing: 0.01em;
 }
 
+/*
+ * A row of choices that take effect the moment they are pressed. The pressed
+ * one is raised out of the track rather than merely tinted, so which period is
+ * being shown survives a colour-blind reading of the screen.
+ */
+.kzsm-segmented {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	padding: 3px;
+	background: var(--kzsm-surface-sunken);
+	border: 1px solid var(--kzsm-border);
+	border-radius: var(--kzsm-radius-pill);
+	max-width: 100%;
+}
+
+.kzsm-segmented__option {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	font: inherit;
+	font-size: var(--kzsm-text-base);
+	font-weight: 550;
+	color: var(--kzsm-text-muted);
+	height: var(--kzsm-control-height);
+	padding: 0 var(--kzsm-space-4);
+	border-radius: var(--kzsm-radius-pill);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
+}
+
+.kzsm-segmented--sm .kzsm-segmented__option {
+	height: var(--kzsm-control-height-sm);
+	padding: 0 var(--kzsm-space-3);
+	font-size: var(--kzsm-text-sm);
+}
+
+.kzsm-segmented__option:hover {
+	color: var(--kzsm-text);
+}
+
+.kzsm-segmented__option[aria-pressed="true"] {
+	background: var(--kzsm-surface);
+	color: var(--kzsm-text);
+	box-shadow: var(--kzsm-shadow-sm);
+}
+
+/* ==========================================================================
+   Reports
+   ========================================================================== */
+
+.kzsm-reports__controls {
+	display: flex;
+	flex-direction: column;
+
+	/* So the range picker keeps to its own width rather than stretching. */
+	align-items: flex-start;
+	gap: var(--kzsm-space-4);
+	margin-bottom: var(--kzsm-space-6);
+}
+
+.kzsm-reports__custom {
+	display: flex;
+	align-items: flex-end;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-3);
+}
+
+.kzsm-reports__custom .kzsm-field {
+	margin: 0;
+}
+
+.kzsm-reports__message {
+	flex-basis: 100%;
+}
+
+.kzsm-reports__period {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-2) var(--kzsm-space-4);
+	margin-bottom: var(--kzsm-space-5);
+}
+
+.kzsm-reports__dates {
+	font-size: var(--kzsm-text-lg);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.kzsm-reports__against {
+	font-size: var(--kzsm-text-sm);
+	color: var(--kzsm-text-subtle);
+}
+
+.kzsm-stat__change {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-2);
+	font-size: var(--kzsm-text-sm);
+	color: var(--kzsm-text-subtle);
+}
+
+.kzsm-stat__delta {
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	color: var(--kzsm-text-muted);
+}
+
+.kzsm-stat__change--up .kzsm-stat__delta {
+	color: var(--kzsm-success);
+}
+
+.kzsm-stat__change--down .kzsm-stat__delta {
+	color: var(--kzsm-danger);
+}
+
+.kzsm-revenue {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-5);
+}
+
+.kzsm-revenue__figures {
+	display: grid;
+	gap: var(--kzsm-space-4);
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+/*
+ * The figures inside the revenue panel sit on the card that already surrounds
+ * them, so they drop the border and shadow a standalone stat carries.
+ */
+.kzsm-revenue__figures .kzsm-stat {
+	padding: 0;
+	border: 0;
+	box-shadow: none;
+	background: none;
+}
+
+/* ==========================================================================
+   Chart
+   ========================================================================== */
+
+.kzsm-chart {
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-3);
+}
+
+.kzsm-chart__plot {
+	position: relative;
+	height: 260px;
+	padding-inline-start: var(--kzsm-space-12);
+}
+
+.kzsm-chart--compact .kzsm-chart__plot {
+	height: 96px;
+	padding-inline-start: 0;
+}
+
+.kzsm-chart__grid {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 0;
+	inset-inline-start: var(--kzsm-space-12);
+}
+
+.kzsm-chart__gridline {
+	position: absolute;
+	inset-inline: 0;
+	border-top: 1px dashed var(--kzsm-border);
+}
+
+.kzsm-chart__gridlabel {
+	position: absolute;
+	inset-inline-end: calc(100% + var(--kzsm-space-2));
+	transform: translateY(-50%);
+	font-size: var(--kzsm-text-xs);
+	color: var(--kzsm-text-subtle);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.kzsm-chart__bars {
+	position: relative;
+	height: 100%;
+	display: flex;
+	align-items: flex-end;
+	gap: 2px;
+}
+
+.kzsm-chart__bar {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 100%;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	border-radius: var(--kzsm-radius-sm) var(--kzsm-radius-sm) 0 0;
+}
+
+.kzsm-chart__bar.is-active {
+	background: var(--kzsm-accent-softer);
+}
+
+.kzsm-chart__fill {
+	display: block;
+	width: 100%;
+	max-width: 44px;
+	background: var(--kzsm-accent);
+	border-radius: 3px 3px 0 0;
+	opacity: 0.85;
+	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
+}
+
+.kzsm-chart__bar.is-active .kzsm-chart__fill {
+	opacity: 1;
+}
+
+.kzsm-chart__readout {
+	position: absolute;
+	top: 0;
+	inset-inline-start: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--kzsm-space-2) var(--kzsm-space-3);
+	background: var(--kzsm-surface-raised);
+	border: 1px solid var(--kzsm-border);
+	border-radius: var(--kzsm-radius);
+	box-shadow: var(--kzsm-shadow-md);
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 1;
+}
+
+/* Parked in the corner the pointer is furthest from. */
+.kzsm-chart__readout--right {
+	inset-inline-start: auto;
+	inset-inline-end: 0;
+}
+
+.kzsm-chart__readout-label {
+	font-size: var(--kzsm-text-xs);
+	color: var(--kzsm-text-muted);
+}
+
+.kzsm-chart__readout-value {
+	font-size: var(--kzsm-text-md);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+
+.kzsm-chart__axis {
+	display: flex;
+	padding-inline-start: var(--kzsm-space-12);
+
+	/*
+	 * The labels are placed over their bars and can still reach past the chart
+	 * on a very narrow screen. Containing that here keeps it from reaching the
+	 * document: without it, the word "Sept" under the last bar of a thirty-day
+	 * chart gave the whole page a horizontal scrollbar on a phone.
+	 */
+	overflow: hidden;
+}
+
+.kzsm-chart__ticks {
+	position: relative;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 1.2em;
+}
+
+.kzsm-chart__tick {
+	position: absolute;
+	top: 0;
+	transform: translateX(-50%);
+	font-size: var(--kzsm-text-xs);
+	color: var(--kzsm-text-subtle);
+	white-space: nowrap;
+}
+
+/*
+ * A label is far wider than the bar it names, so the two at the ends are pulled
+ * inside the chart rather than centred on their bar and left hanging off it.
+ */
+.kzsm-chart__tick--start {
+	transform: none;
+}
+
+.kzsm-chart__tick--end {
+	transform: translateX(-100%);
+}
+
+/*
+ * Five dates do not fit across a phone. The ends carry the range and the middle
+ * one carries its shape, so the two in between step out and the rest stay
+ * readable rather than all five running into each other.
+ */
+@media (max-width: 560px) {
+	.kzsm-chart__ticks[data-labels="5"] .kzsm-chart__tick:nth-child(2n),
+	.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(2),
+	.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(3) {
+		display: none;
+	}
+}
+
+.kzsm-chart__empty {
+	text-align: center;
+	font-size: var(--kzsm-text-sm);
+	color: var(--kzsm-text-subtle);
+}
+
+.kzsm-chart__details > summary {
+	cursor: pointer;
+	font-size: var(--kzsm-text-sm);
+	font-weight: 550;
+	color: var(--kzsm-text-muted);
+	padding: var(--kzsm-space-2) 0;
+}
+
+.kzsm-chart__details > summary:hover {
+	color: var(--kzsm-text);
+}
+
+.kzsm-chart__details[open] > summary {
+	margin-bottom: var(--kzsm-space-2);
+}
+
+@media (max-width: 700px) {
+	.kzsm-chart__plot,
+	.kzsm-chart__axis {
+		padding-inline-start: var(--kzsm-space-10);
+	}
+
+	.kzsm-chart__grid {
+		inset-inline-start: var(--kzsm-space-10);
+	}
+
+	.kzsm-chart__plot {
+		height: 200px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.kzsm-chart__fill {
+		transition: none;
+	}
+}
+
 @media (forced-colors: active) {
 	.kzsm-button,
 	.kzsm-card,
 	.kzsm-stat,
 	.kzsm-menu,
-	.kzsm-modal__panel {
+	.kzsm-modal__panel,
+	.kzsm-segmented,
+	.kzsm-chart__readout {
 		border: 1px solid CanvasText;
+	}
+
+	/*
+	 * A bar's colour is what makes it a bar, and forced colours replace it, so
+	 * each one keeps an outline that survives the substitution.
+	 */
+	.kzsm-chart__fill {
+		border: 1px solid CanvasText;
+		background: CanvasText;
 	}
 }
