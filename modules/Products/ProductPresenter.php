@@ -182,10 +182,9 @@ final class ProductPresenter {
 			'tags'             => array(),
 			'statusLabel'      => self::status_label( 'draft' ),
 			'isOnSale'         => false,
+			'activePrice'      => null,
 			'image'            => null,
 			'permalink'        => '',
-			'activePrice'      => null,
-			'priceOutOfDate'   => false,
 			'version'          => '',
 			'updatedAt'        => '',
 			'supports'         => array(
@@ -197,6 +196,7 @@ final class ProductPresenter {
 				'canDelete' => false,
 			),
 			'notice'           => '',
+			'priceOutOfDate'   => false,
 		);
 
 		/**

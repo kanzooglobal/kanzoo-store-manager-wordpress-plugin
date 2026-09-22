@@ -74,7 +74,7 @@ final class WC_Test_State { // phpcs:ignore
 			'woocommerce_notify_no_stock_amount'  => 0,
 		);
 
-		$GLOBALS['kzsm_test_caps'] = array( 'edit_products', 'publish_products', 'manage_product_terms' );
+		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms' );
 	}
 
 	/**
@@ -621,6 +621,161 @@ if ( ! function_exists( 'wp_kses_post' ) ) {
 	 */
 	function wp_kses_post( $value ): string {
 		return (string) preg_replace( '#<script\b[^>]*>.*?</script>#is', '', (string) $value );
+	}
+}
+
+if ( ! class_exists( 'WP_User' ) ) {
+	/**
+	 * WordPress user object.
+	 */
+	class WP_User { // phpcs:ignore
+
+		/**
+		 * User id.
+		 *
+		 * @var int
+		 */
+		public int $ID = 1; // phpcs:ignore
+
+		/**
+		 * Roles.
+		 *
+		 * @var array<int, string>
+		 */
+		public array $roles = array( 'kzsm_store_manager' );
+	}
+}
+
+if ( ! function_exists( 'wp_get_current_user' ) ) {
+	/**
+	 * The signed-in user.
+	 */
+	function wp_get_current_user(): WP_User {
+		return new WP_User();
+	}
+}
+
+if ( ! function_exists( 'user_can' ) ) {
+	/**
+	 * Whether a user has a capability.
+	 *
+	 * @param mixed  $user       User.
+	 * @param string $capability Capability.
+	 */
+	function user_can( $user, $capability ): bool {
+		return current_user_can( $capability );
+	}
+}
+
+if ( ! function_exists( 'get_post_status_object' ) ) {
+	/**
+	 * A post status object.
+	 *
+	 * @param string $status Status slug.
+	 *
+	 * @return object|null
+	 */
+	function get_post_status_object( $status ) {
+		$labels = array(
+			'publish' => 'Published',
+			'draft'   => 'Draft',
+			'pending' => 'Pending Review',
+			'private' => 'Private',
+		);
+
+		if ( ! isset( $labels[ $status ] ) ) {
+			return null;
+		}
+
+		$object        = new stdClass();
+		$object->label = $labels[ $status ];
+
+		return $object;
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_types' ) ) {
+	/**
+	 * Registered product types.
+	 *
+	 * @return array<string, string>
+	 */
+	function wc_get_product_types(): array {
+		return array(
+			'simple'   => 'Simple product',
+			'variable' => 'Variable product',
+			'grouped'  => 'Grouped product',
+			'external' => 'External/Affiliate product',
+		);
+	}
+}
+
+if ( ! function_exists( 'wc_get_low_stock_amount' ) ) {
+	/**
+	 * The effective low-stock threshold for a product.
+	 *
+	 * @param WC_Product $product Product.
+	 */
+	function wc_get_low_stock_amount( WC_Product $product ): int {
+		$own = $product->get( 'low_stock_amount' );
+
+		if ( '' === (string) $own ) {
+			return (int) get_option( 'woocommerce_notify_low_stock_amount', 2 );
+		}
+
+		return (int) $own;
+	}
+}
+
+if ( ! function_exists( 'wp_get_attachment_image_src' ) ) {
+	/**
+	 * An attachment image source.
+	 *
+	 * @param int    $id   Attachment id.
+	 * @param string $size Size name.
+	 *
+	 * @return array<int, mixed>|false
+	 */
+	function wp_get_attachment_image_src( $id, $size = 'thumbnail' ) {
+		return $id > 0 ? array( 'https://example.test/image-' . (int) $id . '.jpg', 150, 150 ) : false;
+	}
+}
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	/**
+	 * Read post meta.
+	 *
+	 * @param int    $id     Post id.
+	 * @param string $key    Meta key.
+	 * @param bool   $single Whether to return a single value.
+	 *
+	 * @return mixed
+	 */
+	function get_post_meta( $id, $key = '', $single = false ) {
+		return '';
+	}
+}
+
+if ( ! function_exists( 'get_terms' ) ) {
+	/**
+	 * Query terms.
+	 *
+	 * @param array<string, mixed> $args Query arguments.
+	 *
+	 * @return array<int, object>
+	 */
+	function get_terms( $args = array() ) {
+		$taxonomy = $args['taxonomy'] ?? '';
+		$include  = $args['include'] ?? array();
+		$found    = array();
+
+		foreach ( WC_Test_State::$terms[ $taxonomy ] ?? array() as $term ) {
+			if ( array() === $include || in_array( (int) $term->term_id, array_map( 'intval', (array) $include ), true ) ) {
+				$found[] = $term;
+			}
+		}
+
+		return $found;
 	}
 }
 
