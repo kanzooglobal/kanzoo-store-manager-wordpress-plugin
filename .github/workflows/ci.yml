@@ -54,3 +54,51 @@ jobs:
         run: |
           find assets/js -name '*.js' -print0 \
             | xargs -0 -n1 node --check
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+
+      - name: Install test dependencies
+        working-directory: tests/browser
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Serve the portal
+        working-directory: tests/browser
+        run: |
+          node server.js &
+          for _ in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8765/manage/ && break
+            sleep 1
+          done
+
+      - name: Shell, dashboard and accessibility
+        working-directory: tests/browser
+        run: node run-shell.js
+
+      - name: Products list and editor
+        working-directory: tests/browser
+        run: node run-products.js
+
+      - name: Keep the screenshots from a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: tests/browser/*.png
+          if-no-files-found: ignore
