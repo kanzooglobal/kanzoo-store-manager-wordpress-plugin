@@ -120,6 +120,22 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Edit, then close the tab | Browser asks before unloading |
 | A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
 
+### Things that only a real catalogue shows
+
+These are the cases adversarial review turned up. Each one needs a real store
+because each depends on WooCommerce behaviour a mock cannot reproduce.
+
+| Case | Expected |
+| --- | --- |
+| `DELETE /products/{id}` where the id is a **variation**, not a product | HTTP 404, and the variation is still attached to its parent afterwards. A variation is a post whose capabilities map to the product ones, so it passes every check that is not explicitly looking for it |
+| `GET` and `PATCH` against a variation id | HTTP 404 |
+| Duplicate a product whose sale has already ended | The copy is not on sale. Check the copy's sale dates in wp-admin, not just its price |
+| A role with `edit_products` but **without** `assign_product_terms` | Changing categories or tags is refused with a message on the field; everything else still saves |
+| A product in more than 100 categories | Saving is refused and says so, rather than saving with the surplus quietly missing |
+| A store entering prices **excluding** tax, with a variable product | The list's price range is the same basis as every other row's price. Compare against wp-admin's product list |
+| A variable product, stock counting off | No availability control is offered. WooCommerce syncs the parent's status from its variations and would discard anything set here |
+| A role **without** `edit_others_products` | The list shows only its own drafts, pending and private products. The shipped Store Manager role holds that capability, so its view must be unchanged |
+
 ### Security
 
 | Case | Expected |
