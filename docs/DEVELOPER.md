@@ -556,6 +556,30 @@ There is no delete endpoint: the library is shared with the rest of the site, so
 an image a store manager has finished with may still be the photo on somebody
 else's page. Removing a photo from a product is a product edit.
 
+### The stylesheet's one rule about specificity
+
+The element reset is wrapped in `:where()`, so every rule in it carries zero
+specificity. This is not tidiness; it is the fix for a defect that shipped
+twice.
+
+`.kzsm-body button` is a class plus a type, which out-specifies every
+single-class component rule. So `color: inherit` in the reset beat
+`.kzsm-button--primary { color: var(--kzsm-accent-contrast) }`, and every
+primary `<button>` in the portal rendered near-black text on the accent at
+2.3:1 — the Publish button, Save changes, Update status, every primary action in
+a modal. The same rule's `font: inherit` beat the component's own `font-size`
+and `font-weight`, so every button rendered at weight 400 instead of 550 and
+small buttons at 14px instead of 13px. An anchor styled as a button was never
+matched by the selector, so the two rendered differently side by side in the
+same toolbar.
+
+None of it was visible as a bug. It looked like a design choice.
+
+**A reset a component cannot override is not a reset.** Anything that styles a
+bare element belongs in `:where()`. `[hidden]` and `:focus-visible` are the
+deliberate exceptions: those are enforcement, not defaults, and they keep their
+specificity and their `!important`.
+
 ### The brand colour
 
 An administrator picks one colour. The portal derives everything else from it,
@@ -662,6 +686,33 @@ the portal uses, so a product reads identically here and on the products screen.
 The one thing only WooCommerce can answer is what a product that has since been
 deleted was called; that arrives with its extended information and is the only
 part of it read.
+
+### Screens are fetched when they are opened
+
+`app.js` holds a map of screen name to `() => import( './views/….js' )` rather
+than importing every view at the top. Importing them all meant every visit
+downloaded every screen: opening the dashboard fetched the product editor, the
+variations grid and the coupon editor, twenty-six modules and 273 KB to draw one
+page — the same twenty-six whichever screen was opened.
+
+| | before | after |
+| --- | --- | --- |
+| dashboard | 26 modules, 273 KB | 11 modules, 87 KB |
+| products | 26 modules, 273 KB | 12 modules, 91 KB |
+| product editor | 26 modules, 273 KB | 14 modules, 130 KB |
+| reports | 26 modules, 273 KB | 11 modules, 95 KB |
+
+Measured as what the browser has fetched at the moment the screen is on the
+table, which is the number that matters and the only one that moved: once the
+first screen is drawn the rest are fetched on idle, so the totals at network
+idle are the same either way and moving between sections stays instant. A
+measurement taken at network idle cannot tell the two apart and reports no
+improvement at all.
+
+The browser does the work, so there is still no build step, and it memoises each
+module, so a screen is fetched once however often it is opened. The not-found
+screen stays a static import: a wrong address should not wait on the network to
+say so.
 
 ### Charts
 
@@ -828,6 +879,11 @@ nothing else. Both halves are enforced independently.
   which combination a variation covers is done on that variation. Re-keying a
   whole product's grid of combinations is a larger operation with its own
   failure modes, and nothing needs it yet.
+- **Printing is styled, not built.** A print stylesheet drops the navigation,
+  the account menu and every control, so an order prints as a packing slip and a
+  report prints as a report. There is no invoice template, no logo on the
+  printout and no page numbering: WooCommerce's own invoice plugins do that
+  properly, and a half-built one would be worse than a clean page.
 - **Branding is four settings and no theming.** A portal name, a store name, up
   to three images and one colour. There is no CSS field, no font control and no
   layout choice, because each is a way for a portal to end up broken in a way

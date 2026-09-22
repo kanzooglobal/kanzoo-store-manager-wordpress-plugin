@@ -45,7 +45,12 @@
 	--kzsm-border-strong: #cbd1da;
 	--kzsm-text: #12161f;
 	--kzsm-text-muted: #5c6575;
-	--kzsm-text-subtle: #828c9c;
+	/*
+	 * Measured, not chosen by eye. The previous value read at 3.1:1 against a
+	 * sunken panel, under the 4.5 that text this size needs, and it is the
+	 * colour of every hint, column heading and meta line in the portal.
+	 */
+	--kzsm-text-subtle: #667080;
 	--kzsm-text-inverse: #ffffff;
 
 	/* Status. */
@@ -127,7 +132,7 @@
 		--kzsm-border-strong: #39424f;
 		--kzsm-text: #eef1f6;
 		--kzsm-text-muted: #a3adbd;
-		--kzsm-text-subtle: #7b8698;
+		--kzsm-text-subtle: #808b9c;
 		--kzsm-text-inverse: #0d1017;
 
 		--kzsm-success: #63d29b;
@@ -175,34 +180,28 @@
 	-moz-osx-font-smoothing: grayscale;
 }
 
-.kzsm-body *,
-.kzsm-body *::before,
-.kzsm-body *::after {
+/*
+ * The whole element reset is wrapped in :where(), so every rule in it carries
+ * zero specificity. A plain `.kzsm-body button` selector is a class plus a type
+ * and therefore out-specifies every single-class component rule, which is how
+ * `color: inherit` came to repaint the text on every primary button: the
+ * Publish button rendered near-black on indigo at 2.3:1. A reset that a
+ * component cannot override is not a reset. Components must always win.
+ */
+:where(.kzsm-body *, .kzsm-body *::before, .kzsm-body *::after) {
 	box-sizing: border-box;
 }
 
-.kzsm-body h1,
-.kzsm-body h2,
-.kzsm-body h3,
-.kzsm-body h4,
-.kzsm-body p,
-.kzsm-body figure {
+:where(.kzsm-body h1, .kzsm-body h2, .kzsm-body h3, .kzsm-body h4, .kzsm-body p, .kzsm-body figure) {
 	margin: 0;
 }
 
-.kzsm-body ul,
-.kzsm-body ol {
+:where(.kzsm-body ul, .kzsm-body ol) {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-/*
- * Wrapped in :where() so these base link styles carry zero specificity. A plain
- * `.kzsm-body a` selector out-specifies every single-class component rule, which
- * silently repaints navigation links, brand text and buttons in the accent
- * colour. Components must always win over the base.
- */
 :where(.kzsm-body a) {
 	color: var(--kzsm-accent-text);
 	text-decoration: none;
@@ -212,12 +211,12 @@
 	text-decoration: underline;
 }
 
-.kzsm-body img {
+:where(.kzsm-body img) {
 	max-width: 100%;
 	height: auto;
 }
 
-.kzsm-body button {
+:where(.kzsm-body button) {
 	font: inherit;
 	color: inherit;
 }
@@ -2806,6 +2805,90 @@
 
 	.kzsm-chart__plot {
 		height: 200px;
+	}
+}
+
+/* ==========================================================================
+   Print
+   ========================================================================== */
+
+/*
+ * A shopkeeper prints an order to put in the box and a report to take to the
+ * accountant. Without this they also print the navigation, the account menu and
+ * a Sign out link, on paper, in a colour their printer has to mix.
+ */
+@media print {
+	.kzsm-sidebar,
+	.kzsm-topbar__menu,
+	.kzsm-topbar__actions,
+	.kzsm-account,
+	.kzsm-scrim,
+	.kzsm-skip-link,
+	.kzsm-toasts,
+	.kzsm-chart__details > summary,
+	.kzsm-pagination,
+	.kzsm-toolbar,
+	.kzsm-editor__bar,
+	.kzsm-col-actions,
+	.kzsm-button,
+	.kzsm-no-print {
+		display: none !important;
+	}
+
+	.kzsm-body {
+		background: #ffffff;
+		color: #000000;
+	}
+
+	.kzsm-app,
+	.kzsm-shell {
+		display: block;
+	}
+
+	.kzsm-topbar {
+		position: static;
+		border-bottom: 1px solid #000000;
+	}
+
+	.kzsm-page {
+		max-width: none;
+		padding: 0;
+	}
+
+	/* Cards become plain blocks: a shadow costs ink and says nothing on paper. */
+	.kzsm-card,
+	.kzsm-stat {
+		border: 1px solid #999999;
+		box-shadow: none;
+		break-inside: avoid;
+	}
+
+	/* A table that is scrollable on screen has to be whole on paper. */
+	.kzsm-table-wrap {
+		overflow: visible;
+	}
+
+	.kzsm-table th,
+	.kzsm-table td {
+		color: #000000;
+	}
+
+	.kzsm-table tr {
+		break-inside: avoid;
+	}
+
+	/* The numbers behind a chart print; the bars do not survive the trip. */
+	.kzsm-chart__details[open] > summary + * {
+		display: block;
+	}
+
+	.kzsm-chart__plot,
+	.kzsm-chart__axis {
+		break-inside: avoid;
+	}
+
+	a[href]::after {
+		content: "";
 	}
 }
 

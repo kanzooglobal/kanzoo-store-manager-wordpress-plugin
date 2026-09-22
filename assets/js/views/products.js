@@ -15,6 +15,7 @@ import {
 	button,
 	card,
 	emptyState,
+	failureCard,
 	hiddenLabel,
 	menuButton,
 	pagination,
@@ -638,22 +639,7 @@ export default {
 					return;
 				}
 
-				replaceChildren(
-					region,
-					card( {
-						body: emptyState( {
-							iconName: 'alert',
-							title: strings.couldNotLoad,
-							text: error.message || strings.genericError,
-							action: button( {
-								label: strings.tryAgain,
-								variant: 'primary',
-								iconName: 'refresh',
-								onClick: () => refresh(),
-							} ),
-						} ),
-					} )
-				);
+				replaceChildren( region, failureCard( { context, error, onRetry: () => refresh() } ) );
 			} finally {
 				if ( signal ) {
 					signal.removeEventListener( 'abort', leave );

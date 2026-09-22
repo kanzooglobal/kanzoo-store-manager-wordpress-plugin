@@ -120,6 +120,11 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
 * A support link of your own — a web address or an email — shown to the client
   in their account menu, on a page that failed to load, and on the screen
   somebody sees if they are signed in without access.
+* Accessibility: every screen passes an automated WCAG 2.1 AA sweep in both
+  light and dark, and is walkable by keyboard with every stop named and its
+  focus visible. Both are checked on every build rather than claimed.
+* Printing: an order prints as a packing slip and a report as a report, without
+  the navigation, the account menu or the controls.
 * Protection against the ways a save can destroy data: a product whose type
   plugin is inactive is refused rather than converted, an object changed
   elsewhere is refused rather than overwritten, and stock sold through the

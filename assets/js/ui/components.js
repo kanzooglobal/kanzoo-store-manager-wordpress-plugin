@@ -352,6 +352,48 @@ export function alert( options = {} ) {
 }
 
 /**
+ * The card a screen shows when it could not load.
+ *
+ * Shared rather than written out per screen, because the right action is not
+ * always "try again". A request refused because the session has expired will be
+ * refused again, and again: offering Try again there is a button that cannot
+ * work, on the one screen where the person most needs to be told what will.
+ *
+ * @param {Object} options `context` (view context), `error`, `onRetry`.
+ *
+ * @return {HTMLElement} Failure card.
+ */
+export function failureCard( options = {} ) {
+	const { context, error, onRetry } = options;
+	const { strings, bootstrap } = context;
+
+	// 401, and the nonce rejection that means the same thing.
+	const expired = !! error && ( error.status === 401 || error.code === 'rest_cookie_invalid_nonce' );
+
+	const primary = expired
+		? button( { label: strings.signInAgain, variant: 'primary', onClick: () => window.location.reload() } )
+		: button( { label: strings.tryAgain, variant: 'primary', iconName: 'refresh', onClick: onRetry } );
+
+	const support = bootstrap && bootstrap.branding && bootstrap.branding.support;
+
+	return card( {
+		body: emptyState( {
+			iconName: 'alert',
+			title: expired ? strings.somethingWentWrong : strings.couldNotLoad,
+			text: expired ? strings.sessionExpired : ( error && error.message ) || strings.genericError,
+			action: support
+				? el(
+					'div',
+					{ class: 'kzsm-row' },
+					primary,
+					button( { label: support.label, variant: 'secondary', iconName: 'help', href: support.url } )
+				)
+				: primary,
+		} ),
+	} );
+}
+
+/**
  * A labelled form field with help text and error slot.
  *
  * @param {Object} options `id`, `label`, `control`, `help`, `error`, `optional`,

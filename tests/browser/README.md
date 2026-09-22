@@ -13,6 +13,15 @@ stayed unhighlighted while you were inside it, and a page title printed twice.
 **It is** the portal's own templates, stylesheet, icons and JavaScript, served
 exactly as the plugin serves them, driven by Playwright.
 
+Two of the suites are sweeps rather than scripts. `run-accessibility.js` runs
+axe against every screen in both colour schemes and then walks each one with the
+Tab key; `run-failures.js` takes the data away from every screen, and then makes
+the server fail three different ways, and checks that each one says so and
+offers a way out that can actually work. Both were written after finding
+defects: text below the contrast body text needs on every screen in the portal,
+and a Try again button on two screens that offered itself to somebody whose
+session had expired, where pressing it could only fail.
+
 **It is not** a WordPress test environment. `wp-shim.php` is a throwaway stand-in
 for the handful of WordPress functions the portal's templates call, and
 `products-mock.js` returns fixed data in the shape the REST endpoints return.
@@ -37,6 +46,8 @@ node run-inventory.js             # stock screen and inline editing
 node run-orders.js                # orders list, order, status changes
 node run-coupons.js               # coupons list and editor
 node run-reports.js               # reports, charts, date ranges
+node run-accessibility.js        # WCAG on every screen, then the keyboard
+node run-failures.js             # every screen with nothing, and with an error
 ```
 
 `products-mock.js` is loaded once when the server starts, so a change to the

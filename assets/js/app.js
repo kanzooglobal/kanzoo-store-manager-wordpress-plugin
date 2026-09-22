@@ -7,26 +7,61 @@
  * maintainable by a WordPress developer without a toolchain.
  */
 
-import { Api, ApiError } from './core/api.js';
+import { Api } from './core/api.js';
 import { Formatter } from './core/format.js';
 import { Router, normalizePath } from './core/router.js';
 import { el, find } from './core/dom.js';
 import { Shell } from './ui/shell.js';
 import { Toasts } from './ui/toast.js';
-import { button, card, emptyState, pageHeader } from './ui/components.js';
-import dashboardView from './views/dashboard.js';
-import accountView from './views/account.js';
-import productsView from './views/products.js';
-import productEditorView from './views/product-editor.js';
-import productOptionsView from './views/product-options.js';
-import productVariationsView from './views/product-variations.js';
-import inventoryView from './views/inventory.js';
-import ordersView from './views/orders.js';
-import orderDetailView from './views/order-detail.js';
-import couponsView from './views/coupons.js';
-import couponEditorView from './views/coupon-editor.js';
-import reportsView from './views/reports.js';
+import { failureCard, pageHeader } from './ui/components.js';
 import notFoundView from './views/not-found.js';
+
+/*
+ * Screens are fetched when they are first opened, not when the portal loads.
+ * Importing all of them here made every visit download every screen: opening
+ * the dashboard fetched the product editor, the variations grid and the coupon
+ * editor, twenty-six modules and a quarter of a megabyte to draw one page.
+ *
+ * The browser does this natively, so it costs no build step, and it memoises
+ * each module, so a screen is fetched once however often it is opened. Once the
+ * first screen is on the table the rest are fetched in the background, which is
+ * what keeps moving between sections instant.
+ *
+ * The not-found screen is the exception and stays above: a wrong address should
+ * not have to wait on the network to say so.
+ */
+const SCREENS = {
+	dashboard: () => import( './views/dashboard.js' ),
+	account: () => import( './views/account.js' ),
+	products: () => import( './views/products.js' ),
+	productEditor: () => import( './views/product-editor.js' ),
+	productOptions: () => import( './views/product-options.js' ),
+	productVariations: () => import( './views/product-variations.js' ),
+	inventory: () => import( './views/inventory.js' ),
+	orders: () => import( './views/orders.js' ),
+	orderDetail: () => import( './views/order-detail.js' ),
+	coupons: () => import( './views/coupons.js' ),
+	couponEditor: () => import( './views/coupon-editor.js' ),
+	reports: () => import( './views/reports.js' ),
+};
+
+/** Modules already fetched, so a screen is only ever loaded once. */
+const loaded = new Map();
+
+/**
+ * Fetch a screen, or hand back the one already fetched.
+ *
+ * @param {string} name Screen name.
+ *
+ * @return {Promise<Object>} The view module.
+ */
+function screen( name ) {
+	if ( ! loaded.has( name ) ) {
+		loaded.set( name, SCREENS[ name ]().then( ( module ) => module.default ) );
+	}
+
+	return loaded.get( name );
+}
 
 /**
  * Read the bootstrap payload the server printed into the document.
@@ -86,49 +121,68 @@ class App {
 		const sections = new Set( ( this.bootstrap.navigation || [] ).map( ( item ) => item.path ) );
 
 		const routes = [
-			{ test: ( path ) => path === '/' || path === '/dashboard', view: dashboardView },
-			{ test: ( path ) => path === '/account', view: accountView },
+			{ test: ( path ) => path === '/' || path === '/dashboard', screen: 'dashboard' },
+			{ test: ( path ) => path === '/account', screen: 'account' },
 		];
 
 		if ( sections.has( '/products' ) ) {
-			routes.push( { test: ( path ) => path === '/products', view: productsView } );
-			routes.push( { test: ( path ) => /^\/products\/(new|[1-9]\d*)$/.test( path ), view: productEditorView } );
-			routes.push( { test: ( path ) => /^\/products\/[1-9]\d*\/options$/.test( path ), view: productOptionsView } );
-			routes.push( { test: ( path ) => /^\/products\/[1-9]\d*\/variations$/.test( path ), view: productVariationsView } );
+			routes.push( { test: ( path ) => path === '/products', screen: 'products' } );
+			routes.push( { test: ( path ) => /^\/products\/(new|[1-9]\d*)$/.test( path ), screen: 'productEditor' } );
+			routes.push( { test: ( path ) => /^\/products\/[1-9]\d*\/options$/.test( path ), screen: 'productOptions' } );
+			routes.push( { test: ( path ) => /^\/products\/[1-9]\d*\/variations$/.test( path ), screen: 'productVariations' } );
 		}
 
 		if ( sections.has( '/inventory' ) ) {
-			routes.push( { test: ( path ) => path === '/inventory', view: inventoryView } );
+			routes.push( { test: ( path ) => path === '/inventory', screen: 'inventory' } );
 		}
 
 		if ( sections.has( '/orders' ) ) {
-			routes.push( { test: ( path ) => path === '/orders', view: ordersView } );
-			routes.push( { test: ( path ) => /^\/orders\/[1-9]\d*$/.test( path ), view: orderDetailView } );
+			routes.push( { test: ( path ) => path === '/orders', screen: 'orders' } );
+			routes.push( { test: ( path ) => /^\/orders\/[1-9]\d*$/.test( path ), screen: 'orderDetail' } );
 		}
 
 		if ( sections.has( '/coupons' ) ) {
-			routes.push( { test: ( path ) => path === '/coupons', view: couponsView } );
-			routes.push( { test: ( path ) => /^\/coupons\/(new|[1-9]\d*)$/.test( path ), view: couponEditorView } );
+			routes.push( { test: ( path ) => path === '/coupons', screen: 'coupons' } );
+			routes.push( { test: ( path ) => /^\/coupons\/(new|[1-9]\d*)$/.test( path ), screen: 'couponEditor' } );
 		}
 
 		if ( sections.has( '/reports' ) ) {
-			routes.push( { test: ( path ) => path === '/reports', view: reportsView } );
+			routes.push( { test: ( path ) => path === '/reports', screen: 'reports' } );
 		}
 
 		return routes;
 	}
 
 	/**
-	 * Resolve a path to a view.
+	 * Resolve a path to its view, fetching the screen if this is its first use.
 	 *
 	 * @param {string} path Portal path.
 	 *
-	 * @return {Object} View module.
+	 * @return {Promise<Object>} View module.
 	 */
 	resolve( path ) {
 		const route = this.routes.find( ( candidate ) => candidate.test( path ) );
 
-		return route ? route.view : notFoundView;
+		return route ? screen( route.screen ) : Promise.resolve( notFoundView );
+	}
+
+	/**
+	 * Fetch the screens this person can reach, once the first one is drawn.
+	 *
+	 * Deferred to idle time so it competes with nothing: the point of loading
+	 * screens on demand is a lighter first paint, not a slower portal
+	 * afterwards.
+	 */
+	prefetchScreens() {
+		const fetchAll = () => this.routes.forEach( ( route ) => screen( route.screen ).catch( () => {} ) );
+
+		if ( typeof window.requestIdleCallback === 'function' ) {
+			window.requestIdleCallback( fetchAll, { timeout: 4000 } );
+
+			return;
+		}
+
+		window.setTimeout( fetchAll, 1200 );
 	}
 
 	/**
@@ -139,7 +193,7 @@ class App {
 		this.router.start();
 		this.router.onChange( ( path ) => this.show( path ) );
 
-		this.show( this.router.current, { initial: true } );
+		this.show( this.router.current, { initial: true } ).then( () => this.prefetchScreens() );
 	}
 
 	/**
@@ -150,7 +204,6 @@ class App {
 	 */
 	async show( rawPath, options = {} ) {
 		const path = normalizePath( rawPath );
-		const view = this.resolve( path );
 
 		// Abandon a render that is still in flight: its result is for a page
 		// the person has already navigated away from.
@@ -163,14 +216,26 @@ class App {
 		this.pending = controller;
 
 		this.shell.setActivePath( path );
-		this.shell.setTitle( view.title ? view.title( this.strings, path ) : '' );
-		this.shell.setActions( view.actions ? view.actions( this.context( controller.signal, path ) ) : null );
 
 		if ( ! options.initial ) {
 			this.shell.render( this.loadingState() );
 		}
 
 		try {
+			/*
+			 * The screen itself may still be on its way. Everything that needs
+			 * it — its title, its top bar actions and its content — waits here,
+			 * behind the loading state the person is already looking at.
+			 */
+			const view = await this.resolve( path );
+
+			if ( controller.signal.aborted ) {
+				return;
+			}
+
+			this.shell.setTitle( view.title ? view.title( this.strings, path ) : '' );
+			this.shell.setActions( view.actions ? view.actions( this.context( controller.signal, path ) ) : null );
+
 			const content = await view.render( this.context( controller.signal, path ) );
 
 			if ( controller.signal.aborted ) {
@@ -271,53 +336,14 @@ class App {
 	 * @return {Node} Error state.
 	 */
 	errorState( error, path ) {
-		const isAuth = error instanceof ApiError && error.isAuthError;
-		const message = isAuth ? this.strings.sessionExpired : ( error && error.message ) || this.strings.genericError;
-
-		const action = isAuth
-			? button( {
-				label: this.strings.signInAgain,
-				variant: 'primary',
-				onClick: () => window.location.reload(),
-			} )
-			: button( {
-				label: this.strings.tryAgain,
-				variant: 'primary',
-				iconName: 'refresh',
-				onClick: () => this.show( path ),
-			} );
-
-		/*
-		 * Trying again is the first thing to do and rarely the last. Where the
-		 * store has somewhere to go for help, this is the screen that should
-		 * offer it: a person who has pressed Try again twice needs a person,
-		 * not a third press.
-		 */
-		const support = this.bootstrap.branding && this.bootstrap.branding.support;
-
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
 			pageHeader( { title: this.strings.somethingWentWrong } ),
-			card( {
-				body: emptyState( {
-					iconName: 'alert',
-					title: this.strings.couldNotLoad,
-					text: message,
-					action: support
-						? el(
-							'div',
-							{ class: 'kzsm-row' },
-							action,
-							button( {
-								label: support.label,
-								variant: 'secondary',
-								iconName: 'help',
-								href: support.url,
-							} )
-						)
-						: action,
-				} ),
+			failureCard( {
+				context: this.context( new AbortController().signal, path ),
+				error,
+				onRetry: () => this.show( path ),
 			} )
 		);
 	}

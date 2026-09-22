@@ -20,6 +20,7 @@ import {
 	button,
 	card,
 	emptyState,
+	failureCard,
 	field,
 	input,
 	section,
@@ -129,17 +130,7 @@ export default {
 					return;
 				}
 
-				replaceChildren(
-					region,
-					card( {
-						body: emptyState( {
-							iconName: 'alert',
-							title: strings.couldNotLoad,
-							text: error.message || strings.genericError,
-							action: button( { label: strings.tryAgain, variant: 'primary', iconName: 'refresh', onClick: () => refresh() } ),
-						} ),
-					} )
-				);
+				replaceChildren( region, failureCard( { context, error, onRetry: () => refresh() } ) );
 			} finally {
 				if ( signal ) {
 					signal.removeEventListener( 'abort', leave );
@@ -640,17 +631,7 @@ function buildProducts( context, report ) {
 			show( rows || [] );
 		} catch ( error ) {
 			if ( ! error || error.name !== 'AbortError' ) {
-				replaceChildren(
-					region,
-					card( {
-						body: emptyState( {
-							iconName: 'alert',
-							title: strings.couldNotLoad,
-							text: error.message || strings.genericError,
-							action: button( { label: strings.tryAgain, variant: 'primary', iconName: 'refresh', onClick: () => reload() } ),
-						} ),
-					} )
-				);
+				replaceChildren( region, failureCard( { context, error, onRetry: () => reload() } ) );
 			}
 		} finally {
 			if ( signal ) {

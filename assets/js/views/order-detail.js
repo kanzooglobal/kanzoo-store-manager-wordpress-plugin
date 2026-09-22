@@ -146,9 +146,15 @@ export default {
 							{ class: 'kzsm-help' },
 							sprintf( strings.currentStatusIs, order.statusLabel )
 						),
-						field( { id: 'kzsm-order-status', label: strings.changeStatusTo, control: chooser } ),
-						consequence,
-						applyButton
+						// Where the order is prints; the control for moving it
+						// somewhere else does not.
+						el(
+							'div',
+							{ class: 'kzsm-fieldset kzsm-no-print' },
+							field( { id: 'kzsm-order-status', label: strings.changeStatusTo, control: chooser } ),
+							consequence,
+							applyButton
+						)
 					),
 				} )
 			);
@@ -252,9 +258,16 @@ export default {
 					body: el(
 						'div',
 						{ class: 'kzsm-fieldset' },
-						field( { id: 'kzsm-order-note', label: strings.addNote, control: noteBox } ),
-						forCustomer,
-						addButton,
+						// The composer is a way to write a note, not part of the
+						// order. An order printed for the box should carry what
+						// happened, not an empty box to write in.
+						el(
+							'div',
+							{ class: 'kzsm-fieldset kzsm-no-print' },
+							field( { id: 'kzsm-order-note', label: strings.addNote, control: noteBox } ),
+							forCustomer,
+							addButton
+						),
 						( order.notes || [] ).length === 0
 							? el( 'p', { class: 'kzsm-help' }, strings.noNotesYet )
 							: el(

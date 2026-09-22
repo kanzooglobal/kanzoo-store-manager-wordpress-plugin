@@ -19,6 +19,19 @@ It asserts that the interface behaves correctly given a correct server; the
 server being correct is asserted by the unit tests and by the checklist below.
 See `tests/browser/README.md`.
 
+Two of those suites are sweeps rather than scripts, and both were written after
+they found something:
+
+- `run-accessibility.js` runs axe against every screen in both colour schemes,
+  then walks four of them with the Tab key checking that every stop announces
+  itself and shows where focus is. It found text below the contrast body text
+  needs on every screen in the portal, and a reset rule that had been rendering
+  every primary button's label at 2.3:1 on its own background.
+- `run-failures.js` takes the data away from every screen, then makes the server
+  fail three ways, and checks each screen says so and offers a way out that can
+  work. It found two screens offering Try again to somebody whose session had
+  expired, where pressing it could only fail again.
+
 These tests stub the handful of WordPress functions the units under test call.
 They are not a substitute for running the plugin on a real site, and they do not
 pretend to be.
@@ -355,6 +368,18 @@ Check 1440, 1280, 1024, 768, 430, 390 and 375 pixels wide.
 | Form errors | Announced and linked to their field via `aria-describedby` |
 | `prefers-reduced-motion` | No animation |
 | Dark mode | Full interface readable |
+
+### Printing
+
+The portal is a screen, but an order goes in a box and a report goes to an
+accountant.
+
+| Case | Expected |
+| --- | --- |
+| Print an order | A packing slip: what was bought, the totals, the notes and both addresses. No navigation, no account menu, no buttons, no empty note box |
+| Print a report | The figures and the table behind the chart. No date picker, no navigation |
+| Print a products list | The table, whole, rather than cut off where it scrolled on screen |
+| Print from dark mode | Black on white, not white on black |
 
 ### Browser
 
