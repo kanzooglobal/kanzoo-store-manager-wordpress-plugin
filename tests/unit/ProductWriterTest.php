@@ -1,0 +1,434 @@
+<?php
+/**
+ * Product writes.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Tests\Unit;
+
+use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
+use Kanzoo\StoreManager\Modules\Products\ProductWriter;
+use PHPUnit\Framework\TestCase;
+use WC_Product;
+use WC_Product_Simple;
+use WC_Test_State;
+
+/**
+ * The product editor's central promise is that saving it changes what the
+ * person edited and nothing else. A merchant's gallery, attributes, shipping
+ * class, visibility and every third-party plugin's metadata all depend on it,
+ * and none of them are visible on the screen that could destroy them.
+ *
+ * These tests assert the property directly, by checking the change set the CRUD
+ * object accumulates — which is exactly what WooCommerce writes.
+ */
+final class ProductWriterTest extends TestCase {
+
+	/**
+	 * Writer under test.
+	 *
+	 * @var ProductWriter
+	 */
+	private ProductWriter $writer;
+
+	/**
+	 * Reset the fixtures.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		WC_Test_State::reset();
+		WC_Test_State::add_term( 'product_cat', 11, 'Homeware' );
+		WC_Test_State::add_term( 'product_cat', 12, 'Ceramics' );
+		WC_Test_State::add_term( 'product_tag', 21, 'linen' );
+
+		$this->writer = new ProductWriter();
+	}
+
+	/**
+	 * A saved product with known values, as if loaded from the store.
+	 *
+	 * @param array<string, mixed> $overrides Property overrides.
+	 */
+	private function existing_product( array $overrides = array() ): WC_Product {
+		$product = new WC_Product_Simple( 42 );
+
+		$defaults = array(
+			'name'              => 'Hand-thrown mug',
+			'status'            => 'publish',
+			'description'       => '<p>The full description.</p>',
+			'short_description' => 'A short note.',
+			'regular_price'     => '20.00',
+			'sale_price'        => '',
+			'sku'               => 'MUG-1',
+			'manage_stock'      => true,
+			'stock_quantity'    => 12,
+			'stock_status'      => 'instock',
+			'backorders'        => 'no',
+			'category_ids'      => array( 11 ),
+			'tag_ids'           => array( 21 ),
+		);
+
+		foreach ( array_merge( $defaults, $overrides ) as $prop => $value ) {
+			$product->seed( $prop, $value );
+		}
+
+		WC_Test_State::$products[42]   = $product;
+		WC_Test_State::$type_terms[42] = 'simple';
+		WC_Test_State::$skus['MUG-1']  = 42;
+
+		return $product;
+	}
+
+	/**
+	 * A request carrying one field changes that field and no other.
+	 *
+	 * This is the whole point of the editor, asserted against the change set
+	 * WooCommerce would actually write.
+	 */
+	public function test_a_single_field_change_touches_only_that_field(): void {
+		$product = $this->existing_product();
+
+		$result = $this->writer->update( $product, array( 'salePrice' => '15.00' ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( array( 'sale_price' ), array_keys( $product->get_changes() ) );
+		$this->assertSame( '15', $product->get( 'sale_price' ) );
+		$this->assertSame( '<p>The full description.</p>', $product->get( 'description' ), 'The description must be untouched.' );
+		$this->assertSame( array( 11 ), $product->get( 'category_ids' ), 'Categories must be untouched.' );
+	}
+
+	/**
+	 * Fields the editor does not manage are ignored however they are submitted.
+	 *
+	 * @dataProvider provide_unmanaged_fields
+	 *
+	 * @param string $key     Field an attacker might try.
+	 * @param mixed  $value   Value they might send.
+	 * @param string $because Why it must not land.
+	 */
+	public function test_unmanaged_fields_never_reach_a_setter( string $key, $value, string $because ): void {
+		$product = $this->existing_product();
+
+		$this->writer->update(
+			$product,
+			array(
+				$key   => $value,
+				'name' => 'Still fine',
+			),
+			''
+		);
+
+		$this->assertSame( array( 'name' ), array_keys( $product->get_changes() ), $because );
+	}
+
+	/**
+	 * Fields outside the allow-list.
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	public function provide_unmanaged_fields(): array {
+		return array(
+			'product type'       => array( 'type', 'variable', 'Changing the type would orphan every variation.' ),
+			'featured'           => array( 'featured', true, 'Featuring a product is not this screen to decide.' ),
+			'catalog visibility' => array( 'catalog_visibility', 'hidden', 'Visibility lives in a taxonomy shared with rating terms.' ),
+			'gallery'            => array( 'gallery_image_ids', array( 1, 2 ), 'The gallery is Phase 3 and is not managed here.' ),
+			'image'              => array( 'image_id', 99, 'The featured image is Phase 3.' ),
+			'attributes'         => array( 'attributes', array( 'pa_colour' => 'red' ), 'Attributes are Phase 4.' ),
+			'shipping class'     => array( 'shipping_class_id', 7, 'Shipping class is not on this screen.' ),
+			'menu order'         => array( 'menu_order', 5, 'Ordering is not this screen to change.' ),
+			'downloads'          => array( 'downloads', array( 'a' => 'b' ), 'Downloadable files are not managed here.' ),
+			'arbitrary meta'     => array( 'meta_data', array( '_secret' => 'x' ), 'Arbitrary metadata must never be writable.' ),
+			'snake case variant' => array( 'sale_price', '1.00', 'The write contract is camel case; a snake case key is not a field.' ),
+		);
+	}
+
+	/**
+	 * An empty category list clears categories, because that is what it means.
+	 */
+	public function test_an_empty_category_list_clears_categories(): void {
+		$product = $this->existing_product();
+
+		$this->writer->update( $product, array( 'categories' => array() ), '' );
+
+		$this->assertSame( array(), $product->get( 'category_ids' ) );
+		$this->assertArrayHasKey( 'category_ids', $product->get_changes() );
+	}
+
+	/**
+	 * Omitting categories leaves them alone, which is the other half of the
+	 * same distinction and the one that destroys data when it is wrong.
+	 */
+	public function test_omitting_categories_leaves_them_alone(): void {
+		$product = $this->existing_product();
+
+		$this->writer->update( $product, array( 'name' => 'Renamed' ), '' );
+
+		$this->assertSame( array( 11 ), $product->get( 'category_ids' ) );
+		$this->assertArrayNotHasKey( 'category_ids', $product->get_changes() );
+	}
+
+	/**
+	 * A sale runs from the start of its first day to the end of its last.
+	 */
+	public function test_sale_dates_cover_whole_days(): void {
+		$product = $this->existing_product();
+
+		$this->writer->update(
+			$product,
+			array(
+				'salePrice' => '15.00',
+				'saleFrom'  => '2026-10-01',
+				'saleTo'    => '2026-10-31',
+			),
+			''
+		);
+
+		$this->assertSame( '2026-10-01 00:00:00', $product->get( 'date_on_sale_from' ) );
+		$this->assertSame( '2026-10-31 23:59:59', $product->get( 'date_on_sale_to' ), 'A bare end date would finish the sale a day early.' );
+	}
+
+	/**
+	 * Clearing a schedule clears it, rather than writing a zero date.
+	 */
+	public function test_clearing_a_sale_schedule(): void {
+		$product = $this->existing_product(
+			array(
+				'sale_price'        => '15.00',
+				'date_on_sale_from' => '2026-10-01 00:00:00',
+				'date_on_sale_to'   => '2026-10-31 23:59:59',
+			)
+		);
+
+		$this->writer->update(
+			$product,
+			array(
+				'saleFrom' => '',
+				'saleTo'   => '',
+			),
+			''
+		);
+
+		$this->assertNull( $product->get( 'date_on_sale_from' ) );
+		$this->assertNull( $product->get( 'date_on_sale_to' ) );
+	}
+
+	/**
+	 * Values that would quietly produce a nonsense product are refused with a
+	 * message attached to the field that caused them.
+	 *
+	 * @dataProvider provide_invalid_payloads
+	 *
+	 * @param array<string, mixed> $payload Submitted fields.
+	 * @param string               $field   Field the error must land on.
+	 */
+	public function test_invalid_values_are_refused_against_their_field( array $payload, string $field ): void {
+		$product = $this->existing_product();
+
+		$result = $this->writer->update( $product, $payload, '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+
+		$data = $result->get_error_data();
+
+		$this->assertSame( 422, $data['status'] );
+		$this->assertArrayHasKey( $field, $data['fields'] );
+		$this->assertSame( array(), $product->get_changes(), 'Nothing may be written when validation fails.' );
+	}
+
+	/**
+	 * Invalid payloads.
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	public function provide_invalid_payloads(): array {
+		return array(
+			'empty name'          => array( array( 'name' => '   ' ), 'name' ),
+			'price is words'      => array( array( 'regularPrice' => 'free' ), 'regularPrice' ),
+			'negative price'      => array( array( 'regularPrice' => '-5' ), 'regularPrice' ),
+			'sale above regular'  => array( array( 'salePrice' => '25.00' ), 'salePrice' ),
+			'sale equals regular' => array( array( 'salePrice' => '20.00' ), 'salePrice' ),
+			'sale ends first'     => array(
+				array(
+					'saleFrom' => '2026-10-31',
+					'saleTo'   => '2026-10-01',
+				),
+				'saleTo',
+			),
+			'impossible date'     => array( array( 'saleFrom' => '2026-02-30' ), 'saleFrom' ),
+			'fractional stock'    => array( array( 'stockQuantity' => '4.5' ), 'stockQuantity' ),
+			'unknown status'      => array( array( 'status' => 'trash' ), 'status' ),
+			'unknown backorder'   => array( array( 'backorders' => 'sometimes' ), 'backorders' ),
+			'category elsewhere'  => array( array( 'categories' => array( 999 ) ), 'categories' ),
+		);
+	}
+
+	/**
+	 * A SKU another product already uses is refused rather than swallowed.
+	 */
+	public function test_duplicate_sku_is_refused(): void {
+		$this->existing_product();
+		WC_Test_State::$skus['TAKEN'] = 7;
+
+		$product = WC_Test_State::$products[42];
+		$result  = $this->writer->update( $product, array( 'sku' => 'TAKEN' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'sku', $result->get_error_data()['fields'] );
+	}
+
+	/**
+	 * Publishing is a capability of its own, even for someone who may edit.
+	 */
+	public function test_publishing_requires_the_publish_capability(): void {
+		$product                   = $this->existing_product( array( 'status' => 'draft' ) );
+		$GLOBALS['kzsm_test_caps'] = array( 'edit_products' );
+
+		$result = $this->writer->update( $product, array( 'status' => 'publish' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'status', $result->get_error_data()['fields'] );
+		$this->assertSame( 'draft', $product->get( 'status' ) );
+	}
+
+	/**
+	 * A product whose type WooCommerce cannot currently load is not written at
+	 * all. Saving it would rewrite its type term and strip it of everything
+	 * that type owns.
+	 */
+	public function test_a_product_of_an_unloadable_type_is_refused(): void {
+		$product = $this->existing_product();
+
+		// The stored term says subscription; the loaded object says simple,
+		// which is what happens when the plugin registering it is inactive.
+		WC_Test_State::$type_terms[42] = 'subscription';
+
+		$result = $this->writer->update( $product, array( 'name' => 'Renamed' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_type_unavailable', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $product->get_changes() );
+	}
+
+	/**
+	 * A product that moved since the editor loaded it is not overwritten.
+	 */
+	public function test_a_stale_version_is_refused(): void {
+		$product = $this->existing_product();
+
+		$result = $this->writer->update( $product, array( 'name' => 'Renamed' ), '1700000000:12' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_conflict', $result->get_error_code() );
+		$this->assertSame( array(), $product->get_changes() );
+	}
+
+	/**
+	 * Stock sold since the editor loaded does not block an unrelated save, but
+	 * does block one that would write a stale quantity over it.
+	 */
+	public function test_stock_sold_meanwhile_blocks_only_a_stock_write(): void {
+		$product = $this->existing_product();
+		$token   = ProductPresenter::version_token( $product );
+
+		// Six sell through the storefront. WooCommerce does not touch the
+		// modified time when it does this.
+		$product->seed( 'stock_quantity', 6 );
+
+		$unrelated = $this->writer->update( $product, array( 'name' => 'Renamed' ), $token );
+
+		$this->assertInstanceOf( WC_Product::class, $unrelated, 'An unrelated save should still go through.' );
+
+		$stock = $this->writer->update( $product, array( 'stockQuantity' => '12' ), $token );
+
+		$this->assertInstanceOf( \WP_Error::class, $stock );
+		$this->assertSame( 'kzsm_product_conflict', $stock->get_error_code() );
+	}
+
+	/**
+	 * Descriptions are filtered, because the role deliberately lacks the
+	 * capability to post unfiltered markup.
+	 */
+	public function test_descriptions_are_filtered(): void {
+		$product = $this->existing_product();
+
+		$this->writer->update(
+			$product,
+			array( 'description' => '<p>Fine</p><script>alert(1)</script>' ),
+			''
+		);
+
+		$this->assertSame( '<p>Fine</p>', $product->get( 'description' ) );
+	}
+
+	/**
+	 * A new tag is created; an existing one is reused rather than duplicated.
+	 */
+	public function test_tags_resolve_by_name(): void {
+		$product = $this->existing_product();
+
+		$this->writer->update( $product, array( 'tags' => array( 'linen', 'summer' ) ), '' );
+
+		$ids = $product->get( 'tag_ids' );
+
+		$this->assertContains( 21, $ids, 'An existing tag keeps its id.' );
+		$this->assertCount( 2, $ids );
+	}
+
+	/**
+	 * Someone who cannot create terms is told, rather than silently losing the
+	 * tag they typed.
+	 */
+	public function test_a_new_tag_without_permission_is_reported(): void {
+		$product                   = $this->existing_product();
+		$GLOBALS['kzsm_test_caps'] = array( 'edit_products', 'publish_products' );
+
+		$result = $this->writer->update( $product, array( 'tags' => array( 'brand new tag' ) ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'tags', $result->get_error_data()['fields'] );
+	}
+
+	/**
+	 * A request with nothing in it is a no-op rather than an error or a write.
+	 */
+	public function test_an_empty_payload_writes_nothing(): void {
+		$product = $this->existing_product();
+
+		$result = $this->writer->update( $product, array( 'somethingElse' => 1 ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( array(), $product->get_changes() );
+		$this->assertSame( 0, $product->save_count, 'Nothing to save means no save.' );
+	}
+
+	/**
+	 * Creating a product requires a name.
+	 */
+	public function test_creating_without_a_name_is_refused(): void {
+		$result = $this->writer->create( array( 'regularPrice' => '10.00' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'name', $result->get_error_data()['fields'] );
+	}
+
+	/**
+	 * A copy is a draft without a SKU, so it cannot go on sale by accident or
+	 * collide with the original.
+	 */
+	public function test_a_copy_is_a_draft_without_a_sku(): void {
+		$product = $this->existing_product();
+
+		$copy = $this->writer->duplicate( $product );
+
+		$this->assertInstanceOf( WC_Product::class, $copy );
+		$this->assertSame( 'draft', $copy->get( 'status' ) );
+		$this->assertSame( '', $copy->get( 'sku' ) );
+		$this->assertStringContainsString( 'Hand-thrown mug', $copy->get( 'name' ) );
+		$this->assertNotSame( 42, $copy->get_id() );
+	}
+}

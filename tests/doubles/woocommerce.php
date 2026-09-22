@@ -1,0 +1,636 @@
+<?php
+/**
+ * WooCommerce test doubles.
+ *
+ * Faithful enough to test the plugin's own logic against, and no more. Where
+ * WooCommerce's real behaviour matters to a test — the change set a CRUD object
+ * accumulates, the way validate_props() clears stock fields when counting is
+ * switched off — it is reproduced here, and the behaviour was read from
+ * WooCommerce's source rather than assumed.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+/**
+ * Fixtures the doubles read, reset between tests.
+ */
+final class WC_Test_State { // phpcs:ignore
+
+	/**
+	 * Products by id.
+	 *
+	 * @var array<int, WC_Product>
+	 */
+	public static array $products = array();
+
+	/**
+	 * Product type term slug by product id.
+	 *
+	 * @var array<int, string>
+	 */
+	public static array $type_terms = array();
+
+	/**
+	 * Terms by taxonomy and id.
+	 *
+	 * @var array<string, array<int, object>>
+	 */
+	public static array $terms = array();
+
+	/**
+	 * SKUs already taken, by product id.
+	 *
+	 * @var array<string, int>
+	 */
+	public static array $skus = array();
+
+	/**
+	 * Options.
+	 *
+	 * @var array<string, mixed>
+	 */
+	public static array $options = array();
+
+	/**
+	 * Next id handed out on save.
+	 *
+	 * @var int
+	 */
+	public static int $next_id = 1000;
+
+	/**
+	 * Restore a clean slate.
+	 */
+	public static function reset(): void {
+		self::$products   = array();
+		self::$type_terms = array();
+		self::$terms      = array();
+		self::$skus       = array();
+		self::$next_id    = 1000;
+		self::$options    = array(
+			'woocommerce_notify_low_stock_amount' => 2,
+			'woocommerce_notify_no_stock_amount'  => 0,
+		);
+
+		$GLOBALS['kzsm_test_caps'] = array( 'edit_products', 'publish_products', 'manage_product_terms' );
+	}
+
+	/**
+	 * Register a term so the doubles can find it.
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @param int    $id       Term id.
+	 * @param string $name     Term name.
+	 */
+	public static function add_term( string $taxonomy, int $id, string $name ): void {
+		$term           = new stdClass();
+		$term->term_id  = $id;
+		$term->name     = $name;
+		$term->slug     = strtolower( str_replace( ' ', '-', $name ) );
+		$term->taxonomy = $taxonomy;
+		$term->parent   = 0;
+		$term->count    = 0;
+
+		self::$terms[ $taxonomy ][ $id ] = $term;
+	}
+}
+
+if ( ! class_exists( 'WC_Data_Exception' ) ) {
+	/**
+	 * WooCommerce's CRUD exception.
+	 */
+	class WC_Data_Exception extends Exception {} // phpcs:ignore
+}
+
+if ( ! class_exists( 'WC_DateTime' ) ) {
+	/**
+	 * WooCommerce's date object.
+	 */
+	class WC_DateTime extends DateTime {} // phpcs:ignore
+}
+
+if ( ! class_exists( 'WP_Term' ) ) {
+	/**
+	 * WordPress term object.
+	 */
+	class WP_Term { // phpcs:ignore
+
+		/**
+		 * Term id.
+		 *
+		 * @var int
+		 */
+		public int $term_id = 0;
+
+		/**
+		 * Term name.
+		 *
+		 * @var string
+		 */
+		public string $name = '';
+
+		/**
+		 * Term slug.
+		 *
+		 * @var string
+		 */
+		public string $slug = '';
+	}
+}
+
+if ( ! class_exists( 'WC_Product' ) ) {
+	/**
+	 * A WooCommerce product, faithful to the parts this plugin uses.
+	 */
+	class WC_Product { // phpcs:ignore
+
+		/**
+		 * Product id.
+		 *
+		 * @var int
+		 */
+		protected int $id = 0;
+
+		/**
+		 * Stored properties.
+		 *
+		 * @var array<string, mixed>
+		 */
+		protected array $props = array();
+
+		/**
+		 * Properties changed since load, exactly as WC_Data tracks them.
+		 *
+		 * @var array<string, mixed>
+		 */
+		protected array $changes = array();
+
+		/**
+		 * How many times save() ran.
+		 *
+		 * @var int
+		 */
+		public int $save_count = 0;
+
+		/**
+		 * Constructor.
+		 *
+		 * @param int $id Product id.
+		 */
+		public function __construct( int $id = 0 ) {
+			$this->id    = $id;
+			$this->props = array(
+				'name'              => '',
+				'slug'              => '',
+				'status'            => 'draft',
+				'description'       => '',
+				'short_description' => '',
+				'regular_price'     => '',
+				'sale_price'        => '',
+				'date_on_sale_from' => null,
+				'date_on_sale_to'   => null,
+				'sku'               => '',
+				'manage_stock'      => false,
+				'stock_quantity'    => null,
+				'stock_status'      => 'instock',
+				'backorders'        => 'no',
+				'low_stock_amount'  => '',
+				'sold_individually' => false,
+				'category_ids'      => array(),
+				'tag_ids'           => array(),
+				'image_id'          => 0,
+				'date_modified'     => null,
+			);
+		}
+
+		/**
+		 * Seed a property without recording it as a change.
+		 *
+		 * @param string $prop  Property.
+		 * @param mixed  $value Value.
+		 */
+		public function seed( string $prop, $value ): void {
+			$this->props[ $prop ] = $value;
+		}
+
+		/**
+		 * Record a property change, as WC_Data does.
+		 *
+		 * @param string $prop  Property.
+		 * @param mixed  $value Value.
+		 */
+		protected function set_prop( string $prop, $value ): void {
+			if ( ( $this->props[ $prop ] ?? null ) !== $value ) {
+				$this->changes[ $prop ] = $value;
+			}
+
+			$this->props[ $prop ] = $value;
+		}
+
+		/**
+		 * Properties changed since load.
+		 *
+		 * @return array<string, mixed>
+		 */
+		public function get_changes(): array {
+			return $this->changes;
+		}
+
+		/**
+		 * Product id.
+		 */
+		public function get_id(): int {
+			return $this->id;
+		}
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'simple';
+		}
+
+		/**
+		 * Whether this product is of a type.
+		 *
+		 * @param string|array $type Type or types.
+		 */
+		public function is_type( $type ): bool {
+			return is_array( $type ) ? in_array( $this->get_type(), $type, true ) : $this->get_type() === $type;
+		}
+
+		/**
+		 * Read a property.
+		 *
+		 * @param string $prop Property.
+		 *
+		 * @return mixed
+		 */
+		public function get( string $prop ) {
+			return $this->props[ $prop ] ?? null;
+		}
+
+		/**
+		 * Magic accessor covering WooCommerce's getter and setter pairs.
+		 *
+		 * @param string            $method    Method name.
+		 * @param array<int, mixed> $arguments Arguments.
+		 *
+		 * @return mixed
+		 *
+		 * @throws BadMethodCallException When the method is not a known accessor.
+		 */
+		public function __call( string $method, array $arguments ) {
+			if ( 0 === strpos( $method, 'get_' ) ) {
+				return $this->props[ substr( $method, 4 ) ] ?? null;
+			}
+
+			if ( 0 === strpos( $method, 'set_' ) ) {
+				$prop = substr( $method, 4 );
+
+				if ( 'sku' === $prop && '' !== (string) $arguments[0] ) {
+					$owner = WC_Test_State::$skus[ (string) $arguments[0] ] ?? 0;
+
+					if ( $owner && $owner !== $this->id ) {
+						throw new WC_Data_Exception( 'Invalid or duplicated SKU.' );
+					}
+				}
+
+				if ( in_array( $prop, array( 'date_on_sale_from', 'date_on_sale_to' ), true ) ) {
+					$this->set_prop( $prop, '' === $arguments[0] || null === $arguments[0] ? null : (string) $arguments[0] );
+
+					return null;
+				}
+
+				$this->set_prop( $prop, $arguments[0] );
+
+				return null;
+			}
+
+			throw new BadMethodCallException( $method );
+		}
+
+		/**
+		 * Whether the product is on sale, using WooCommerce's own rule.
+		 */
+		public function is_on_sale(): bool {
+			$sale    = (string) $this->props['sale_price'];
+			$regular = (string) $this->props['regular_price'];
+
+			return '' !== $sale && '' !== $regular && (float) $sale < (float) $regular;
+		}
+
+		/**
+		 * The active price.
+		 */
+		public function get_price(): string {
+			return $this->is_on_sale() ? (string) $this->props['sale_price'] : (string) $this->props['regular_price'];
+		}
+
+		/**
+		 * Save, applying the same prop alignment WooCommerce applies.
+		 */
+		public function save(): int {
+			++$this->save_count;
+
+			// WC_Product::validate_props(): stock fields are cleared when
+			// counting is off, and the status is derived when it is on.
+			if ( ! $this->props['manage_stock'] ) {
+				$this->props['stock_quantity']   = null;
+				$this->props['backorders']       = 'no';
+				$this->props['low_stock_amount'] = '';
+			} else {
+				$floor = (int) ( WC_Test_State::$options['woocommerce_notify_no_stock_amount'] ?? 0 );
+
+				if ( (float) $this->props['stock_quantity'] > abs( $floor ) ) {
+					$this->props['stock_status'] = 'instock';
+				} elseif ( 'no' !== $this->props['backorders'] ) {
+					$this->props['stock_status'] = 'onbackorder';
+				} else {
+					$this->props['stock_status'] = 'outofstock';
+				}
+			}
+
+			if ( ! $this->id ) {
+				$this->id = WC_Test_State::$next_id++;
+			}
+
+			if ( '' !== (string) $this->props['sku'] ) {
+				WC_Test_State::$skus[ (string) $this->props['sku'] ] = $this->id;
+			}
+
+			WC_Test_State::$products[ $this->id ]   = $this;
+			WC_Test_State::$type_terms[ $this->id ] = $this->get_type();
+
+			return $this->id;
+		}
+
+		/**
+		 * Delete or trash.
+		 *
+		 * @param bool $force Whether to delete permanently.
+		 */
+		public function delete( bool $force = false ): bool {
+			unset( WC_Test_State::$products[ $this->id ] );
+
+			return true;
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Product_Simple' ) ) {
+	/**
+	 * A simple product.
+	 */
+	class WC_Product_Simple extends WC_Product {} // phpcs:ignore
+}
+
+if ( ! class_exists( 'WC_Product_Variable' ) ) {
+	/**
+	 * A variable product.
+	 */
+	class WC_Product_Variable extends WC_Product { // phpcs:ignore
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'variable';
+		}
+
+		/**
+		 * A variation price bound.
+		 *
+		 * @param string $bound   Either `min` or `max`.
+		 * @param bool   $display Whether the price is for display.
+		 */
+		public function get_variation_price( string $bound = 'min', bool $display = false ): string {
+			return 'min' === $bound ? '10' : '30';
+		}
+	}
+}
+
+// --- Function doubles -------------------------------------------------------
+
+if ( ! function_exists( 'wc_get_product' ) ) {
+	/**
+	 * Load a product.
+	 *
+	 * @param int $id Product id.
+	 *
+	 * @return WC_Product|false
+	 */
+	function wc_get_product( $id = 0 ) {
+		return WC_Test_State::$products[ (int) $id ] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wc_format_decimal' ) ) {
+	/**
+	 * Normalise a decimal, as WooCommerce does.
+	 *
+	 * @param mixed $number     Raw value.
+	 * @param mixed $dp         Decimal places, or false.
+	 * @param bool  $trim_zeros Whether to trim trailing zeros.
+	 */
+	function wc_format_decimal( $number, $dp = false, bool $trim_zeros = false ): string {
+		$number = str_replace( ',', '.', trim( (string) $number ) );
+
+		if ( ! is_numeric( $number ) ) {
+			return '';
+		}
+
+		if ( $trim_zeros && false !== strpos( $number, '.' ) ) {
+			$number = rtrim( rtrim( $number, '0' ), '.' );
+		}
+
+		return '' === $number ? '0' : $number;
+	}
+}
+
+if ( ! function_exists( 'wc_clean' ) ) {
+	/**
+	 * Clean a value.
+	 *
+	 * @param mixed $value Raw value.
+	 *
+	 * @return mixed
+	 */
+	function wc_clean( $value ) {
+		return is_string( $value ) ? sanitize_text_field( $value ) : $value;
+	}
+}
+
+if ( ! function_exists( 'wc_product_has_unique_sku' ) ) {
+	/**
+	 * Whether a SKU is free.
+	 *
+	 * @param int    $product_id Product id.
+	 * @param string $sku        SKU.
+	 */
+	function wc_product_has_unique_sku( $product_id, $sku ): bool {
+		$owner = WC_Test_State::$skus[ (string) $sku ] ?? 0;
+
+		return ! $owner || (int) $owner === (int) $product_id;
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_stock_status_options' ) ) {
+	/**
+	 * Stock status vocabulary.
+	 *
+	 * @return array<string, string>
+	 */
+	function wc_get_product_stock_status_options(): array {
+		return array(
+			'instock'     => 'In stock',
+			'outofstock'  => 'Out of stock',
+			'onbackorder' => 'On backorder',
+		);
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_backorder_options' ) ) {
+	/**
+	 * Backorder vocabulary.
+	 *
+	 * @return array<string, string>
+	 */
+	function wc_get_product_backorder_options(): array {
+		return array(
+			'no'     => 'Do not allow',
+			'notify' => 'Allow, but notify customer',
+			'yes'    => 'Allow',
+		);
+	}
+}
+
+if ( ! function_exists( 'get_the_terms' ) ) {
+	/**
+	 * Terms attached to an object.
+	 *
+	 * @param int    $id       Object id.
+	 * @param string $taxonomy Taxonomy.
+	 *
+	 * @return array<int, object>|false
+	 */
+	function get_the_terms( $id, $taxonomy ) {
+		if ( 'product_type' !== $taxonomy ) {
+			return false;
+		}
+
+		$slug = WC_Test_State::$type_terms[ (int) $id ] ?? null;
+
+		if ( null === $slug ) {
+			return false;
+		}
+
+		$term       = new stdClass();
+		$term->slug = $slug;
+		$term->name = $slug;
+
+		return array( $term );
+	}
+}
+
+if ( ! function_exists( 'get_term' ) ) {
+	/**
+	 * A term by id.
+	 *
+	 * @param int    $id       Term id.
+	 * @param string $taxonomy Taxonomy.
+	 *
+	 * @return WP_Term|null
+	 */
+	function get_term( $id, $taxonomy = '' ) {
+		$stored = WC_Test_State::$terms[ $taxonomy ][ (int) $id ] ?? null;
+
+		if ( null === $stored ) {
+			return null;
+		}
+
+		$term          = new WP_Term();
+		$term->term_id = (int) $stored->term_id;
+		$term->name    = (string) $stored->name;
+		$term->slug    = (string) $stored->slug;
+
+		return $term;
+	}
+}
+
+if ( ! function_exists( 'get_term_by' ) ) {
+	/**
+	 * A term by field.
+	 *
+	 * @param string $field    Field.
+	 * @param mixed  $value    Value.
+	 * @param string $taxonomy Taxonomy.
+	 *
+	 * @return WP_Term|false
+	 */
+	function get_term_by( $field, $value, $taxonomy = '' ) {
+		foreach ( WC_Test_State::$terms[ $taxonomy ] ?? array() as $stored ) {
+			if ( 'name' === $field && $stored->name === $value ) {
+				return get_term( (int) $stored->term_id, $taxonomy );
+			}
+		}
+
+		return false;
+	}
+}
+
+if ( ! function_exists( 'wp_insert_term' ) ) {
+	/**
+	 * Create a term.
+	 *
+	 * @param string $name     Term name.
+	 * @param string $taxonomy Taxonomy.
+	 *
+	 * @return array<string, int>
+	 */
+	function wp_insert_term( $name, $taxonomy = '', $args = array() ) {
+		$id = WC_Test_State::$next_id++;
+
+		WC_Test_State::add_term( $taxonomy, $id, (string) $name );
+
+		return array( 'term_id' => $id );
+	}
+}
+
+if ( ! function_exists( 'get_option' ) ) {
+	/**
+	 * Read an option.
+	 *
+	 * @param string $key      Option name.
+	 * @param mixed  $fallback Default.
+	 *
+	 * @return mixed
+	 */
+	function get_option( $key, $fallback = false ) {
+		return WC_Test_State::$options[ $key ] ?? $fallback;
+	}
+}
+
+if ( ! function_exists( 'wp_kses_post' ) ) {
+	/**
+	 * Strip what a user without unfiltered_html may not post.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function wp_kses_post( $value ): string {
+		return (string) preg_replace( '#<script\b[^>]*>.*?</script>#is', '', (string) $value );
+	}
+}
+
+if ( ! function_exists( 'is_wp_error' ) ) {
+	/**
+	 * Whether a value is an error.
+	 *
+	 * @param mixed $thing Value.
+	 */
+	function is_wp_error( $thing ): bool {
+		return $thing instanceof WP_Error;
+	}
+}

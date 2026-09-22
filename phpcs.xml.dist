@@ -114,6 +114,15 @@
 		<exclude-pattern>/tests/*</exclude-pattern>
 	</rule>
 
+	<!--
+		Test doubles mirror WooCommerce's and WordPress's own API surface, so
+		they have to match those signatures rather than this project's house
+		style: parameters that exist only to match a signature, classes and
+		functions in one file because that is how the originals are laid out.
+		They are never shipped. Syntax is still checked by `php -l` in CI.
+	-->
+	<exclude-pattern>/tests/doubles/*</exclude-pattern>
+
 	<exclude-pattern>/vendor/*</exclude-pattern>
 	<exclude-pattern>/node_modules/*</exclude-pattern>
 </ruleset>
