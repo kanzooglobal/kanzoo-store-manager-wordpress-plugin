@@ -189,6 +189,7 @@ final class SettingsPage {
 			'branding'    => __( 'Branding', 'kanzoo-store-manager' ),
 			'access'      => __( 'Access', 'kanzoo-store-manager' ),
 			'modules'     => __( 'Modules', 'kanzoo-store-manager' ),
+			'fields'      => __( 'Extra fields', 'kanzoo-store-manager' ),
 			'diagnostics' => __( 'Diagnostics', 'kanzoo-store-manager' ),
 		);
 
@@ -231,6 +232,9 @@ final class SettingsPage {
 					break;
 				case 'modules':
 					$this->render_modules_tab();
+					break;
+				case 'fields':
+					$this->render_fields_tab();
 					break;
 				default:
 					$this->render_general_tab();
@@ -450,6 +454,167 @@ final class SettingsPage {
 		);
 
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Extra fields tab.
+	 *
+	 * This screen is the whole reason the portal can show custom fields safely.
+	 * The obvious design — list every meta key a product carries and let the
+	 * store manager edit them — cannot be made safe: a product on a real store
+	 * carries WooCommerce internals, the theme's state and every plugin's
+	 * bookkeeping, most of it structured in ways a text box cannot represent,
+	 * and writing a flat value over one of them destroys whatever owned it.
+	 *
+	 * So an administrator names each field here, with a label and a type, and
+	 * that list is the only thing the portal will ever write. Fields that come
+	 * from Advanced Custom Fields need no entry: that integration reads its own
+	 * field groups and writes through ACF.
+	 */
+	private function render_fields_tab(): void {
+		$fields    = (array) Settings::get( 'custom_fields', array() );
+		$available = $this->plugin->fields()->available_providers();
+		$rows      = max( 1, count( $fields ) ) + 3;
+
+		printf( '<h2>%s</h2>', esc_html__( 'Extra product fields', 'kanzoo-store-manager' ) );
+		printf(
+			'<p class="description" style="max-width:46em;">%s</p>',
+			esc_html__( 'Add a row for each piece of information your team should be able to edit on a product beyond the standard WooCommerce fields. Only the fields listed here are ever shown or saved by the portal. Leave the name blank to remove a row.', 'kanzoo-store-manager' )
+		);
+
+		if ( isset( $available['acf'] ) ) {
+			printf(
+				'<p class="description" style="max-width:46em;">%s</p>',
+				esc_html__( 'Advanced Custom Fields was found. Its field groups attached to products appear in the portal automatically, so they do not need a row here.', 'kanzoo-store-manager' )
+			);
+		}
+
+		echo '<table class="widefat striped" style="max-width:60em;margin-top:1em;"><thead><tr>';
+		printf( '<th scope="col">%s</th>', esc_html__( 'Storage name', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Label shown to your team', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Kind of value', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Choices', 'kanzoo-store-manager' ) );
+		echo '</tr></thead><tbody>';
+
+		for ( $index = 0; $index < $rows; $index++ ) {
+			$field = $fields[ $index ] ?? array();
+
+			$this->render_field_row( $index, is_array( $field ) ? $field : array() );
+		}
+
+		echo '</tbody></table>';
+
+		printf(
+			'<p class="description" style="max-width:46em;">%s</p>',
+			esc_html__( 'The storage name is the key the value is saved under. Use lowercase letters, numbers and underscores. Choices apply to the dropdown, radio and checklist kinds: enter one per line as value|Label, or just the label to use it as both.', 'kanzoo-store-manager' )
+		);
+		printf(
+			'<p class="description" style="max-width:46em;">%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: %s: the largest number of extra fields allowed. */
+					__( 'Up to %s fields can be added. Names belonging to WordPress or WooCommerce are refused, because editing them from the portal would break the store.', 'kanzoo-store-manager' ),
+					number_format_i18n( Settings::MAX_CUSTOM_FIELDS )
+				)
+			)
+		);
+	}
+
+	/**
+	 * One row of the extra fields table.
+	 *
+	 * @param int                  $index Row index.
+	 * @param array<string, mixed> $field Stored field, if any.
+	 */
+	private function render_field_row( int $index, array $field ): void {
+		$name = sprintf( '%s[custom_fields][%d]', Settings::OPTION, $index );
+
+		echo '<tr>';
+
+		printf(
+			'<td><input type="text" class="regular-text code" name="%s[key]" value="%s" placeholder="%s" style="width:100%%;"></td>',
+			esc_attr( $name ),
+			esc_attr( (string) ( $field['key'] ?? '' ) ),
+			esc_attr__( 'e.g. material', 'kanzoo-store-manager' )
+		);
+
+		printf(
+			'<td><input type="text" class="regular-text" name="%s[label]" value="%s" placeholder="%s" style="width:100%%;"></td>',
+			esc_attr( $name ),
+			esc_attr( (string) ( $field['label'] ?? '' ) ),
+			esc_attr__( 'e.g. Material', 'kanzoo-store-manager' )
+		);
+
+		printf( '<td><select name="%s[type]">', esc_attr( $name ) );
+
+		foreach ( $this->field_type_labels() as $type => $label ) {
+			printf(
+				'<option value="%s"%s>%s</option>',
+				esc_attr( $type ),
+				selected( (string) ( $field['type'] ?? 'text' ), $type, false ),
+				esc_html( $label )
+			);
+		}
+
+		echo '</select></td>';
+
+		printf(
+			'<td><textarea name="%s[options]" rows="3" style="width:100%%;" placeholder="%s">%s</textarea></td>',
+			esc_attr( $name ),
+			esc_attr__( "small|Small\nlarge|Large", 'kanzoo-store-manager' ),
+			esc_textarea( $this->options_as_text( $field['options'] ?? array() ) )
+		);
+
+		echo '</tr>';
+	}
+
+	/**
+	 * The field types an administrator may choose, in plain words.
+	 *
+	 * @return array<string, string>
+	 */
+	private function field_type_labels(): array {
+		return array(
+			'text'           => __( 'Short text', 'kanzoo-store-manager' ),
+			'textarea'       => __( 'Long text', 'kanzoo-store-manager' ),
+			'richtext'       => __( 'Formatted text', 'kanzoo-store-manager' ),
+			'number'         => __( 'Number', 'kanzoo-store-manager' ),
+			'email'          => __( 'Email address', 'kanzoo-store-manager' ),
+			'url'            => __( 'Web address', 'kanzoo-store-manager' ),
+			'date'           => __( 'Date', 'kanzoo-store-manager' ),
+			'select'         => __( 'Dropdown', 'kanzoo-store-manager' ),
+			'radio'          => __( 'One of several', 'kanzoo-store-manager' ),
+			'checkbox_group' => __( 'Any of several', 'kanzoo-store-manager' ),
+			'toggle'         => __( 'Yes or no', 'kanzoo-store-manager' ),
+			'image'          => __( 'Image', 'kanzoo-store-manager' ),
+			'gallery'        => __( 'Several images', 'kanzoo-store-manager' ),
+		);
+	}
+
+	/**
+	 * Present a stored choice list as the text the textarea shows.
+	 *
+	 * @param mixed $options Stored options.
+	 */
+	private function options_as_text( $options ): string {
+		if ( ! is_array( $options ) ) {
+			return '';
+		}
+
+		$lines = array();
+
+		foreach ( $options as $option ) {
+			if ( ! is_array( $option ) || ! isset( $option['value'] ) ) {
+				continue;
+			}
+
+			$value = (string) $option['value'];
+			$label = (string) ( $option['label'] ?? $value );
+
+			$lines[] = $value === $label ? $value : $value . '|' . $label;
+		}
+
+		return implode( "\n", $lines );
 	}
 
 	/**

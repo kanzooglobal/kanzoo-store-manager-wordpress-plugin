@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Fields\FieldValues;
+use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Rest\AbstractController;
 
 defined( 'ABSPATH' ) || exit;
@@ -55,23 +57,52 @@ final class ProductsController extends AbstractController {
 	private ProductPresenter $presenter;
 
 	/**
+	 * Custom field values.
+	 *
+	 * @var FieldValues
+	 */
+	private FieldValues $fields;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param ProductQuery     $query     Query service.
 	 * @param ProductWriter    $writer    Write service.
 	 * @param ProductOptions   $options   Reference data service.
 	 * @param ProductPresenter $presenter Presenter.
+	 * @param FieldValues      $fields    Custom field values.
 	 */
 	public function __construct(
 		ProductQuery $query,
 		ProductWriter $writer,
 		ProductOptions $options,
-		ProductPresenter $presenter
+		ProductPresenter $presenter,
+		FieldValues $fields
 	) {
 		$this->query     = $query;
 		$this->writer    = $writer;
 		$this->options   = $options;
 		$this->presenter = $presenter;
+		$this->fields    = $fields;
+	}
+
+	/**
+	 * A product record with its approved custom fields attached.
+	 *
+	 * @param \WC_Product $product Product.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function detail_with_fields( \WC_Product $product ): array {
+		$detail = $this->presenter->detail( $product );
+		$fields = $this->fields->payload( $product->get_id() );
+
+		$detail['customFields']        = $fields['fields'];
+		$detail['customFieldSections'] = $fields['sections'];
+		$detail['customFieldValues']   = $fields['values'];
+		$detail['customFieldMedia']    = $this->fields->media_for( $fields['values'], $fields['fields'] );
+
+		return $detail;
 	}
 
 	/**
@@ -303,7 +334,7 @@ final class ProductsController extends AbstractController {
 			return $product;
 		}
 
-		return $this->respond( $this->presenter->detail( $product ) );
+		return $this->respond( $this->detail_with_fields( $product ) );
 	}
 
 	/**
@@ -314,8 +345,13 @@ final class ProductsController extends AbstractController {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function create_product( \WP_REST_Request $request ) {
+		$submitted = $this->submitted_fields( $request );
+		$custom    = $this->submitted_custom_fields( $submitted );
+
+		unset( $submitted['customFields'] );
+
 		try {
-			$result = $this->writer->create( $this->submitted_fields( $request ) );
+			$result = $this->writer->create( $submitted );
 		} catch ( \Throwable $exception ) {
 			return $this->unexpected( $exception, 'Failed to create a product' );
 		}
@@ -324,7 +360,23 @@ final class ProductsController extends AbstractController {
 			return $result;
 		}
 
-		return $this->respond( $this->presenter->detail( $result ), array(), 201 );
+		$field_errors = $this->save_custom_fields( $result->get_id(), $custom );
+
+		if ( array() !== $field_errors ) {
+			/*
+			 * The product exists by this point, so the response carries it
+			 * rather than pretending the create failed. The field errors sit
+			 * alongside it so the editor can show them against the fields they
+			 * belong to, on the product that was just made.
+			 */
+			return $this->respond(
+				array_merge( $this->detail_with_fields( $result ), array( 'fieldErrors' => $field_errors ) ),
+				array(),
+				201
+			);
+		}
+
+		return $this->respond( $this->detail_with_fields( $result ), array(), 201 );
 	}
 
 	/**
@@ -343,8 +395,26 @@ final class ProductsController extends AbstractController {
 
 		$submitted = $this->submitted_fields( $request );
 		$version   = isset( $submitted['version'] ) ? (string) $submitted['version'] : '';
+		$custom    = $this->submitted_custom_fields( $submitted );
 
-		unset( $submitted['version'] );
+		unset( $submitted['version'], $submitted['customFields'] );
+
+		/*
+		 * Custom fields are validated before the product is touched, so a bad
+		 * value in one of them does not leave a half-applied save: the name is
+		 * written and then the request fails on a field the person cannot see
+		 * from the screen that reported the error.
+		 */
+		$field_errors = $this->validate_custom_fields( $product->get_id(), $custom );
+
+		if ( array() !== $field_errors ) {
+			return $this->error(
+				'kzsm_invalid_product',
+				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
+				422,
+				array( 'fields' => $field_errors )
+			);
+		}
 
 		try {
 			$result = $this->writer->update( $product, $submitted, $version );
@@ -356,7 +426,72 @@ final class ProductsController extends AbstractController {
 			return $result;
 		}
 
-		return $this->respond( $this->presenter->detail( $result ) );
+		$field_errors = $this->save_custom_fields( $result->get_id(), $custom );
+
+		if ( array() !== $field_errors ) {
+			return $this->respond(
+				array_merge( $this->detail_with_fields( $result ), array( 'fieldErrors' => $field_errors ) )
+			);
+		}
+
+		return $this->respond( $this->detail_with_fields( $result ) );
+	}
+
+	/**
+	 * The custom fields in a submitted body, if any.
+	 *
+	 * @param array<string, mixed> $submitted Submitted body.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function submitted_custom_fields( array $submitted ): array {
+		return isset( $submitted['customFields'] ) && is_array( $submitted['customFields'] )
+			? $submitted['customFields']
+			: array();
+	}
+
+	/**
+	 * Check submitted custom fields without writing anything.
+	 *
+	 * @param int                  $product_id Product id.
+	 * @param array<string, mixed> $custom     Submitted custom fields.
+	 *
+	 * @return array<string, string>
+	 */
+	private function validate_custom_fields( int $product_id, array $custom ): array {
+		if ( array() === $custom ) {
+			return array();
+		}
+
+		try {
+			return $this->fields->validate( $product_id, $custom );
+		} catch ( \Throwable $exception ) {
+			Logger::error( 'Validating custom fields failed: ' . $exception->getMessage(), array( 'product_id' => $product_id ) );
+
+			return array();
+		}
+	}
+
+	/**
+	 * Persist submitted custom fields.
+	 *
+	 * @param int                  $product_id Product id.
+	 * @param array<string, mixed> $custom     Submitted custom fields.
+	 *
+	 * @return array<string, string>
+	 */
+	private function save_custom_fields( int $product_id, array $custom ): array {
+		if ( array() === $custom ) {
+			return array();
+		}
+
+		try {
+			return $this->fields->save( $product_id, $custom );
+		} catch ( \Throwable $exception ) {
+			Logger::error( 'Saving custom fields failed: ' . $exception->getMessage(), array( 'product_id' => $product_id ) );
+
+			return array( '__all__' => __( 'Some of the extra details could not be saved.', 'kanzoo-store-manager' ) );
+		}
 	}
 
 	/**

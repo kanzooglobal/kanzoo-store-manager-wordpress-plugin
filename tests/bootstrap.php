@@ -141,6 +141,81 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	}
 }
 
+if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+	/**
+	 * Strip tags and control characters, keeping line breaks.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function sanitize_textarea_field( string $value ): string {
+		return trim( wp_strip_all_tags( $value ) );
+	}
+}
+
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	/**
+	 * Remove markup.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function wp_strip_all_tags( string $value ): string {
+		return strip_tags( $value ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+}
+
+if ( ! function_exists( 'sanitize_email' ) ) {
+	/**
+	 * Keep only what looks like an email address.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function sanitize_email( string $value ): string {
+		$value = trim( $value );
+
+		return is_email( $value ) ? $value : '';
+	}
+}
+
+if ( ! function_exists( 'is_email' ) ) {
+	/**
+	 * Whether a string is an email address.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function is_email( string $value ): bool {
+		return (bool) filter_var( trim( $value ), FILTER_VALIDATE_EMAIL );
+	}
+}
+
+if ( ! function_exists( 'esc_url_raw' ) ) {
+	/**
+	 * Keep only an http or https address.
+	 *
+	 * @param string $value Raw value.
+	 */
+	function esc_url_raw( string $value ): string {
+		$value = trim( $value );
+
+		if ( ! preg_match( '#^https?://#i', $value ) ) {
+			return '';
+		}
+
+		return filter_var( $value, FILTER_VALIDATE_URL ) ? $value : '';
+	}
+}
+
+if ( ! function_exists( 'number_format_i18n' ) ) {
+	/**
+	 * Format a number for display.
+	 *
+	 * @param float $number   Number.
+	 * @param int   $decimals Decimal places.
+	 */
+	function number_format_i18n( float $number, int $decimals = 0 ): string {
+		return number_format( $number, $decimals );
+	}
+}
+
 if ( ! class_exists( 'WP_Error' ) ) {
 	/**
 	 * Minimal stand-in for WordPress's error object.

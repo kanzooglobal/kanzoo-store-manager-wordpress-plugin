@@ -90,6 +90,8 @@ includes/                  Kanzoo\StoreManager\
   Admin/                   Settings screen and administrator notices
   Diagnostics/             Live site inspection
   Fields/                  Custom field schema, registry, provider contract
+  Fields/Providers/        The approved-meta provider
+  Media/                   Image library, upload handling, media endpoints
   Rest/                    REST server, controller base, session endpoint
   Support/                 Logging and shared validation
 
@@ -286,22 +288,78 @@ Supported types today: `text`, `textarea`, `number`, `email`, `url`, `select`,
 type is refused rather than rendered approximately, because a half-rendered
 field that saves an empty value destroys data.
 
+### The approved-meta provider
+
+`Fields/Providers/MetaFieldProvider` serves the fields an administrator added by
+hand under Settings → Extra fields. That screen exists because the obvious
+alternative cannot be made safe. A product on a real store carries dozens of
+meta keys belonging to WooCommerce, the theme, a reviews plugin, an SEO plugin
+and whatever else is installed; most are internal, several are structured in
+ways a text box cannot represent, and writing a flat value over one of them
+destroys whatever owned it. So nothing appears unless somebody named it, gave it
+a label and chose a type, and every entry passes `ReservedKeys` on the way in
+and again on the way out.
+
+Clearing a field deletes its row rather than storing an empty string, so a
+product that never held a value and one whose value was cleared look the same to
+everything else on the site.
+
 ### ACF integration
 
-Planned for Phase 3, on the contract above. The rules it will follow:
+`integrations/Acf/AcfFieldProvider` reads and writes through ACF rather than the
+meta table. ACF stores a value in one row and a pointer to the field's key in
+another, and a value written without its pointer is invisible to ACF afterwards:
+`update_field()` keeps the pair consistent and `update_post_meta()` does not. It
+therefore writes **by field key**, never by name.
 
-- Read and write through `get_field()` / `update_field()` **by field key**,
-  never by field name. Writing by name loses ACF's field reference meta and
-  breaks the site's frontend rendering of that field.
-- Discover groups with `acf_get_field_groups()` and fields with
-  `acf_get_fields()`, filtered to groups whose location rules target `product`
-  or `product_variation`.
-- Field types the editor cannot render are surfaced read-only or not at all.
-  Their stored values are never written.
+Groups are discovered with `acf_get_field_groups()` and fields with
+`acf_get_fields()`, asked about the product itself where one exists and about the
+post type where it does not, which is how ACF's own editor resolves groups for a
+new post. Each group becomes a section in the editor, named after the group.
 
-`Diagnostics/SiteInspector` already reports the ACF groups bound to products and
+Only the types it can faithfully round-trip are offered: text, textarea, number,
+range, email, url, password, wysiwyg, select, radio, button group, checkbox,
+true/false, the two date pickers, image, gallery and file. A repeater, flexible
+content area, relationship, post object, taxonomy field, group or clone holds
+structure a flat control cannot represent, so it is left out entirely. A store
+manager edits those nowhere rather than editing them wrongly here — which is
+what the provider contract means by "a provider that cannot write a field safely
+must report it as read-only rather than guessing".
+
+`Diagnostics/SiteInspector` reports the ACF groups bound to products and
 variations, with each field's key, name, type and whether the editor supports
-it, so this work can be planned against the real site.
+it, so an administrator can see what the portal will and will not offer.
+
+### How a value gets in and out
+
+`Fields/FieldValues` is the only path. Three rules hold there, and between them
+they are what makes the system safe to point at a live store:
+
+- A field is written because an administrator approved it and a provider owns
+  it. A key with no approved definition behind it is discarded before anything
+  else happens.
+- Only fields present in the request are written, tested with
+  `array_key_exists()` — the same rule the product's own fields follow.
+- A read-only field, or one whose declared capabilities the person does not
+  hold, is skipped on write even when the browser sends it.
+
+Validation runs over every submitted field before any of them is stored. A save
+that wrote three fields and then failed on the fourth would leave the product in
+a state the person never asked for and cannot see from the screen that reported
+the error.
+
+### Photographs
+
+`imageId` and `galleryIds` join the product's managed fields and carry ids;
+`image` and `gallery` carry the rendered records the editor draws. Keeping the
+two apart is what preserves the client's diff — a record it renders is not a
+field it writes — and every submitted id is checked to be an image the person can
+actually see, because attachment ids are sequential and not secret.
+
+`includes/Media/` holds the library query, the upload handler and the endpoints.
+There is no delete endpoint: the library is shared with the rest of the site, so
+an image a store manager has finished with may still be the photo on somebody
+else's page. Removing a photo from a product is a product edit.
 
 ## The product write contract
 
@@ -426,20 +484,30 @@ nothing else. Both halves are enforced independently.
   quantity is offered instead, which is indexed.
 - **Descriptions are plain text areas.** Existing markup is shown and preserved
   exactly as it is, rather than risking a rich text editor rewriting somebody's
-  hand-written HTML. A proper editor arrives with the rich text custom field
-  type in Phase 3.
-- **Phase 2 scope.** Inventory, orders, coupons and reports are not implemented
+  hand-written HTML. A `richtext` custom field is likewise a text area whose
+  contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
+- **Phase 3 scope.** Inventory, orders, coupons and reports are not implemented
   yet. Their sections are not registered, so they are absent from navigation
-  rather than present and empty. Product media, galleries and custom fields are
-  Phase 3; attributes and variations are Phase 4.
+  rather than present and empty. Attributes and variations are Phase 4, and the
+  `variation` field scope is carried through the whole field system but has no
+  screen behind it until then.
 - **No revenue metrics yet.** The dashboard shows operational counts only.
   Sales, net sales, average order value and date ranges arrive in Phase 8, built
   on WooCommerce's own reporting data so the figures match what WooCommerce
   reports elsewhere.
 - **Field types.** Repeater, flexible content, relationship, post object,
-  taxonomy selector, colour and group fields are not editable. The architecture
-  accommodates them; they are not implemented, and a field of an unsupported
-  type is hidden rather than shown approximately.
+  taxonomy selector, colour, clone and group fields are not editable. This is a
+  decision rather than a gap: each holds structure a flat control cannot
+  represent, and a half-rendered control that saves an empty value destroys what
+  was there. A field of an unsupported type is hidden rather than shown
+  approximately, and its stored value is never written.
+- **Custom field sections.** An administrator-approved field lands in the
+  default section; ACF fields are grouped by their field group. Choosing a
+  section per field is not offered on the settings screen, because the screen
+  stays legible without it and nobody has needed it yet.
+- **Images are not edited.** The portal chooses, orders and describes pictures.
+  Cropping, rotating and replacing a file are wp-admin's job, and an image
+  editor in a frontend portal is a large surface for very little gain.
 - **Third-party field systems.** Meta Box, Pods, JetEngine, Toolset, CMB2 and
   Carbon Fields are detected and reported, but no provider exists for them yet.
   Their fields are not editable from the portal and their data is untouched.

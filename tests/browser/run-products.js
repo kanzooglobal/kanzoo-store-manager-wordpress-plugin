@@ -340,6 +340,73 @@ const pass = (m) => results.push(['ok  ', m]);
   const stillDirty = await page.textContent('.kzsm-savebar__state');
   stillDirty.includes('Unsaved changes') ? pass('the refused edit is still held, not discarded') : fail('after conflict: ' + JSON.stringify(stillDirty));
 
+  // ---- Custom fields ----
+  // An administrator approved these, so the editor renders them from the
+  // schema the server sent and reports values back under the same keys.
+  await page.goto(BASE + '/manage/products/102/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+
+  const fieldSections = await page.$$eval('.kzsm-section__title', (n) => n.map((x) => x.textContent.trim()));
+  fieldSections.includes('Artisan Information')
+    ? pass('custom fields are grouped under the section they were given')
+    : fail('sections were ' + JSON.stringify(fieldSections));
+
+  const materialValue = await page.inputValue('#kzsm-cf-material').catch(() => null);
+  materialValue === 'Stoneware' ? pass('a custom field shows its stored value') : fail('material was ' + JSON.stringify(materialValue));
+
+  const makerOptions = await page.$$eval('#kzsm-cf-maker option', (n) => n.map((x) => x.textContent.trim()));
+  makerOptions.includes('Anna') && makerOptions.includes('Not set')
+    ? pass('a choice field offers its own options and a way to clear it')
+    : fail('maker options were ' + JSON.stringify(makerOptions));
+
+  // A field the server marks read-only is shown but cannot be typed into.
+  const readOnlyDisabled = await page.isDisabled('#kzsm-cf-certified').catch(() => false);
+  readOnlyDisabled ? pass('a read-only custom field cannot be edited') : fail('the read-only field was editable');
+
+  const cleanBefore = await page.textContent('.kzsm-savebar__state');
+  cleanBefore.includes('All changes saved') ? pass('custom fields alone do not mark the product unsaved') : fail('save state was ' + JSON.stringify(cleanBefore));
+
+  // Editing one marks the form dirty and sends it in its own namespace, so a
+  // field named like a WooCommerce property can never collide with one.
+  await page.fill('#kzsm-cf-material', 'Hand-glazed porcelain');
+  await page.waitForTimeout(150);
+  const dirtyFromCustom = await page.textContent('.kzsm-savebar__state');
+  dirtyFromCustom.includes('Unsaved changes') ? pass('editing a custom field marks the product unsaved') : fail('after edit: ' + JSON.stringify(dirtyFromCustom));
+
+  let customBody = null;
+  await page.route('**/v1/products/102', async (route) => {
+    if (route.request().method() === 'PATCH') customBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  customBody && customBody.customFields && customBody.customFields.material === 'Hand-glazed porcelain'
+    && Object.keys(customBody.customFields).length === 1 && !('material' in customBody)
+    ? pass('a custom field is sent under its own key, and only when changed')
+    : fail('save body was ' + JSON.stringify(customBody));
+
+  const cleanAfter = await page.textContent('.kzsm-savebar__state');
+  cleanAfter.includes('All changes saved') ? pass('the editor settles after saving a custom field') : fail('after save: ' + JSON.stringify(cleanAfter));
+
+  // A server-side error on a custom field lands on that field, not in a toast
+  // telling the person to check fields that are not highlighted.
+  await page.fill('#kzsm-cf-batch', '0');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/102');
+
+  const batchError = await page.textContent('#kzsm-cf-batch').catch(() => '');
+  const batchFieldError = await page.evaluate(() => {
+    const control = document.querySelector('#kzsm-cf-batch');
+    const wrapper = control && control.closest('.kzsm-field');
+    const error = wrapper && wrapper.querySelector('.kzsm-error');
+    return error && !error.hidden ? error.textContent.trim() : '';
+  });
+  batchFieldError.includes('1 or more')
+    ? pass('a custom field error is shown against that field')
+    : fail('batch error was ' + JSON.stringify(batchFieldError) + ' / ' + JSON.stringify(batchError));
+
   // ---- New product ----
   await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});

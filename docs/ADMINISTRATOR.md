@@ -67,6 +67,28 @@ and makes its endpoints refuse access. It never changes or removes store data.
 
 Sections that are not built yet are not listed. They appear here as they ship.
 
+### Extra fields
+
+Your team can edit the standard WooCommerce fields on a product without any
+setup. Anything beyond those — a material, a batch number, a maker's name — you
+name here first: a storage name, a label your team will see, and the kind of
+value it holds.
+
+That list is the only extra information the portal will ever show or save. It is
+deliberate rather than automatic. A product on a working store carries dozens of
+hidden values belonging to WooCommerce, your theme and every plugin you have
+installed. Most of them are internal bookkeeping, and several hold structure that
+a simple text box cannot represent, so offering them all for editing would give
+your team an easy way to break the store without meaning to. Names belonging to
+WordPress or WooCommerce are refused outright.
+
+If you use **Advanced Custom Fields**, you do not need to add anything here. Any
+field group you have attached to products appears in the portal automatically,
+grouped under the name you gave it, and is read and written through ACF itself.
+Field types that cannot be edited safely from a simple form — repeaters,
+flexible content, relationships and the like — are left out rather than shown
+half-working. Your team edits those in wp-admin, or not at all.
+
 ### Diagnostics
 
 A read-only report of what this site actually contains: WordPress, PHP and
@@ -89,10 +111,18 @@ product; edit one; duplicate one; move one to the trash.
 
 The product editor is deliberately narrower than WooCommerce's own. It edits the
 name, the two descriptions, pricing including a scheduled sale, the SKU, stock,
-categories and tags, and the publishing status. It does not touch anything else
-on the product, and it is built so that it cannot: a save writes the fields that
-were edited and leaves everything else exactly as it was, including data other
-plugins keep on your products.
+categories and tags, the publishing status, the product's photographs, and any
+extra fields you have set up. It does not touch anything else on the product,
+and it is built so that it cannot: a save writes the fields that were edited and
+leaves everything else exactly as it was, including data other plugins keep on
+your products.
+
+**Photographs.** Your team can set the main photo, add more, reorder them, and
+write the description a screen reader or a search engine reads. They can upload
+new pictures if their role allows it, which is the same permission WordPress
+uses for the media library. They cannot delete anything from your library: a
+picture they have finished with on one product may still be in use elsewhere on
+your site, so removing it from a product leaves the file where it is.
 
 Some things follow from that and are worth knowing before you see them:
 

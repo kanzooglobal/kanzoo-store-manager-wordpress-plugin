@@ -190,6 +190,10 @@ final class Strings {
 			'removePhotoNumbered'         => __( 'Remove photo %d', 'kanzoo-store-manager' ),
 			'save'                        => __( 'Save', 'kanzoo-store-manager' ),
 			'couldNotSave'                => __( 'That could not be saved', 'kanzoo-store-manager' ),
+
+			// Custom fields an administrator approved.
+			'notSet'                      => __( 'Not set', 'kanzoo-store-manager' ),
+			'nothingChosen'               => __( 'Nothing chosen', 'kanzoo-store-manager' ),
 			'sectionPublishing'           => __( 'Publishing', 'kanzoo-store-manager' ),
 			'productName'                 => __( 'Product name', 'kanzoo-store-manager' ),
 			'productNamePlaceholder'      => __( 'For example, Hand-thrown ceramic mug', 'kanzoo-store-manager' ),

@@ -1,0 +1,138 @@
+<?php
+/**
+ * Fields stored as plain product metadata.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Fields\Providers;
+
+use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\ProductFieldProviderInterface;
+use Kanzoo\StoreManager\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Serves the custom fields an administrator has approved by hand.
+ *
+ * This provider is the answer to the obvious but wrong design: reading every
+ * meta key a product happens to carry and offering them all for editing. A
+ * product on a real store carries dozens of keys belonging to WooCommerce, to
+ * the theme, to a reviews plugin, to an SEO plugin and to whatever else is
+ * installed. Most are internal, several are structured in ways a text box
+ * cannot represent, and writing to one of those destroys whatever owned it.
+ *
+ * So nothing appears here that an administrator did not add deliberately, with
+ * a label and a type, in the plugin's settings. The list is short, it is theirs,
+ * and every key on it passes the reserved-key check before it is usable.
+ */
+final class MetaFieldProvider implements ProductFieldProviderInterface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function id(): string {
+		return 'meta';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Always available: this provider integrates with nothing but WordPress
+	 * itself, so there is nothing that could be missing.
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param int    $object_id Product or variation id, or 0 for a new object.
+	 * @param string $scope     Either `product` or `variation`.
+	 *
+	 * @return array<int, FieldDefinition>
+	 */
+	public function get_fields( int $object_id = 0, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
+		$fields = array();
+
+		foreach ( (array) Settings::get( 'custom_fields', array() ) as $raw ) {
+			if ( ! is_array( $raw ) ) {
+				continue;
+			}
+
+			$raw['provider'] = $this->id();
+
+			$definition = FieldDefinition::from_array( $raw );
+
+			if ( null === $definition || $definition->scope() !== $scope ) {
+				continue;
+			}
+
+			$fields[] = $definition;
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param int             $object_id Product or variation id.
+	 * @param FieldDefinition $field     Field definition.
+	 *
+	 * @return mixed
+	 */
+	public function get_value( int $object_id, FieldDefinition $field ) {
+		$stored = get_post_meta( $object_id, $field->key(), true );
+
+		if ( '' === $stored || null === $stored ) {
+			return $this->is_list( $field ) ? array() : '';
+		}
+
+		if ( $this->is_list( $field ) ) {
+			return is_array( $stored ) ? array_values( $stored ) : array( $stored );
+		}
+
+		return is_scalar( $stored ) ? $stored : '';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param int             $object_id Product or variation id.
+	 * @param FieldDefinition $field     Field definition.
+	 * @param mixed           $value     Already-sanitised value.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public function save_value( int $object_id, FieldDefinition $field, $value ) {
+		/*
+		 * An empty value deletes the row rather than storing an empty string.
+		 * A product that has never held a value and one whose value was
+		 * cleared should look the same to everything else on the site, and an
+		 * empty row makes a "has this been filled in" query answer wrongly.
+		 */
+		if ( '' === $value || array() === $value ) {
+			delete_post_meta( $object_id, $field->key() );
+
+			return true;
+		}
+
+		update_post_meta( $object_id, $field->key(), $value );
+
+		return true;
+	}
+
+	/**
+	 * Whether a field type stores several values.
+	 *
+	 * @param FieldDefinition $field Field definition.
+	 */
+	private function is_list( FieldDefinition $field ): bool {
+		return in_array( $field->type(), array( 'multiselect', 'checkbox_group', 'gallery' ), true );
+	}
+}

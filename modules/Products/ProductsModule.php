@@ -9,7 +9,9 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Fields\FieldValues;
 use Kanzoo\StoreManager\Modules\AbstractModule;
+use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Rest\RestServer;
 
 defined( 'ABSPATH' ) || exit;
@@ -67,7 +69,8 @@ final class ProductsModule extends AbstractModule {
 				new ProductQuery( $presenter ),
 				new ProductWriter(),
 				new ProductOptions( $presenter ),
-				$presenter
+				$presenter,
+				new FieldValues( Plugin::instance()->fields() )
 			)
 		);
 	}

@@ -1,0 +1,411 @@
+/**
+ * Rendering the custom fields an administrator approved.
+ *
+ * The editor never decides what a field is or where it is stored; it renders
+ * the schema the server sends and reports back values under the same keys.
+ * A field type this file cannot render is not rendered at all — the server
+ * refuses to offer one, and this is the second half of that promise. Showing
+ * an empty control over a value it cannot represent is how a save wipes it.
+ */
+
+import { el, replaceChildren } from '../core/dom.js';
+import {
+	checkbox,
+	field,
+	input,
+	section,
+	select,
+	setFieldError,
+	textarea,
+	toggle,
+	card,
+	button,
+} from '../ui/components.js';
+import { pickImages } from '../ui/media-picker.js';
+
+/**
+ * Build the custom field sections for a product.
+ *
+ * @param {Object}   context View context.
+ * @param {Object}   record  Product record, carrying the field schema.
+ * @param {Function} onChange Called with (key, value) whenever a field changes.
+ *
+ * @return {{sections: Array, controls: Object, values: Object}} Rendered state.
+ */
+export function buildCustomFields( context, record, onChange ) {
+	const { strings } = context;
+	const definitions = Array.isArray( record.customFields ) ? record.customFields : [];
+	const groups = Array.isArray( record.customFieldSections ) ? record.customFieldSections : [];
+	const media = record.customFieldMedia || {};
+	const values = { ...( record.customFieldValues || {} ) };
+	const controls = {};
+
+	if ( definitions.length === 0 ) {
+		return { sections: [], controls, values };
+	}
+
+	const set = ( key, value ) => {
+		values[ key ] = value;
+		onChange( key, value );
+	};
+
+	const sections = groups
+		.map( ( group ) => {
+			const inGroup = definitions.filter( ( definition ) => definition.section === group.id );
+
+			if ( inGroup.length === 0 ) {
+				return null;
+			}
+
+			const body = card( {
+				body: el(
+					'div',
+					{ class: 'kzsm-fieldset' },
+					inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
+				),
+			} );
+
+			return section( { title: group.label, body } );
+		} )
+		.filter( Boolean );
+
+	return { sections, controls, values };
+}
+
+/**
+ * Render one field according to its declared type.
+ *
+ * @param {Object}   context     View context.
+ * @param {Object}   definition  Field schema.
+ * @param {Object}   values      Current values by key.
+ * @param {Object}   media       Rendered image records by key.
+ * @param {Function} set         Records a change.
+ * @param {Object}   controls    Collects controls so errors can find them.
+ * @param {Object}   strings     Translated text.
+ *
+ * @return {Node|null} Field node.
+ */
+function renderField( context, definition, values, media, set, controls, strings ) {
+	const { key, label, type, description, placeholder, required } = definition;
+	const id = `kzsm-cf-${ key.replace( /[^A-Za-z0-9_-]/g, '-' ) }`;
+	const value = values[ key ];
+	const readOnly = definition.editable === false;
+
+	const common = {
+		id,
+		name: key,
+		placeholder: placeholder || '',
+		required: Boolean( required ),
+		disabled: readOnly,
+	};
+
+	const wrap = ( control ) => {
+		controls[ key ] = control;
+
+		return field( {
+			id,
+			label,
+			control,
+			help: description || '',
+			optional: ! required,
+			optionalLabel: required ? '' : strings.optionalLabel,
+		} );
+	};
+
+	switch ( type ) {
+		case 'textarea':
+		case 'richtext':
+			return wrap(
+				textarea( {
+					...common,
+					value: value || '',
+					rows: 'richtext' === type ? 8 : 4,
+					onInput: ( event ) => set( key, event.target.value ),
+				} )
+			);
+
+		case 'number':
+			return wrap(
+				input( {
+					...common,
+					type: 'number',
+					step: 'any',
+					value: value || '',
+					onInput: ( event ) => set( key, event.target.value ),
+				} )
+			);
+
+		case 'email':
+		case 'url':
+		case 'date':
+			return wrap(
+				input( {
+					...common,
+					type,
+					value: value || '',
+					onInput: ( event ) => set( key, event.target.value ),
+				} )
+			);
+
+		case 'datetime':
+			return wrap(
+				input( {
+					...common,
+					type: 'datetime-local',
+					// The server stores a space between date and time; the
+					// control needs the "T" the HTML format uses.
+					value: ( value || '' ).replace( ' ', 'T' ).slice( 0, 16 ),
+					onInput: ( event ) => set( key, event.target.value.replace( 'T', ' ' ) ),
+				} )
+			);
+
+		case 'select':
+		case 'radio':
+			return wrap(
+				select( {
+					...common,
+					value: value || '',
+					choices: [ { value: '', label: strings.notSet } ].concat( definition.options || [] ),
+					onChange: ( next ) => set( key, next ),
+				} )
+			);
+
+		case 'toggle': {
+			const control = toggle( {
+				id,
+				label,
+				description: description || '',
+				checked: Boolean( value ),
+				disabled: readOnly,
+				onChange: ( next ) => set( key, next ),
+			} );
+
+			controls[ key ] = control;
+
+			return el( 'div', { class: 'kzsm-field' }, control, el( 'p', { class: 'kzsm-error', hidden: true } ) );
+		}
+
+		case 'checkbox': {
+			const control = checkbox( {
+				id,
+				label,
+				description: description || '',
+				checked: Boolean( value ),
+				disabled: readOnly,
+				onChange: ( next ) => set( key, next ),
+			} );
+
+			controls[ key ] = control;
+
+			return el( 'div', { class: 'kzsm-field' }, control, el( 'p', { class: 'kzsm-error', hidden: true } ) );
+		}
+
+		case 'multiselect':
+		case 'checkbox_group':
+			return renderChoices( definition, id, values, set, controls, strings, readOnly );
+
+		case 'image':
+		case 'gallery':
+			return renderImages( context, definition, id, values, media, set, controls, strings, readOnly );
+
+		default:
+			return wrap(
+				input( {
+					...common,
+					type: 'text',
+					value: value || '',
+					onInput: ( event ) => set( key, event.target.value ),
+				} )
+			);
+	}
+}
+
+/**
+ * A group of checkboxes for a field that holds several choices.
+ *
+ * @param {Object}   definition Field schema.
+ * @param {string}   id         Control id.
+ * @param {Object}   values     Current values.
+ * @param {Function} set        Records a change.
+ * @param {Object}   controls   Control registry.
+ * @param {Object}   strings    Translated text.
+ * @param {boolean}  readOnly   Whether the field may be edited.
+ *
+ * @return {Node} Field node.
+ */
+function renderChoices( definition, id, values, set, controls, strings, readOnly ) {
+	const { key, label, description, options = [] } = definition;
+	const chosen = Array.isArray( values[ key ] ) ? values[ key ].map( String ) : [];
+
+	const group = el(
+		'div',
+		{ class: 'kzsm-checkbox-list', role: 'group', 'aria-label': label },
+		options.map( ( option ) =>
+			checkbox( {
+				id: `${ id }-${ String( option.value ).replace( /[^A-Za-z0-9_-]/g, '-' ) }`,
+				label: option.label,
+				checked: chosen.includes( String( option.value ) ),
+				disabled: readOnly,
+				onChange: ( on ) => {
+					const next = ( Array.isArray( values[ key ] ) ? values[ key ] : [] )
+						.map( String )
+						.filter( ( entry ) => entry !== String( option.value ) );
+
+					if ( on ) {
+						next.push( String( option.value ) );
+					}
+
+					set( key, next );
+				},
+			} )
+		)
+	);
+
+	controls[ key ] = group;
+
+	return el(
+		'div',
+		{ class: 'kzsm-field' },
+		el( 'span', { class: 'kzsm-label' }, label ),
+		group,
+		description ? el( 'p', { class: 'kzsm-help' }, description ) : null,
+		el( 'p', { class: 'kzsm-error', hidden: true } )
+	);
+}
+
+/**
+ * An image or gallery field, reusing the portal's own picker.
+ *
+ * @param {Object}   context    View context.
+ * @param {Object}   definition Field schema.
+ * @param {string}   id         Control id.
+ * @param {Object}   values     Current values.
+ * @param {Object}   media      Rendered image records by key.
+ * @param {Function} set        Records a change.
+ * @param {Object}   controls   Control registry.
+ * @param {Object}   strings    Translated text.
+ * @param {boolean}  readOnly   Whether the field may be edited.
+ *
+ * @return {Node} Field node.
+ */
+function renderImages( context, definition, id, values, media, set, controls, strings, readOnly ) {
+	const { key, label, description, type } = definition;
+	const multiple = 'gallery' === type;
+	const slot = el( 'div', { class: multiple ? 'kzsm-photo-grid' : 'kzsm-photo' } );
+
+	let held = multiple
+		? ( Array.isArray( media[ key ] ) ? media[ key ].slice() : [] )
+		: ( media[ key ] || null );
+
+	const draw = () => {
+		const items = multiple ? held : [ held ].filter( Boolean );
+
+		replaceChildren(
+			slot,
+			items.map( ( item, index ) =>
+				el(
+					'div',
+					{ class: multiple ? 'kzsm-photo-grid__item' : 'kzsm-photo__frame' },
+					el( 'img', { src: item.url, alt: item.alt || '' } ),
+					readOnly
+						? null
+						: el(
+							'div',
+							{ class: 'kzsm-photo-grid__actions' },
+							button( {
+								label: strings.removePhoto,
+								variant: 'ghost',
+								iconName: 'close',
+								onClick: () => {
+									if ( multiple ) {
+										held.splice( index, 1 );
+										set( key, held.map( ( entry ) => entry.id ) );
+									} else {
+										held = null;
+										set( key, 0 );
+									}
+
+									draw();
+								},
+							} )
+						)
+				)
+			)
+		);
+
+		if ( readOnly ) {
+			if ( items.length === 0 ) {
+				slot.appendChild( el( 'p', { class: 'kzsm-help' }, strings.nothingChosen ) );
+			}
+
+			return;
+		}
+
+		slot.appendChild(
+			button( {
+				label: multiple ? strings.addPhotos : strings.choosePhoto,
+				variant: 'secondary',
+				iconName: multiple ? 'plus' : 'image',
+				onClick: async () => {
+					const picked = await pickImages( context, {
+						multiple,
+						exclude: multiple ? held.map( ( entry ) => entry.id ) : [],
+					} );
+
+					if ( ! picked ) {
+						return;
+					}
+
+					if ( multiple ) {
+						held = held.concat( picked );
+						set( key, held.map( ( entry ) => entry.id ) );
+					} else {
+						held = picked[ 0 ];
+						set( key, held.id );
+					}
+
+					draw();
+				},
+			} )
+		);
+	};
+
+	draw();
+	controls[ key ] = slot;
+
+	return el(
+		'div',
+		{ class: 'kzsm-field', id },
+		el( 'span', { class: 'kzsm-label' }, label ),
+		slot,
+		description ? el( 'p', { class: 'kzsm-help' }, description ) : null,
+		el( 'p', { class: 'kzsm-error', hidden: true } )
+	);
+}
+
+/**
+ * Show an error against a custom field.
+ *
+ * @param {Object} controls Control registry from `buildCustomFields`.
+ * @param {string} key      Field key.
+ * @param {string} message  Message, or '' to clear.
+ *
+ * @return {boolean} True when the message was shown somewhere.
+ */
+export function setCustomFieldError( controls, key, message ) {
+	const control = controls[ key ];
+
+	if ( ! control || ! control.isConnected ) {
+		return false;
+	}
+
+	const fieldNode = control.closest( '.kzsm-field' );
+
+	if ( ! fieldNode ) {
+		return false;
+	}
+
+	setFieldError( fieldNode, message );
+
+	return true;
+}

@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager;
 
+use Kanzoo\StoreManager\Fields\FieldDefinition;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -20,6 +22,14 @@ defined( 'ABSPATH' ) || exit;
 final class Settings {
 
 	public const OPTION = 'kzsm_settings';
+
+	/**
+	 * Most custom fields an administrator may approve.
+	 *
+	 * The editor renders every one of them on every product, so a list this
+	 * long is already a design problem rather than a limit anybody meets.
+	 */
+	public const MAX_CUSTOM_FIELDS = 50;
 
 	/**
 	 * Cached settings for this request.
@@ -45,6 +55,7 @@ final class Settings {
 			'logo_id'        => 0,
 			'accent_color'   => '#4338ca',
 			'modules'        => array(),
+			'custom_fields'  => array(),
 		);
 	}
 
@@ -160,7 +171,59 @@ final class Settings {
 			$clean['modules'] = $modules;
 		}
 
+		if ( array_key_exists( 'custom_fields', $values ) ) {
+			$clean['custom_fields'] = self::sanitize_custom_fields( $values['custom_fields'] );
+		}
+
 		return $clean;
+	}
+
+	/**
+	 * Normalise the custom field list an administrator approved.
+	 *
+	 * The list is the allow-list the portal's custom field system runs on, so
+	 * it is cleaned here rather than trusted: an entry whose key is reserved,
+	 * or whose type the editor cannot render, is dropped rather than stored,
+	 * because a field the editor cannot render correctly but saves anyway is
+	 * how a value gets destroyed.
+	 *
+	 * @param mixed $value Raw value.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function sanitize_custom_fields( $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$fields = array();
+		$seen   = array();
+
+		foreach ( $value as $raw ) {
+			if ( ! is_array( $raw ) ) {
+				continue;
+			}
+
+			$definition = FieldDefinition::from_array( $raw );
+
+			if ( null === $definition || isset( $seen[ $definition->key() ] ) ) {
+				continue;
+			}
+
+			$seen[ $definition->key() ] = true;
+
+			$stored = $definition->to_array();
+
+			unset( $stored['editable'] );
+
+			$fields[] = $stored;
+
+			if ( count( $fields ) >= self::MAX_CUSTOM_FIELDS ) {
+				break;
+			}
+		}
+
+		return $fields;
 	}
 
 	/**

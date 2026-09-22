@@ -125,6 +125,26 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Sort a column, with a screen reader running | The column announces its sort direction |
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
+
+### Photographs and extra fields
+
+| Case | Expected |
+| --- | --- |
+| Set a main photo, save, then check wp-admin | The same image is the product's featured image |
+| Reorder the extra photos and save | The product page shows them in the new order |
+| Make an extra photo the main one | They swap; the old main photo joins the extras |
+| Upload a photo, then check the media library in wp-admin | One new attachment, in the current month's uploads folder |
+| Upload a file renamed to .jpg that is not an image | Refused, with a message naming the formats the store accepts |
+| Sign in as a role without `upload_files` | The picker and the upload button are absent, and the endpoints refuse |
+| Duplicate a product with photos | The copy points at the same images; no new attachments are created |
+| Add an extra field in Settings → Extra fields, then open a product | The field appears in the editor with its label and kind |
+| Try to add an extra field named `_thumbnail_id` or `total_sales` | The row is refused and not stored |
+| Fill in an extra field, save, then check the product's custom fields in wp-admin | The value is stored under the name you gave |
+| Clear an extra field and save | The row is removed, not left empty |
+| Save a product without touching its extra fields | The stored values are untouched — check them in wp-admin |
+| With ACF installed, attach a field group to products | Its fields appear in the editor grouped under the group's title |
+| With ACF installed, add a repeater or relationship field to that group | It does **not** appear in the portal — it cannot be edited safely, so it is not offered |
+| Edit an ACF field in the portal, then open the product in wp-admin | ACF shows the new value, and its own editor still works |
 | Edit, then close the tab | Browser asks before unloading |
 | A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
 

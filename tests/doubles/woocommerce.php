@@ -54,6 +54,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $attachments = array();
 
 	/**
+	 * Post meta, as `[post id => [key => value]]`.
+	 *
+	 * @var array<int, array<string, mixed>>
+	 */
+	public static array $meta = array();
+
+	/**
 	 * Options.
 	 *
 	 * @var array<string, mixed>
@@ -76,6 +83,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$terms       = array();
 		self::$skus        = array();
 		self::$attachments = array();
+		self::$meta        = array();
 		self::$next_id     = 1000;
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
@@ -845,7 +853,50 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	 * @return mixed
 	 */
 	function get_post_meta( $id, $key = '', $single = false ) {
-		return '';
+		$stored = WC_Test_State::$meta[ (int) $id ] ?? array();
+
+		if ( '' === $key ) {
+			return $stored;
+		}
+
+		if ( ! array_key_exists( $key, $stored ) ) {
+			return $single ? '' : array();
+		}
+
+		return $single ? $stored[ $key ] : array( $stored[ $key ] );
+	}
+}
+
+if ( ! function_exists( 'update_post_meta' ) ) {
+	/**
+	 * Write post meta.
+	 *
+	 * @param int    $id    Post id.
+	 * @param string $key   Meta key.
+	 * @param mixed  $value Value.
+	 *
+	 * @return bool
+	 */
+	function update_post_meta( $id, $key, $value ) {
+		WC_Test_State::$meta[ (int) $id ][ $key ] = $value;
+
+		return true;
+	}
+}
+
+if ( ! function_exists( 'delete_post_meta' ) ) {
+	/**
+	 * Remove post meta.
+	 *
+	 * @param int    $id  Post id.
+	 * @param string $key Meta key.
+	 *
+	 * @return bool
+	 */
+	function delete_post_meta( $id, $key ) {
+		unset( WC_Test_State::$meta[ (int) $id ][ $key ] );
+
+		return true;
 	}
 }
 

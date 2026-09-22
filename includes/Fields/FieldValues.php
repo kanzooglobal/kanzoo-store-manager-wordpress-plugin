@@ -1,0 +1,301 @@
+<?php
+/**
+ * Reading and writing custom field values.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Fields;
+
+use Kanzoo\StoreManager\Media\MediaPresenter;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The one path custom field values take in and out of the portal.
+ *
+ * Three rules hold here, and between them they are what makes the custom field
+ * system safe to point at somebody's live store:
+ *
+ * A field is written because an administrator approved it and a provider owns
+ * it, never because it appeared in a request. A key with no approved definition
+ * behind it is discarded before anything else happens, so no crafted payload
+ * can reach a meta key the portal was never given.
+ *
+ * Only fields actually present in the request are written, tested with
+ * array_key_exists against the decoded body. A field the editor did not render
+ * is a field the save leaves exactly as it was.
+ *
+ * A provider that reports a field read-only, or a field whose declared
+ * capabilities the person does not hold, is skipped on write even if the
+ * browser sent it. Frontend state is never the authority on what may be saved.
+ */
+final class FieldValues {
+
+	/**
+	 * Field registry.
+	 *
+	 * @var FieldRegistry
+	 */
+	private FieldRegistry $registry;
+
+	/**
+	 * Value sanitiser.
+	 *
+	 * @var FieldSanitizer
+	 */
+	private FieldSanitizer $sanitizer;
+
+	/**
+	 * Attachment presenter, for image and gallery fields.
+	 *
+	 * @var MediaPresenter
+	 */
+	private MediaPresenter $media;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param FieldRegistry       $registry  Field registry.
+	 * @param FieldSanitizer|null $sanitizer Value sanitiser.
+	 * @param MediaPresenter|null $media     Attachment presenter.
+	 */
+	public function __construct( FieldRegistry $registry, ?FieldSanitizer $sanitizer = null, ?MediaPresenter $media = null ) {
+		$this->registry  = $registry;
+		$this->sanitizer = $sanitizer ?? new FieldSanitizer();
+		$this->media     = $media ?? new MediaPresenter();
+	}
+
+	/**
+	 * The fields and values the editor should show for an object.
+	 *
+	 * @param int    $object_id Product or variation id, or 0 for a new object.
+	 * @param string $scope     Field scope.
+	 *
+	 * @return array{sections: array<int, array<string, mixed>>, fields: array<int, array<string, mixed>>, values: array<string, mixed>}
+	 */
+	public function payload( int $object_id = 0, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
+		$definitions = $this->registry->definitions( $object_id, $scope );
+		$providers   = $this->registry->available_providers();
+
+		$fields = array();
+		$values = array();
+		$used   = array();
+
+		foreach ( $definitions as $definition ) {
+			$provider = $providers[ $definition->provider() ] ?? null;
+
+			/*
+			 * A definition whose provider is gone is not shown at all. Showing
+			 * it would offer an edit that cannot be read back or saved, and an
+			 * empty control over a stored value is how a field gets wiped.
+			 */
+			if ( null === $provider ) {
+				continue;
+			}
+
+			$field = $definition->to_array();
+			$value = $object_id > 0 ? $provider->get_value( $object_id, $definition ) : $definition->get( 'default', '' );
+
+			$fields[]                       = $field;
+			$values[ $definition->key() ]   = $this->present( $definition, $value );
+			$used[ $definition->section() ] = true;
+		}
+
+		// A section with no fields in it is a heading over nothing.
+		$sections = array_values(
+			array_filter(
+				$this->registry->sections(),
+				static function ( array $section ) use ( $used ): bool {
+					return isset( $used[ $section['id'] ] );
+				}
+			)
+		);
+
+		return array(
+			'sections' => $sections,
+			'fields'   => $fields,
+			'values'   => $values,
+		);
+	}
+
+	/**
+	 * Check the custom fields present in a submitted body, writing nothing.
+	 *
+	 * @param int                  $object_id Product or variation id.
+	 * @param array<string, mixed> $submitted Raw submitted custom fields.
+	 * @param string               $scope     Field scope.
+	 *
+	 * @return array<string, string> Field errors, keyed by field key.
+	 */
+	public function validate( int $object_id, array $submitted, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
+		$errors = array();
+
+		foreach ( $this->writable( $object_id, $submitted, $scope ) as $writable ) {
+			list( , $definition, $value ) = $writable;
+
+			$message = $this->sanitizer->validate( $definition, $value );
+
+			if ( '' !== $message ) {
+				$errors[ $definition->key() ] = $message;
+			}
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * The submitted fields this person may actually write, with their values.
+	 *
+	 * A key with no approved definition behind it never appears here, nor does
+	 * one whose provider is gone, one the definition marks read-only, or one
+	 * whose declared capabilities the person does not hold.
+	 *
+	 * @param int                  $object_id Product or variation id.
+	 * @param array<string, mixed> $submitted Raw submitted custom fields.
+	 * @param string               $scope     Field scope.
+	 *
+	 * @return array<int, array{0: ProductFieldProviderInterface, 1: FieldDefinition, 2: mixed}>
+	 */
+	private function writable( int $object_id, array $submitted, string $scope ): array {
+		$providers = $this->registry->available_providers();
+		$writable  = array();
+
+		foreach ( $this->registry->definitions( $object_id, $scope ) as $definition ) {
+			$key = $definition->key();
+
+			if ( ! array_key_exists( $key, $submitted ) ) {
+				continue;
+			}
+
+			$provider = $providers[ $definition->provider() ] ?? null;
+
+			if ( null === $provider || ! $definition->is_editable_by_current_user() ) {
+				continue;
+			}
+
+			$writable[] = array( $provider, $definition, $submitted[ $key ] );
+		}
+
+		return $writable;
+	}
+
+	/**
+	 * Save the custom fields present in a submitted body.
+	 *
+	 * @param int                  $object_id Product or variation id.
+	 * @param array<string, mixed> $submitted Raw submitted custom fields.
+	 * @param string               $scope     Field scope.
+	 *
+	 * @return array<string, string> Field errors, keyed by field key. Empty on success.
+	 */
+	public function save( int $object_id, array $submitted, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
+		if ( $object_id <= 0 || array() === $submitted ) {
+			return array();
+		}
+
+		$errors = array();
+		$writes = array();
+
+		foreach ( $this->writable( $object_id, $submitted, $scope ) as $writable ) {
+			list( $provider, $definition, $value ) = $writable;
+
+			$message = $this->sanitizer->validate( $definition, $value );
+
+			if ( '' !== $message ) {
+				$errors[ $definition->key() ] = $message;
+
+				continue;
+			}
+
+			$writes[] = array( $provider, $definition, $this->sanitizer->sanitize( $definition, $value ) );
+		}
+
+		/*
+		 * Nothing is written until every field has passed. A save that stored
+		 * the first three fields and then reported an error on the fourth would
+		 * leave the product in a state the person never asked for and cannot
+		 * see, and pressing save again would not undo it.
+		 */
+		if ( array() !== $errors ) {
+			return $errors;
+		}
+
+		foreach ( $writes as $write ) {
+			list( $provider, $definition, $value ) = $write;
+
+			$result = $provider->save_value( $object_id, $definition, $value );
+
+			if ( is_wp_error( $result ) ) {
+				$errors[ $definition->key() ] = (string) $result->get_error_message();
+			}
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * Turn a stored value into what the editor shows.
+	 *
+	 * Image fields are the only ones that need it: an id alone cannot be
+	 * rendered, so the record travels alongside it under `<key>__image`, the
+	 * same separation the product's own photographs use.
+	 *
+	 * @param FieldDefinition $definition Field definition.
+	 * @param mixed           $value      Stored value.
+	 *
+	 * @return mixed
+	 */
+	private function present( FieldDefinition $definition, $value ) {
+		switch ( $definition->type() ) {
+			case 'checkbox':
+			case 'toggle':
+				return (bool) $value;
+
+			case 'image':
+			case 'file':
+				return (int) $value;
+
+			case 'gallery':
+				return array_map( 'intval', is_array( $value ) ? $value : array() );
+
+			case 'multiselect':
+			case 'checkbox_group':
+				return array_map( 'strval', is_array( $value ) ? $value : array() );
+
+			default:
+				return is_scalar( $value ) ? (string) $value : '';
+		}
+	}
+
+	/**
+	 * The rendered records for any image or gallery fields an object holds.
+	 *
+	 * @param array<string, mixed>             $values      Presented values.
+	 * @param array<int, array<string, mixed>> $definitions Field definitions as arrays.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function media_for( array $values, array $definitions ): array {
+		$media = array();
+
+		foreach ( $definitions as $definition ) {
+			$key  = (string) ( $definition['key'] ?? '' );
+			$type = (string) ( $definition['type'] ?? '' );
+
+			if ( ! isset( $values[ $key ] ) ) {
+				continue;
+			}
+
+			if ( 'image' === $type ) {
+				$media[ $key ] = $this->media->item( (int) $values[ $key ] );
+			} elseif ( 'gallery' === $type ) {
+				$media[ $key ] = $this->media->items( (array) $values[ $key ] );
+			}
+		}
+
+		return $media;
+	}
+}

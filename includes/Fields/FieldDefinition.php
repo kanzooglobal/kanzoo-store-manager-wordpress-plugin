@@ -111,6 +111,15 @@ final class FieldDefinition {
 				'validation'  => is_array( $raw['validation'] ?? null ) ? $raw['validation'] : array(),
 				'permissions' => is_array( $raw['permissions'] ?? null ) ? array_values( array_map( 'strval', $raw['permissions'] ) ) : array(),
 				'conditional' => is_array( $raw['conditional'] ?? null ) ? $raw['conditional'] : array(),
+
+				/*
+				 * Whatever the owning provider needs to find this field again
+				 * when it comes to read or write it: ACF's own field key, a
+				 * meta key that differs from the field key, and so on. It is
+				 * never sent to the browser, because it is storage detail the
+				 * interface has no use for and no business knowing.
+				 */
+				'storage'     => is_array( $raw['storage'] ?? null ) ? $raw['storage'] : array(),
 			)
 		);
 	}
@@ -125,6 +134,32 @@ final class FieldDefinition {
 	 * @return array<int, array{value: string, label: string}>
 	 */
 	private static function normalize_options( $options ): array {
+		/*
+		 * The settings screen collects choices as one per line, because a
+		 * repeating sub-form for something most fields do not have is a worse
+		 * screen than a text box. `value|Label`, or just a label used as both.
+		 */
+		if ( is_string( $options ) ) {
+			$lines   = preg_split( '/\r\n|\r|\n/', $options );
+			$lines   = is_array( $lines ) ? $lines : array();
+			$options = array();
+
+			foreach ( $lines as $line ) {
+				$line = trim( (string) $line );
+
+				if ( '' === $line ) {
+					continue;
+				}
+
+				$parts = explode( '|', $line, 2 );
+
+				$options[] = array(
+					'value' => trim( $parts[0] ),
+					'label' => trim( $parts[1] ?? $parts[0] ),
+				);
+			}
+		}
+
 		if ( ! is_array( $options ) ) {
 			return array();
 		}
@@ -239,6 +274,20 @@ final class FieldDefinition {
 		$data             = $this->data;
 		$data['editable'] = $this->is_editable_by_current_user();
 
+		unset( $data['storage'] );
+
 		return $data;
+	}
+
+	/**
+	 * A storage detail the owning provider recorded.
+	 *
+	 * @param string $property Property name.
+	 * @param mixed  $fallback Value when the property is unset.
+	 *
+	 * @return mixed
+	 */
+	public function storage( string $property, $fallback = null ) {
+		return $this->data['storage'][ $property ] ?? $fallback;
 	}
 }

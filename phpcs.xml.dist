@@ -5,6 +5,7 @@
 	<file>kanzoo-store-manager.php</file>
 	<file>uninstall.php</file>
 	<file>includes</file>
+	<file>integrations</file>
 	<file>modules</file>
 	<file>templates</file>
 	<file>tests</file>

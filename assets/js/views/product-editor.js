@@ -32,6 +32,7 @@ import {
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
 import { pickImages, editImageDescription } from '../ui/media-picker.js';
+import { buildCustomFields, setCustomFieldError } from './custom-fields.js';
 
 /** The fields this editor manages. Nothing outside this list is ever sent. */
 const EDITABLE = [
@@ -110,6 +111,30 @@ function same( a, b, key = '' ) {
 	}
 
 	return String( a ?? '' ) === String( b ?? '' );
+}
+
+/**
+ * The custom fields that differ from the loaded record.
+ *
+ * Compared by key against what was loaded, exactly as the product's own fields
+ * are, so a save carries only what the person actually changed. A field the
+ * schema does not mention is not compared and never sent.
+ *
+ * @param {Object} values   Current custom field values.
+ * @param {Object} baseline Values as loaded.
+ *
+ * @return {Object} Changed custom fields only.
+ */
+function changedCustomFields( values, baseline ) {
+	const changes = {};
+
+	Object.keys( values ).forEach( ( key ) => {
+		if ( ! same( values[ key ], baseline[ key ], key ) ) {
+			changes[ key ] = values[ key ];
+		}
+	} );
+
+	return changes;
 }
 
 /**
@@ -204,7 +229,9 @@ export default {
 		 *
 		 * @return {boolean} True when there is work to save.
 		 */
-		const isDirty = () => Object.keys( changedFields( draft, baseline ) ).length > 0;
+		const isDirty = () =>
+			Object.keys( changedFields( draft, baseline ) ).length > 0
+			|| Object.keys( changedCustomFields( customValues, customBaseline ) ).length > 0;
 
 		/**
 		 * Refresh the save bar's state indicator.
@@ -599,6 +626,24 @@ export default {
 		const canPublish = options.editableStatuses.some( ( choice ) => 'publish' === choice.value );
 
 		// ---------------------------------------------------------------
+		// Custom fields
+		// ---------------------------------------------------------------
+
+		/*
+		 * Held apart from `draft` on purpose. The product's own fields are a
+		 * fixed list this editor knows; custom fields are whatever an
+		 * administrator approved, and they are sent under their own key so a
+		 * field named `name` or `status` can never collide with a WooCommerce
+		 * property.
+		 */
+		const customBaseline = { ...( baseline.customFieldValues || {} ) };
+
+		// buildCustomFields records the value itself before calling back, so
+		// this only has to notice that something changed.
+		const custom = buildCustomFields( context, baseline, () => refreshState() );
+		const customValues = custom.values;
+
+		// ---------------------------------------------------------------
 		// Photographs
 		// ---------------------------------------------------------------
 
@@ -904,7 +949,8 @@ export default {
 					: null,
 				section( { title: strings.sectionGeneral, body: generalCard } ),
 				baseline.supports.pricing ? section( { title: strings.sectionPricing, body: pricingCard } ) : null,
-				baseline.supports.inventory ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null
+				baseline.supports.inventory ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null,
+				custom.sections
 			),
 			el(
 				'div',
@@ -960,6 +1006,11 @@ export default {
 				 * leaves no way to find out what is wrong.
 				 */
 				if ( ! fieldNode ) {
+					// It may be a custom field, which keeps its own registry.
+					if ( setCustomFieldError( custom.controls, key, fields[ key ] ) ) {
+						return;
+					}
+
 					orphaned.push( fields[ key ] );
 
 					return;
@@ -1016,6 +1067,8 @@ export default {
 			try {
 				let saved;
 
+				const customChanges = changedCustomFields( customValues, customBaseline );
+
 				if ( isNew ) {
 					const body = {};
 
@@ -1023,9 +1076,17 @@ export default {
 						body[ key ] = draft[ key ];
 					} );
 
+					if ( Object.keys( customChanges ).length > 0 ) {
+						body.customFields = customChanges;
+					}
+
 					saved = await api.post( 'products', body );
 				} else {
 					const changes = changedFields( draft, baseline );
+
+					if ( Object.keys( customChanges ).length > 0 ) {
+						changes.customFields = customChanges;
+					}
 
 					if ( Object.keys( changes ).length === 0 ) {
 						return;
@@ -1050,6 +1111,35 @@ export default {
 				EDITABLE.forEach( ( key ) => {
 					draft[ key ] = Array.isArray( saved[ key ] ) ? saved[ key ].slice() : saved[ key ];
 				} );
+
+				/*
+				 * Adopt what the server stored rather than what was sent: a
+				 * value it normalised on the way in is the value the next diff
+				 * has to compare against, or the editor stays dirty forever.
+				 */
+				Object.keys( customValues ).forEach( ( key ) => {
+					const stored = ( saved.customFieldValues || {} )[ key ];
+
+					customBaseline[ key ] = Array.isArray( stored ) ? stored.slice() : stored;
+				} );
+
+				/*
+				 * A custom field that failed to store is reported against the
+				 * field itself. The product's own fields did save, so this is
+				 * not an error for the whole form.
+				 */
+				if ( saved.fieldErrors && Object.keys( saved.fieldErrors ).length > 0 ) {
+					Object.keys( saved.fieldErrors ).forEach( ( key ) => {
+						if ( ! setCustomFieldError( custom.controls, key, saved.fieldErrors[ key ] ) ) {
+							toasts.error( saved.fieldErrors[ key ] );
+						}
+					} );
+
+					refreshState();
+					toasts.error( strings.checkFields );
+
+					return;
+				}
 
 				refreshState();
 				toasts.success( strings.productUpdated );

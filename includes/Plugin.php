@@ -12,6 +12,8 @@ namespace Kanzoo\StoreManager;
 use Kanzoo\StoreManager\Admin\Notices;
 use Kanzoo\StoreManager\Admin\SettingsPage;
 use Kanzoo\StoreManager\Fields\FieldRegistry;
+use Kanzoo\StoreManager\Fields\Providers\MetaFieldProvider;
+use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Modules\Account\AccountModule;
 use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
 use Kanzoo\StoreManager\Modules\Products\ProductsModule;
@@ -341,6 +343,23 @@ final class Plugin {
 	public function fields(): FieldRegistry {
 		if ( null === $this->fields ) {
 			$this->fields = new FieldRegistry();
+
+			$this->fields->add_provider( new MetaFieldProvider() );
+
+			/*
+			 * ACF reports itself unavailable when it is not installed, so the
+			 * provider is registered unconditionally and answers for itself.
+			 * Its sections are named after the field groups they came from,
+			 * which is the only place that mapping is known.
+			 */
+			$acf = new AcfFieldProvider();
+
+			$this->fields->add_provider( $acf );
+
+			add_filter(
+				'kanzoo_store_manager_product_field_sections',
+				array( $acf, 'register_sections' )
+			);
 		}
 
 		return $this->fields;

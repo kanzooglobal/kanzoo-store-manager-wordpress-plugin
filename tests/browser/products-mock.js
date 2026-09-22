@@ -79,6 +79,24 @@ function buildPhotos() {
   });
 }
 
+// Custom fields, as an administrator would have approved them: an allow-list
+// with a label and a type each, never an enumeration of whatever meta a
+// product happens to carry.
+const CUSTOM_SECTIONS = [
+  { id: 'product_details', label: 'Product Details', order: 10 },
+  { id: 'artisan', label: 'Artisan Information', order: 20 },
+];
+
+const CUSTOM_FIELDS = [
+  { key: 'material', label: 'Material', type: 'text', section: 'product_details', scope: 'product', description: '', placeholder: 'Stoneware, linen…', required: false, readonly: false, order: 10, options: [], editable: true },
+  { key: 'care', label: 'Care instructions', type: 'textarea', section: 'product_details', scope: 'product', description: 'Shown on the product page.', placeholder: '', required: false, readonly: false, order: 20, options: [], editable: true },
+  { key: 'batch', label: 'Batch number', type: 'number', section: 'artisan', scope: 'product', description: '', placeholder: '', required: false, readonly: false, order: 30, options: [], editable: true, validation: { min: 1 } },
+  { key: 'maker', label: 'Made by', type: 'select', section: 'artisan', scope: 'product', description: '', placeholder: '', required: false, readonly: false, order: 40, editable: true,
+    options: [ { value: 'anna', label: 'Anna' }, { value: 'ravi', label: 'Ravi' }, { value: 'mei', label: 'Mei' } ] },
+  { key: 'handmade', label: 'Handmade', type: 'toggle', section: 'artisan', scope: 'product', description: 'Tick if this was made by hand.', placeholder: '', required: false, readonly: false, order: 50, options: [], editable: true },
+  { key: 'certified', label: 'Certification reference', type: 'text', section: 'artisan', scope: 'product', description: 'Set by the certifying body.', placeholder: '', required: false, readonly: true, order: 60, options: [], editable: false },
+];
+
 const NAMES = [
   'Hand-thrown ceramic mug', 'Linen table runner', 'Stoneware serving bowl', 'Beeswax candle set',
   'Recycled glass tumbler', 'Woven storage basket', 'Olive wood board', 'Indigo cushion cover',
@@ -148,9 +166,24 @@ let nextPhotoId = 950;
 // Mirrors ProductPresenter: the stored ids are what a save writes, and the
 // resolved records are what the editor renders. Sending only one of the two
 // would let the client quietly depend on the wrong one.
+function customValuesFor(p) {
+  return {
+    material: p.customFieldValues?.material ?? 'Stoneware',
+    care: p.customFieldValues?.care ?? '',
+    batch: p.customFieldValues?.batch ?? '',
+    maker: p.customFieldValues?.maker ?? '',
+    handmade: p.customFieldValues?.handmade ?? false,
+    certified: p.customFieldValues?.certified ?? 'CERT-001',
+  };
+}
+
 function withPhotos(p) {
   return {
     ...p,
+    customFields: CUSTOM_FIELDS,
+    customFieldSections: CUSTOM_SECTIONS,
+    customFieldValues: customValuesFor(p),
+    customFieldMedia: {},
     image: photos.find(photo => photo.id === p.imageId) || null,
     gallery: (p.galleryIds || []).map(id => photos.find(photo => photo.id === id)).filter(Boolean),
   };
@@ -274,8 +307,33 @@ function handle(method, path, query, body) {
         return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
       }
 
+      if (body.customFields) {
+        const bad = {};
+        Object.keys(body.customFields).forEach(key => {
+          const definition = CUSTOM_FIELDS.find(f => f.key === key);
+          if (!definition || definition.editable === false) return;
+          if (definition.type === 'number' && body.customFields[key] !== '' && Number(body.customFields[key]) < 1) {
+            bad[key] = 'Please enter 1 or more.';
+          }
+        });
+        if (Object.keys(bad).length) {
+          return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: bad } } };
+        }
+      }
+
       const updated = { ...products[index] };
-      Object.keys(body).forEach(key => { if (key !== 'version') updated[key] = body[key]; });
+      Object.keys(body).forEach(key => { if (key !== 'version' && key !== 'customFields') updated[key] = body[key]; });
+
+      if (body.customFields) {
+        const stored = { ...customValuesFor(products[index]) };
+        Object.keys(body.customFields).forEach(key => {
+          const definition = CUSTOM_FIELDS.find(f => f.key === key);
+          // A read-only field is never written, whatever the browser sent.
+          if (!definition || definition.editable === false) return;
+          stored[key] = body.customFields[key];
+        });
+        updated.customFieldValues = stored;
+      }
       updated.statusLabel = (STATUSES.find(s => s.value === updated.status) || {}).label;
       updated.version = String(Number(updated.version) + 1);
       updated.updatedAt = '2026-09-22T12:00:00+00:00';
