@@ -45,7 +45,13 @@ final class SettingsSanitizeTest extends TestCase {
 			'nested collapsed'    => array( 'shop/admin', 'shopadmin' ),
 			'empty falls back'    => array( '', 'manage' ),
 			'symbols stripped'    => array( '../../etc', 'etc' ),
-			'regex chars removed' => array( 'man.*age', 'manage' ),
+
+			/*
+			 * WordPress turns a full stop into a dash before stripping the
+			 * rest, so the star goes and the stop becomes a separator. What
+			 * matters is that nothing with meaning in a rewrite rule survives.
+			 */
+			'regex chars removed' => array( 'man.*age', 'man-age' ),
 		);
 	}
 

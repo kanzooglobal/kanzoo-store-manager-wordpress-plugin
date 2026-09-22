@@ -1,0 +1,383 @@
+<?php
+/**
+ * Variation writes.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Tests\Unit;
+
+use Kanzoo\StoreManager\Modules\Products\VariationWriter;
+use PHPUnit\Framework\TestCase;
+use WC_Product_Attribute;
+use WC_Product_Variable;
+use WC_Product_Variation;
+use WC_Test_State;
+
+/**
+ * Generating variations is the portal's only bulk create, which makes it the
+ * one place a single press can produce hundreds of posts. These tests hold the
+ * three properties that make it safe to offer at all: it never exceeds its cap,
+ * it never touches a variation that already exists, and it never creates a
+ * combination the product does not actually offer.
+ *
+ * The editing tests hold the same allow-list promise the product writer makes,
+ * because a variation carries shipping data, downloads and third-party metadata
+ * that this editor never shows.
+ */
+final class VariationWriterTest extends TestCase {
+
+	/**
+	 * Writer under test.
+	 *
+	 * @var VariationWriter
+	 */
+	private VariationWriter $writer;
+
+	/**
+	 * Reset the fixtures and register two global attributes.
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		WC_Test_State::reset();
+		WC_Test_State::add_term( 'pa_colour', 31, 'Indigo' );
+		WC_Test_State::add_term( 'pa_colour', 32, 'Saffron' );
+		WC_Test_State::add_term( 'pa_size', 41, 'Small' );
+		WC_Test_State::add_term( 'pa_size', 42, 'Large' );
+
+		$this->writer = new VariationWriter();
+	}
+
+	/**
+	 * Generation creates every missing combination and nothing else.
+	 */
+	public function test_generation_fills_in_the_missing_combinations(): void {
+		$product = $this->variable_product();
+
+		$result = $this->writer->generate( $product );
+
+		$this->assertSame( 4, $result['created'], 'Two colours by two sizes is four combinations.' );
+		$this->assertSame( 0, $result['existing'] );
+		$this->assertCount( 4, $product->get_children() );
+
+		$combinations = array();
+
+		foreach ( $product->get_children() as $id ) {
+			$combinations[] = WC_Test_State::$products[ $id ]->get( 'attributes' );
+		}
+
+		$this->assertCount( 4, array_unique( array_map( 'json_encode', $combinations ) ) );
+	}
+
+	/**
+	 * A second generation adds nothing and disturbs nothing.
+	 *
+	 * The button is easy to press twice, and the second press must not produce
+	 * a duplicate set or reset the prices somebody has just typed.
+	 */
+	public function test_generating_twice_changes_nothing(): void {
+		$product = $this->variable_product();
+
+		$this->writer->generate( $product );
+
+		$first = $product->get_children();
+
+		WC_Test_State::$products[ $first[0] ]->seed( 'regular_price', '19.99' );
+
+		$result = $this->writer->generate( $product );
+
+		$this->assertSame( 0, $result['created'] );
+		$this->assertSame( 4, $result['existing'] );
+		$this->assertSame( $first, $product->get_children() );
+		$this->assertSame( '19.99', WC_Test_State::$products[ $first[0] ]->get( 'regular_price' ) );
+	}
+
+	/**
+	 * Too many combinations is refused rather than partly created.
+	 *
+	 * Creating as many as the cap allows and stopping would leave the person
+	 * with a product half full of variations and no way to tell which are
+	 * missing.
+	 */
+	public function test_too_many_combinations_creates_none(): void {
+		$product = new WC_Product_Variable( 42 );
+		$sets    = array();
+
+		// Five attributes of three values each: 243 combinations.
+		foreach ( range( 1, 5 ) as $index ) {
+			$attribute = new WC_Product_Attribute();
+			$attribute->set_id( 0 );
+			$attribute->set_name( 'Set ' . $index );
+			$attribute->set_options( array( 'a', 'b', 'c' ) );
+			$attribute->set_variation( true );
+
+			$sets[ 'set-' . $index ] = $attribute;
+		}
+
+		$product->seed( 'attributes', $sets );
+		WC_Test_State::$products[42] = $product;
+
+		$result = $this->writer->generate( $product );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_too_many_combinations', $result->get_error_code() );
+		$this->assertSame( array(), $product->get_children() );
+	}
+
+	/**
+	 * A product with nothing marked for variations is told what to do.
+	 */
+	public function test_generation_without_variation_attributes_explains_itself(): void {
+		$product = new WC_Product_Variable( 42 );
+
+		WC_Test_State::$products[42] = $product;
+
+		$result = $this->writer->generate( $product );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_no_variation_attributes', $result->get_error_code() );
+	}
+
+	/**
+	 * A combination the product does not offer is refused.
+	 */
+	public function test_a_value_the_product_does_not_offer_is_refused(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'attributes' => array(
+					'pa_colour' => 'vermilion',
+					'pa_size'   => 'small',
+				),
+			),
+			''
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'attributes', $result->get_error_data()['fields'] ?? array() );
+	}
+
+	/**
+	 * Two variations cannot occupy the same combination.
+	 */
+	public function test_a_duplicate_combination_is_refused(): void {
+		$product = $this->variable_product();
+
+		$this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+		$second = $this->variation(
+			102,
+			$product,
+			array(
+				'pa_colour' => 'saffron',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update(
+			$product,
+			$second,
+			array(
+				'attributes' => array(
+					'pa_colour' => 'indigo',
+					'pa_size'   => 'small',
+				),
+			),
+			''
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'attributes', $result->get_error_data()['fields'] ?? array() );
+	}
+
+	/**
+	 * A save writes the fields it was given and touches nothing else.
+	 */
+	public function test_a_save_touches_only_the_submitted_fields(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$variation->seed( 'regular_price', '10.00' );
+		$variation->seed( 'sku', 'WS-1-S' );
+
+		$this->writer->update( $product, $variation, array( 'regularPrice' => '12.00' ), '' );
+
+		$changes = $variation->get_changes();
+
+		$this->assertSame( array( 'regular_price' ), array_keys( $changes ) );
+		$this->assertSame( 'WS-1-S', $variation->get( 'sku' ) );
+	}
+
+	/**
+	 * A field outside the allow-list never reaches a setter.
+	 */
+	public function test_an_unmanaged_field_is_discarded(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$this->writer->update(
+			$product,
+			$variation,
+			array(
+				'regularPrice'  => '12.00',
+				'downloadable'  => true,
+				'taxClass'      => 'zero-rate',
+				'shippingClass' => 'fragile',
+				'parentId'      => 9999,
+			),
+			''
+		);
+
+		$this->assertSame( array( 'regular_price' ), array_keys( $variation->get_changes() ) );
+	}
+
+	/**
+	 * Availability is stored as WooCommerce stores it, as the post's status.
+	 */
+	public function test_turning_a_variation_off_makes_it_private(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$this->writer->update( $product, $variation, array( 'enabled' => false ), '' );
+
+		$this->assertSame( 'private', $variation->get( 'status' ) );
+	}
+
+	/**
+	 * A sale price at or above the regular price is refused.
+	 */
+	public function test_a_sale_price_must_be_lower(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$variation->seed( 'regular_price', '10.00' );
+
+		$result = $this->writer->update( $product, $variation, array( 'salePrice' => '10.00' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'salePrice', $result->get_error_data()['fields'] ?? array() );
+	}
+
+	/**
+	 * A variation is deleted outright rather than trashed.
+	 *
+	 * A trashed variation still belongs to its parent and still occupies its
+	 * combination, so the person who removed it could not create a replacement
+	 * and would have nowhere to find it again.
+	 */
+	public function test_deleting_a_variation_removes_it(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->delete( $product, $variation );
+
+		$this->assertSame( 101, $result['id'] );
+		$this->assertTrue( $result['deleted'] );
+		$this->assertArrayNotHasKey( 101, WC_Test_State::$products );
+	}
+
+	/**
+	 * A variable product with colour and size, both used for variations.
+	 */
+	private function variable_product(): WC_Product_Variable {
+		$product = new WC_Product_Variable( 42 );
+
+		$colour = new WC_Product_Attribute();
+		$colour->set_id( 7 );
+		$colour->set_name( 'pa_colour' );
+		$colour->set_options( array( 31, 32 ) );
+		$colour->set_variation( true );
+
+		$size = new WC_Product_Attribute();
+		$size->set_id( 8 );
+		$size->set_name( 'pa_size' );
+		$size->set_options( array( 41, 42 ) );
+		$size->set_variation( true );
+
+		$product->seed(
+			'attributes',
+			array(
+				'pa_colour' => $colour,
+				'pa_size'   => $size,
+			)
+		);
+
+		WC_Test_State::$products[42] = $product;
+
+		return $product;
+	}
+
+	/**
+	 * A stored variation of a product.
+	 *
+	 * @param int                   $id         Variation id.
+	 * @param WC_Product_Variable   $product    Parent product.
+	 * @param array<string, string> $attributes Attribute values.
+	 */
+	private function variation( int $id, WC_Product_Variable $product, array $attributes ): WC_Product_Variation {
+		$variation = new WC_Product_Variation( $id );
+
+		$variation->seed( 'parent_id', $product->get_id() );
+		$variation->seed( 'attributes', $attributes );
+		$variation->seed( 'status', 'publish' );
+
+		WC_Test_State::$products[ $id ] = $variation;
+
+		return $variation;
+	}
+}

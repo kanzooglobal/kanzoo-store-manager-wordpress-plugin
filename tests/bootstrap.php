@@ -81,9 +81,18 @@ if ( ! function_exists( 'sanitize_title' ) ) {
 	 * @param string $value Raw value.
 	 */
 	function sanitize_title( string $value ): string {
+		/*
+		 * Mirrors sanitize_title_with_dashes: lowercase, drop anything outside
+		 * [a-z0-9 _-], turn runs of whitespace into a dash, collapse dashes.
+		 * Underscores survive, which matters more than it looks: WooCommerce
+		 * keys a variation's attributes by sanitize_title() of the attribute
+		 * name, so `pa_colour` folding to `pa-colour` would make every lookup
+		 * against a stored variation miss.
+		 */
 		$value = strtolower( trim( $value ) );
-		$value = preg_replace( '/[^a-z0-9\s\-_]/', '', $value ) ?? '';
-		$value = preg_replace( '/[\s_]+/', '-', $value ) ?? '';
+		$value = str_replace( '.', '-', $value );
+		$value = preg_replace( '/[^a-z0-9 _-]/', '', $value ) ?? '';
+		$value = preg_replace( '/\s+/', '-', $value ) ?? '';
 
 		return trim( preg_replace( '/-+/', '-', $value ) ?? '', '-' );
 	}

@@ -64,26 +64,36 @@ final class ProductsController extends AbstractController {
 	private FieldValues $fields;
 
 	/**
+	 * Attribute presenter.
+	 *
+	 * @var AttributePresenter
+	 */
+	private AttributePresenter $attributes;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param ProductQuery     $query     Query service.
-	 * @param ProductWriter    $writer    Write service.
-	 * @param ProductOptions   $options   Reference data service.
-	 * @param ProductPresenter $presenter Presenter.
-	 * @param FieldValues      $fields    Custom field values.
+	 * @param ProductQuery       $query      Query service.
+	 * @param ProductWriter      $writer     Write service.
+	 * @param ProductOptions     $options    Reference data service.
+	 * @param ProductPresenter   $presenter  Presenter.
+	 * @param FieldValues        $fields     Custom field values.
+	 * @param AttributePresenter $attributes Attribute presenter.
 	 */
 	public function __construct(
 		ProductQuery $query,
 		ProductWriter $writer,
 		ProductOptions $options,
 		ProductPresenter $presenter,
-		FieldValues $fields
+		FieldValues $fields,
+		AttributePresenter $attributes
 	) {
-		$this->query     = $query;
-		$this->writer    = $writer;
-		$this->options   = $options;
-		$this->presenter = $presenter;
-		$this->fields    = $fields;
+		$this->query      = $query;
+		$this->writer     = $writer;
+		$this->options    = $options;
+		$this->presenter  = $presenter;
+		$this->fields     = $fields;
+		$this->attributes = $attributes;
 	}
 
 	/**
@@ -96,6 +106,13 @@ final class ProductsController extends AbstractController {
 	private function detail_with_fields( \WC_Product $product ): array {
 		$detail = $this->presenter->detail( $product );
 		$fields = $this->fields->payload( $product->get_id() );
+
+		/*
+		 * Attributes travel with the product rather than behind a second
+		 * request. They are part of what the editor shows on open, and a round
+		 * trip per product opened is a round trip the person waits for.
+		 */
+		$detail['attributes'] = $this->attributes->for_product( $product );
 
 		$detail['customFields']        = $fields['fields'];
 		$detail['customFieldSections'] = $fields['sections'];

@@ -1,0 +1,571 @@
+<?php
+/**
+ * Attribute and variation endpoints.
+ *
+ * @package Kanzoo\StoreManager
+ */
+
+declare( strict_types = 1 );
+
+namespace Kanzoo\StoreManager\Modules\Products;
+
+use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\FieldValues;
+use Kanzoo\StoreManager\Rest\AbstractController;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Serves a product's options and the variations built from them.
+ *
+ * Every route here is nested under a product and authorised against that
+ * product, not against the variation. A variation is a post whose capabilities
+ * map to the product ones, so checking it directly would answer a question
+ * about the wrong object; the parent is what a person is given permission to
+ * edit, and the variation is confirmed to belong to it separately.
+ */
+final class VariationsController extends AbstractController {
+
+	/**
+	 * Attribute presenter.
+	 *
+	 * @var AttributePresenter
+	 */
+	private AttributePresenter $attributes;
+
+	/**
+	 * Attribute writer.
+	 *
+	 * @var AttributeWriter
+	 */
+	private AttributeWriter $attribute_writer;
+
+	/**
+	 * Variation presenter.
+	 *
+	 * @var VariationPresenter
+	 */
+	private VariationPresenter $presenter;
+
+	/**
+	 * Variation writer.
+	 *
+	 * @var VariationWriter
+	 */
+	private VariationWriter $writer;
+
+	/**
+	 * Custom field values.
+	 *
+	 * @var FieldValues
+	 */
+	private FieldValues $fields;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param AttributePresenter $attributes       Attribute presenter.
+	 * @param AttributeWriter    $attribute_writer Attribute writer.
+	 * @param VariationPresenter $presenter        Variation presenter.
+	 * @param VariationWriter    $writer           Variation writer.
+	 * @param FieldValues        $fields           Custom field values.
+	 */
+	public function __construct(
+		AttributePresenter $attributes,
+		AttributeWriter $attribute_writer,
+		VariationPresenter $presenter,
+		VariationWriter $writer,
+		FieldValues $fields
+	) {
+		$this->attributes       = $attributes;
+		$this->attribute_writer = $attribute_writer;
+		$this->presenter        = $presenter;
+		$this->writer           = $writer;
+		$this->fields           = $fields;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function register_routes(): void {
+		$id_arg = array(
+			'id' => array(
+				'description'       => __( 'The product to act on.', 'kanzoo-store-manager' ),
+				'type'              => 'integer',
+				'required'          => true,
+				'sanitize_callback' => 'absint',
+			),
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/(?P<id>[\d]+)/attributes',
+			array(
+				'args' => $id_arg,
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_attributes' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+				array(
+					'methods'             => \WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_attributes' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/(?P<id>[\d]+)/variations',
+			array(
+				'args' => $id_arg,
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'list_variations' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'create_variation' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/(?P<id>[\d]+)/variations/generate',
+			array(
+				'args' => $id_arg,
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'generate_variations' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/(?P<id>[\d]+)/variations/(?P<variation>[\d]+)',
+			array(
+				'args' => array_merge(
+					$id_arg,
+					array(
+						'variation' => array(
+							'description'       => __( 'The variation to act on.', 'kanzoo-store-manager' ),
+							'type'              => 'integer',
+							'required'          => true,
+							'sanitize_callback' => 'absint',
+						),
+					)
+				),
+				array(
+					'methods'             => \WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'update_variation' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+				array(
+					'methods'             => \WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'delete_variation' ),
+					'permission_callback' => $this->permission_for_object( 'products.edit' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * A product's attributes, with the store's vocabulary to choose from.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function get_attributes( \WP_REST_Request $request ) {
+		$product = $this->resolve_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		return $this->respond(
+			array(
+				'attributes' => $this->attributes->for_product( $product ),
+				'vocabulary' => $this->attributes->vocabulary(),
+			)
+		);
+	}
+
+	/**
+	 * Replace a product's attributes.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_attributes( \WP_REST_Request $request ) {
+		$product = $this->resolve_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		$body = $request->get_json_params();
+		$body = is_array( $body ) ? $body : array();
+
+		if ( ! isset( $body['attributes'] ) || ! is_array( $body['attributes'] ) ) {
+			return $this->error(
+				'kzsm_invalid_attributes',
+				__( 'There was nothing to save.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		try {
+			$result = $this->attribute_writer->replace( $product, $body['attributes'] );
+
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+
+			$product->save();
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to save attributes', array( 'product_id' => $product->get_id() ) );
+		}
+
+		$saved = wc_get_product( $product->get_id() );
+
+		return $this->respond(
+			array(
+				'attributes' => $this->attributes->for_product( $saved instanceof \WC_Product ? $saved : $product ),
+				'vocabulary' => $this->attributes->vocabulary(),
+			)
+		);
+	}
+
+	/**
+	 * A product's variations.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function list_variations( \WP_REST_Request $request ) {
+		$product = $this->resolve_variable_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		$variations = array();
+
+		foreach ( (array) $product->get_children() as $child_id ) {
+			$variation = wc_get_product( (int) $child_id );
+
+			if ( $variation instanceof \WC_Product_Variation ) {
+				$variations[] = $this->with_fields( $variation );
+			}
+		}
+
+		return $this->respond(
+			$variations,
+			array(
+				'attributes' => $this->attributes->for_product( $product ),
+				'blank'      => $this->presenter->blank( $product->get_id() ),
+				'limits'     => array(
+					'maxVariations' => VariationWriter::MAX_VARIATIONS,
+					'maxGenerated'  => VariationWriter::MAX_GENERATED,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Add a variation.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function create_variation( \WP_REST_Request $request ) {
+		$product = $this->resolve_variable_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		$body = $request->get_json_params();
+		$body = is_array( $body ) ? $body : array();
+
+		try {
+			$result = $this->writer->create( $product, $body );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to create a variation', array( 'product_id' => $product->get_id() ) );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$errors = $this->save_fields( $result->get_id(), $body );
+
+		return $this->respond( $this->with_fields( $result, $errors ), array(), 201 );
+	}
+
+	/**
+	 * Change a variation.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_variation( \WP_REST_Request $request ) {
+		$resolved = $this->resolve_pair( $request );
+
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
+		}
+
+		list( $product, $variation ) = $resolved;
+
+		$body    = $request->get_json_params();
+		$body    = is_array( $body ) ? $body : array();
+		$version = isset( $body['version'] ) ? (string) $body['version'] : '';
+
+		$field_errors = $this->validate_fields( $variation->get_id(), $body );
+
+		if ( array() !== $field_errors ) {
+			return $this->error(
+				'kzsm_invalid_variation',
+				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
+				422,
+				array( 'fields' => $field_errors )
+			);
+		}
+
+		try {
+			$result = $this->writer->update( $product, $variation, $body, $version );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to update a variation', array( 'variation_id' => $variation->get_id() ) );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$errors = $this->save_fields( $result->get_id(), $body );
+
+		return $this->respond( $this->with_fields( $result, $errors ) );
+	}
+
+	/**
+	 * Remove a variation.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function delete_variation( \WP_REST_Request $request ) {
+		$resolved = $this->resolve_pair( $request );
+
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
+		}
+
+		list( $product, $variation ) = $resolved;
+
+		if ( ! \Kanzoo\StoreManager\Permissions::can( 'products.delete', $product->get_id() ) ) {
+			return $this->error(
+				'kzsm_cannot_delete',
+				__( 'You do not have permission to remove this product’s variations.', 'kanzoo-store-manager' ),
+				403
+			);
+		}
+
+		try {
+			$result = $this->writer->delete( $product, $variation );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to delete a variation', array( 'variation_id' => $variation->get_id() ) );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return $this->respond( $result );
+	}
+
+	/**
+	 * Create every combination the product is missing.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function generate_variations( \WP_REST_Request $request ) {
+		$product = $this->resolve_variable_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		try {
+			$result = $this->writer->generate( $product );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to generate variations', array( 'product_id' => $product->get_id() ) );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return $this->respond( $result );
+	}
+
+	/**
+	 * A variation payload with its approved custom fields attached.
+	 *
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @param array<string, string> $errors    Field errors from a save, if any.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function with_fields( \WC_Product_Variation $variation, array $errors = array() ): array {
+		$detail = $this->presenter->detail( $variation );
+		$fields = $this->fields->payload( $variation->get_id(), FieldDefinition::SCOPE_VARIATION );
+
+		$detail['customFields']        = $fields['fields'];
+		$detail['customFieldSections'] = $fields['sections'];
+		$detail['customFieldValues']   = $fields['values'];
+		$detail['customFieldMedia']    = $this->fields->media_for( $fields['values'], $fields['fields'] );
+
+		if ( array() !== $errors ) {
+			$detail['fieldErrors'] = $errors;
+		}
+
+		return $detail;
+	}
+
+	/**
+	 * Check a variation's submitted custom fields without writing anything.
+	 *
+	 * @param int                  $variation_id Variation id.
+	 * @param array<string, mixed> $body         Submitted body.
+	 *
+	 * @return array<string, string>
+	 */
+	private function validate_fields( int $variation_id, array $body ): array {
+		$custom = isset( $body['customFields'] ) && is_array( $body['customFields'] ) ? $body['customFields'] : array();
+
+		if ( array() === $custom ) {
+			return array();
+		}
+
+		return $this->fields->validate( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION );
+	}
+
+	/**
+	 * Persist a variation's submitted custom fields.
+	 *
+	 * @param int                  $variation_id Variation id.
+	 * @param array<string, mixed> $body         Submitted body.
+	 *
+	 * @return array<string, string>
+	 */
+	private function save_fields( int $variation_id, array $body ): array {
+		$custom = isset( $body['customFields'] ) && is_array( $body['customFields'] ) ? $body['customFields'] : array();
+
+		if ( array() === $custom ) {
+			return array();
+		}
+
+		return $this->fields->save( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION );
+	}
+
+	/**
+	 * Load a product this portal manages.
+	 *
+	 * @param int $product_id Product id.
+	 *
+	 * @return \WC_Product|\WP_Error
+	 */
+	private function resolve_product( int $product_id ) {
+		$product = $product_id > 0 ? wc_get_product( $product_id ) : null;
+
+		$is_product = $product instanceof \WC_Product
+			&& ! $product->is_type( 'variation' )
+			&& 'product' === get_post_type( $product->get_id() );
+
+		if ( ! $is_product ) {
+			return $this->error(
+				'kzsm_product_not_found',
+				__( 'We could not find that product.', 'kanzoo-store-manager' ),
+				404
+			);
+		}
+
+		return $product;
+	}
+
+	/**
+	 * Load a product that can actually have variations.
+	 *
+	 * @param int $product_id Product id.
+	 *
+	 * @return \WC_Product_Variable|\WP_Error
+	 */
+	private function resolve_variable_product( int $product_id ) {
+		$product = $this->resolve_product( $product_id );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		if ( ! $product instanceof \WC_Product_Variable ) {
+			return $this->error(
+				'kzsm_not_variable',
+				__( 'This product does not have variations. Change its type to one with options first.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		return $product;
+	}
+
+	/**
+	 * Load a product and one of its own variations.
+	 *
+	 * Confirming the variation belongs to this product is what keeps the
+	 * parent's permission check meaningful: without it, a request authorised
+	 * against a product the person may edit could reach a variation of one
+	 * they may not.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return array{0: \WC_Product_Variable, 1: \WC_Product_Variation}|\WP_Error
+	 */
+	private function resolve_pair( \WP_REST_Request $request ) {
+		$product = $this->resolve_variable_product( (int) $request->get_param( 'id' ) );
+
+		if ( is_wp_error( $product ) ) {
+			return $product;
+		}
+
+		$variation_id = (int) $request->get_param( 'variation' );
+		$variation    = $variation_id > 0 ? wc_get_product( $variation_id ) : null;
+
+		$belongs = $variation instanceof \WC_Product_Variation
+			&& (int) $variation->get_parent_id() === $product->get_id();
+
+		if ( ! $belongs ) {
+			return $this->error(
+				'kzsm_variation_not_found',
+				__( 'We could not find that variation.', 'kanzoo-store-manager' ),
+				404
+			);
+		}
+
+		return array( $product, $variation );
+	}
+}

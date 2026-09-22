@@ -57,12 +57,21 @@ final class ProductOptions {
 	private ProductPresenter $presenter;
 
 	/**
+	 * Attribute presenter.
+	 *
+	 * @var AttributePresenter
+	 */
+	private AttributePresenter $attributes;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param ProductPresenter $presenter Product presenter.
+	 * @param ProductPresenter        $presenter  Product presenter.
+	 * @param AttributePresenter|null $attributes Attribute presenter.
 	 */
-	public function __construct( ProductPresenter $presenter ) {
-		$this->presenter = $presenter;
+	public function __construct( ProductPresenter $presenter, ?AttributePresenter $attributes = null ) {
+		$this->presenter  = $presenter;
+		$this->attributes = $attributes ?? new AttributePresenter();
 	}
 
 	/**
@@ -83,6 +92,14 @@ final class ProductOptions {
 			'stockStatuses'       => $this->stock_statuses(),
 			'backorders'          => $this->backorder_options(),
 			'blank'               => $this->presenter->blank(),
+
+			/*
+			 * The store's shared attribute vocabulary. It belongs with the
+			 * options rather than with each product because it is the same on
+			 * every screen, and because the editor needs it to offer real
+			 * values instead of inviting free text that would create terms.
+			 */
+			'attributeVocabulary' => $this->attributes->vocabulary(),
 		);
 
 		/**

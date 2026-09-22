@@ -64,13 +64,27 @@ final class ProductsModule extends AbstractModule {
 	public function register_rest( RestServer $server ): void {
 		$presenter = new ProductPresenter();
 
+		$fields     = new FieldValues( Plugin::instance()->fields() );
+		$attributes = new AttributePresenter();
+
 		$server->add(
 			new ProductsController(
 				new ProductQuery( $presenter ),
 				new ProductWriter(),
-				new ProductOptions( $presenter ),
+				new ProductOptions( $presenter, $attributes ),
 				$presenter,
-				new FieldValues( Plugin::instance()->fields() )
+				$fields,
+				$attributes
+			)
+		);
+
+		$server->add(
+			new VariationsController(
+				$attributes,
+				new AttributeWriter(),
+				new VariationPresenter(),
+				new VariationWriter(),
+				$fields
 			)
 		);
 	}

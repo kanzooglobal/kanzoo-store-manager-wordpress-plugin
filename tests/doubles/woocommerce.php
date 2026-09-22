@@ -54,6 +54,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $attachments = array();
 
 	/**
+	 * Attribute taxonomy ids, as `[taxonomy => id]`.
+	 *
+	 * @var array<string, int>
+	 */
+	public static array $attribute_ids = array();
+
+	/**
 	 * Post meta, as `[post id => [key => value]]`.
 	 *
 	 * @var array<int, array<string, mixed>>
@@ -82,8 +89,9 @@ final class WC_Test_State { // phpcs:ignore
 		self::$type_terms  = array();
 		self::$terms       = array();
 		self::$skus        = array();
-		self::$attachments = array();
-		self::$meta        = array();
+		self::$attachments   = array();
+		self::$attribute_ids = array();
+		self::$meta          = array();
 		self::$next_id     = 1000;
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
@@ -218,6 +226,8 @@ if ( ! class_exists( 'WC_Product' ) ) {
 				'tag_ids'           => array(),
 				'image_id'          => 0,
 				'gallery_image_ids' => array(),
+				'attributes'        => array(),
+				'parent_id'         => 0,
 				'date_modified'     => null,
 			);
 		}
@@ -392,6 +402,12 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		public function delete( bool $force = false ): bool {
 			unset( WC_Test_State::$products[ $this->id ] );
 
+			// WC_Product_Data_Store_CPT::delete() zeroes the id on a force
+			// delete, which is how callers tell a delete actually happened.
+			if ( $force ) {
+				$this->id = 0;
+			}
+
 			return true;
 		}
 	}
@@ -440,6 +456,32 @@ if ( ! class_exists( 'WC_Product_Variable' ) ) {
 		 */
 		public function get_variation_price( string $bound = 'min', bool $display = false ): string {
 			return 'min' === $bound ? '10' : '30';
+		}
+
+		/**
+		 * The ids of this product's variations.
+		 *
+		 * @return array<int, int>
+		 */
+		public function get_children(): array {
+			$children = array();
+
+			foreach ( WC_Test_State::$products as $id => $product ) {
+				if ( $product instanceof WC_Product_Variation && (int) $product->get( 'parent_id' ) === $this->get_id() ) {
+					$children[] = (int) $id;
+				}
+			}
+
+			return $children;
+		}
+
+		/**
+		 * Recalculate derived values. A no-op in the double.
+		 *
+		 * @param int $product_id Product id.
+		 */
+		public static function sync( $product_id ) {
+			return null;
 		}
 	}
 }
@@ -605,6 +647,10 @@ if ( ! function_exists( 'get_term_by' ) ) {
 	function get_term_by( $field, $value, $taxonomy = '' ) {
 		foreach ( WC_Test_State::$terms[ $taxonomy ] ?? array() as $stored ) {
 			if ( 'name' === $field && $stored->name === $value ) {
+				return get_term( (int) $stored->term_id, $taxonomy );
+			}
+
+			if ( 'slug' === $field && $stored->slug === $value ) {
 				return get_term( (int) $stored->term_id, $taxonomy );
 			}
 		}
@@ -782,15 +828,102 @@ if ( ! function_exists( 'get_taxonomy' ) ) {
 	 * @return object|false
 	 */
 	function get_taxonomy( $taxonomy ) {
-		if ( ! in_array( $taxonomy, array( 'product_cat', 'product_tag' ), true ) ) {
+		if ( ! taxonomy_exists( $taxonomy ) ) {
 			return false;
 		}
 
-		$object            = new stdClass();
-		$object->cap       = new stdClass();
+		$object                    = new stdClass();
+		$object->cap               = new stdClass();
 		$object->cap->assign_terms = 'assign_product_terms';
 
 		return $object;
+	}
+}
+
+if ( ! function_exists( 'taxonomy_exists' ) ) {
+	/**
+	 * Whether a taxonomy is registered.
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 */
+	function taxonomy_exists( $taxonomy ): bool {
+		return in_array( $taxonomy, array( 'product_cat', 'product_tag' ), true )
+			|| isset( WC_Test_State::$terms[ $taxonomy ] );
+	}
+}
+
+if ( ! function_exists( 'wc_attribute_taxonomy_id_by_name' ) ) {
+	/**
+	 * The store's id for an attribute taxonomy.
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 */
+	function wc_attribute_taxonomy_id_by_name( $taxonomy ): int {
+		return WC_Test_State::$attribute_ids[ $taxonomy ] ?? 0;
+	}
+}
+
+if ( ! function_exists( 'wc_attribute_label' ) ) {
+	/**
+	 * A readable name for an attribute taxonomy.
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 */
+	function wc_attribute_label( $taxonomy ): string {
+		return ucfirst( str_replace( array( 'pa_', '-', '_' ), array( '', ' ', ' ' ), (string) $taxonomy ) );
+	}
+}
+
+if ( ! class_exists( 'WC_Product_Attribute' ) ) {
+	/**
+	 * One attribute attached to a product.
+	 */
+	class WC_Product_Attribute { // phpcs:ignore
+
+		/**
+		 * Attribute data.
+		 *
+		 * @var array<string, mixed>
+		 */
+		private array $data = array(
+			'id'        => 0,
+			'name'      => '',
+			'options'   => array(),
+			'position'  => 0,
+			'visible'   => false,
+			'variation' => false,
+		);
+
+		/**
+		 * Whether this attribute is a taxonomy.
+		 */
+		public function is_taxonomy(): bool {
+			return 0 < (int) $this->data['id'];
+		}
+
+		/**
+		 * Magic accessor covering the getter and setter pairs.
+		 *
+		 * @param string            $method    Method name.
+		 * @param array<int, mixed> $arguments Arguments.
+		 *
+		 * @return mixed
+		 *
+		 * @throws BadMethodCallException When the method is not a known accessor.
+		 */
+		public function __call( string $method, array $arguments ) {
+			if ( 0 === strpos( $method, 'get_' ) ) {
+				return $this->data[ substr( $method, 4 ) ] ?? null;
+			}
+
+			if ( 0 === strpos( $method, 'set_' ) ) {
+				$this->data[ substr( $method, 4 ) ] = $arguments[0];
+
+				return null;
+			}
+
+			throw new BadMethodCallException( $method );
+		}
 	}
 }
 
