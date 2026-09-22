@@ -123,6 +123,13 @@
 	-->
 	<exclude-pattern>/tests/doubles/*</exclude-pattern>
 
+	<!--
+		The browser harness stands in for WordPress itself so the portal's
+		templates can render outside it. It is throwaway scaffolding shaped by
+		what it imitates, not project code, and is never shipped.
+	-->
+	<exclude-pattern>/tests/browser/*</exclude-pattern>
+
 	<exclude-pattern>/vendor/*</exclude-pattern>
 	<exclude-pattern>/node_modules/*</exclude-pattern>
 </ruleset>
