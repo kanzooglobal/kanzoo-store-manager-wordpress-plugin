@@ -82,6 +82,17 @@ function buildPhotos() {
 // Custom fields, as an administrator would have approved them: an allow-list
 // with a label and a type each, never an enumeration of whatever meta a
 // product happens to carry.
+// The store's shared attribute vocabulary, as wc_get_attribute_taxonomies
+// would report it. Values are term slugs, which is what a variation stores.
+const VOCABULARY = [
+  { id: 7, name: 'pa_colour', label: 'Colour', options: [
+    { value: 'indigo', label: 'Indigo' }, { value: 'saffron', label: 'Saffron' }, { value: 'moss', label: 'Moss' },
+  ] },
+  { id: 8, name: 'pa_size', label: 'Size', options: [
+    { value: 'small', label: 'Small' }, { value: 'large', label: 'Large' },
+  ] },
+];
+
 const CUSTOM_SECTIONS = [
   { id: 'product_details', label: 'Product Details', order: 10 },
   { id: 'artisan', label: 'Artisan Information', order: 20 },
@@ -158,7 +169,43 @@ function buildProducts() {
   });
 }
 
+// Attributes and variations, keyed by product id. Only the variable products
+// in the fixture have any, which is what a real catalogue looks like.
+function buildAttributes() {
+  return {
+    103: [
+      { id: 7, name: 'pa_colour', label: 'Colour', taxonomy: true, position: 0, visible: true, variation: true,
+        options: [ { value: 'indigo', label: 'Indigo' }, { value: 'saffron', label: 'Saffron' } ] },
+      { id: 0, name: 'Finish', label: 'Finish', taxonomy: false, position: 1, visible: true, variation: false,
+        options: [ { value: 'Matte', label: 'Matte' } ] },
+    ],
+  };
+}
+
+function buildVariations() {
+  return {
+    103: [
+      variationRecord(9001, 103, { pa_colour: 'indigo' }, 'Colour: Indigo', '24.00'),
+      variationRecord(9002, 103, { pa_colour: 'saffron' }, 'Colour: Saffron', '26.00'),
+    ],
+  };
+}
+
+function variationRecord(id, parentId, attributes, summary, price) {
+  return {
+    id, parentId, enabled: true, sku: `WS-${id}`, regularPrice: price, salePrice: '',
+    saleFrom: '', saleTo: '', manageStock: false, stockQuantity: '', stockStatus: 'instock',
+    backorders: 'no', lowStockAmount: '', description: '', imageId: 0, attributes,
+    name: `Variation ${id}`, summary, image: null, isOnSale: false, activePrice: Number(price),
+    version: `170000${id}:n`, stockFromParent: false,
+    customFields: [], customFieldSections: [], customFieldValues: {}, customFieldMedia: {},
+  };
+}
+
 let products = buildProducts();
+let attributes = buildAttributes();
+let variations = buildVariations();
+let nextVariationId = 9100;
 let photos = buildPhotos();
 let nextId = 500;
 let nextPhotoId = 950;
@@ -180,6 +227,7 @@ function customValuesFor(p) {
 function withPhotos(p) {
   return {
     ...p,
+    attributes: attributes[p.id] || [],
     customFields: CUSTOM_FIELDS,
     customFieldSections: CUSTOM_SECTIONS,
     customFieldValues: customValuesFor(p),
@@ -187,6 +235,10 @@ function withPhotos(p) {
     image: photos.find(photo => photo.id === p.imageId) || null,
     gallery: (p.galleryIds || []).map(id => photos.find(photo => photo.id === id)).filter(Boolean),
   };
+}
+
+function signatureOf(combination, sets) {
+  return sets.map(set => `${set.name}=${combination[set.name] || ''}`).sort().join('|');
 }
 
 function toRow(p) {
@@ -217,6 +269,7 @@ function handle(method, path, query, body) {
         { value: 'instock', label: 'In stock' }, { value: 'lowstock', label: 'Low stock' },
         { value: 'outofstock', label: 'Out of stock' }, { value: 'onbackorder', label: 'On backorder' },
       ],
+      attributeVocabulary: VOCABULARY,
       stockStatuses: STOCK_STATUSES, backorders: BACKORDERS, blank: BLANK,
     } } };
   }
@@ -370,6 +423,164 @@ function handle(method, path, query, body) {
     return { status: 200, payload: { data: withPhotos(created) } };
   }
 
+  const attributeRoute = path.match(/^products\/(\d+)\/attributes$/);
+
+  if (attributeRoute) {
+    const id = Number(attributeRoute[1]);
+
+    if (method === 'GET') {
+      return { status: 200, payload: { data: { attributes: attributes[id] || [], vocabulary: VOCABULARY } } };
+    }
+
+    if (method === 'PATCH' || method === 'PUT') {
+      const submitted = Array.isArray(body.attributes) ? body.attributes : [];
+
+      // Mirrors AttributeWriter: an option set the variations are built from
+      // cannot be taken away or switched off for variations.
+      const inUse = new Set();
+      (variations[id] || []).forEach(v => Object.keys(v.attributes).forEach(k => {
+        if (v.attributes[k]) inUse.add(k);
+      }));
+
+      const blocked = (attributes[id] || [])
+        .filter(existing => existing.variation && inUse.has(existing.name))
+        .filter(existing => {
+          const kept = submitted.find(entry => entry.name === existing.name);
+          return !kept || !kept.variation;
+        })
+        .map(existing => existing.label);
+
+      if (blocked.length) {
+        return { status: 409, payload: { code: 'kzsm_attribute_in_use',
+          message: `The options for ${blocked.join(', ')} are still being used by this product's variations. Delete those variations first, or leave the options in place.`,
+          data: { status: 409 } } };
+      }
+
+      // Mirrors AttributeWriter: a shared set only takes values the store has.
+      const fields = {};
+      submitted.forEach(entry => {
+        const shared = VOCABULARY.find(v => v.name === entry.name);
+        if (!shared) return;
+        (entry.options || []).forEach(value => {
+          if (!shared.options.some(o => o.value === value)) {
+            fields.attributes = `“${value}” is not one of the values this option set offers.`;
+          }
+        });
+      });
+
+      if (Object.keys(fields).length) {
+        return { status: 422, payload: { code: 'kzsm_invalid_attributes', message: 'Please check the options and try again.', data: { status: 422, fields } } };
+      }
+
+      attributes[id] = submitted.map((entry, position) => {
+        const shared = VOCABULARY.find(v => v.name === entry.name);
+        return {
+          id: shared ? shared.id : 0,
+          name: entry.name,
+          label: shared ? shared.label : entry.name,
+          taxonomy: Boolean(shared),
+          position,
+          visible: Boolean(entry.visible),
+          variation: Boolean(entry.variation),
+          options: (entry.options || []).map(value => {
+            const known = shared && shared.options.find(o => o.value === value);
+            return known ? { ...known } : { value, label: value };
+          }),
+        };
+      });
+
+      return { status: 200, payload: { data: { attributes: attributes[id], vocabulary: VOCABULARY } } };
+    }
+  }
+
+  const generateRoute = path.match(/^products\/(\d+)\/variations\/generate$/);
+
+  if (generateRoute && method === 'POST') {
+    const id = Number(generateRoute[1]);
+    const sets = (attributes[id] || []).filter(a => a.variation && a.options.length);
+
+    if (!sets.length) {
+      return { status: 400, payload: { code: 'kzsm_no_variation_attributes',
+        message: 'Mark at least one option set as “used for variations”, and give it some values, before creating variations.',
+        data: { status: 400 } } };
+    }
+
+    let combinations = [{}];
+    sets.forEach(set => {
+      const next = [];
+      combinations.forEach(c => set.options.forEach(o => next.push({ ...c, [set.name]: o.value })));
+      combinations = next;
+    });
+
+    const existingKeys = new Set((variations[id] || []).map(v => signatureOf(v.attributes, sets)));
+    let created = 0;
+
+    combinations.forEach(combination => {
+      if (existingKeys.has(signatureOf(combination, sets))) return;
+      const summary = sets.map(set => {
+        const option = set.options.find(o => o.value === combination[set.name]);
+        return `${set.label}: ${option ? option.label : combination[set.name]}`;
+      }).join(', ');
+      variations[id] = variations[id] || [];
+      variations[id].push(variationRecord(nextVariationId++, id, combination, summary, '0.00'));
+      created += 1;
+    });
+
+    return { status: 200, payload: { data: { created, existing: combinations.length - created } } };
+  }
+
+  const variationRoute = path.match(/^products\/(\d+)\/variations(?:\/(\d+))?$/);
+
+  if (variationRoute) {
+    const id = Number(variationRoute[1]);
+    const variationId = variationRoute[2] ? Number(variationRoute[2]) : 0;
+    const list = variations[id] || [];
+
+    if (!variationId && method === 'GET') {
+      return { status: 200, payload: {
+        data: list,
+        meta: { attributes: attributes[id] || [], blank: {}, limits: { maxVariations: 200, maxGenerated: 100 } },
+      } };
+    }
+
+    if (variationId) {
+      const index = list.findIndex(v => v.id === variationId);
+
+      if (index === -1) {
+        return { status: 404, payload: { code: 'kzsm_variation_not_found', message: 'We could not find that variation.', data: { status: 404 } } };
+      }
+
+      if (method === 'PATCH' || method === 'PUT') {
+        if (body.version && body.version !== list[index].version) {
+          return { status: 409, payload: { code: 'kzsm_variation_conflict',
+            message: 'This variation was changed somewhere else while you were editing it. Reload to see the current values.',
+            data: { status: 409 } } };
+        }
+
+        const errors = {};
+        const regular = 'regularPrice' in body ? body.regularPrice : list[index].regularPrice;
+        if ('salePrice' in body && body.salePrice !== '' && Number(body.salePrice) >= Number(regular)) {
+          errors.salePrice = 'The sale price must be lower than the regular price.';
+        }
+        if (Object.keys(errors).length) {
+          return { status: 422, payload: { code: 'kzsm_invalid_variation', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+        }
+
+        const updated = { ...list[index] };
+        Object.keys(body).forEach(key => { if (key !== 'version' && key !== 'customFields') updated[key] = body[key]; });
+        updated.version = String(Number(updated.version.split(':')[0]) + 1) + ':n';
+        list[index] = updated;
+
+        return { status: 200, payload: { data: updated } };
+      }
+
+      if (method === 'DELETE') {
+        list.splice(index, 1);
+        return { status: 200, payload: { data: { id: variationId, deleted: true } } };
+      }
+    }
+  }
+
   if (path === 'media' && method === 'GET') {
     const search = String(query.get('search') || '').toLowerCase();
     const matching = search
@@ -408,6 +619,14 @@ function handle(method, path, query, body) {
   return null;
 }
 
-function reset() { products = buildProducts(); photos = buildPhotos(); nextId = 500; nextPhotoId = 950; }
+function reset() {
+  products = buildProducts();
+  photos = buildPhotos();
+  attributes = buildAttributes();
+  variations = buildVariations();
+  nextId = 500;
+  nextPhotoId = 950;
+  nextVariationId = 9100;
+}
 
 module.exports = { handle, reset };

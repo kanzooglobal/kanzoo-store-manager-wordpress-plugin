@@ -2224,6 +2224,55 @@
 	font-size: var(--kzsm-text-sm);
 }
 
+
+/* ---------------------------------------------------------------------------
+   Options and variations
+   --------------------------------------------------------------------------- */
+
+/*
+ * A two-column field grid. `.kzsm-grid` fits as many columns as it can, which
+ * is right for statistic tiles and wrong for a row of paired fields: a price
+ * and its sale price belong beside each other and nowhere else.
+ */
+.kzsm-grid--2 {
+	grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+/*
+ * Each variation saves itself, so its save bar belongs inside its card rather
+ * than stuck to the bottom of the window. Twenty sticky bars would be twenty
+ * claims on the same strip of screen.
+ */
+.kzsm-savebar--inline {
+	position: static;
+	margin: var(--kzsm-space-2) 0 0;
+	padding: var(--kzsm-space-3) 0 0;
+	background: none;
+	backdrop-filter: none;
+	border-top: 1px solid var(--kzsm-border);
+	justify-content: flex-end;
+}
+
+.kzsm-savebar--inline .kzsm-savebar__state {
+	margin-inline-end: auto;
+	font-size: var(--kzsm-text-sm);
+	color: var(--kzsm-text-muted);
+}
+
+/* A plain row of buttons, wrapping on a narrow screen. */
+.kzsm-button-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-2);
+}
+
+.kzsm-card__badges {
+	display: flex;
+	align-items: center;
+	gap: var(--kzsm-space-3);
+	flex-wrap: wrap;
+}
+
 @media (forced-colors: active) {
 	.kzsm-button,
 	.kzsm-card,

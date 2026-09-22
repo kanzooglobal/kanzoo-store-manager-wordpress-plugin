@@ -1,0 +1,614 @@
+/**
+ * The variations a product comes in.
+ *
+ * Each variation is edited in place and saved on its own. A screen with twenty
+ * variations and one Save button is a screen where a mistake in one row loses
+ * the work in the other nineteen, and where nothing tells you which row the
+ * error came from. So each row saves itself, reports its own errors, and
+ * carries its own version token — a variation's stock can move through a sale
+ * while this screen is open, and a save built on the older number would undo it.
+ */
+
+import { el, icon, replaceChildren } from '../core/dom.js';
+import { sprintf } from '../core/format.js';
+import { ApiError } from '../core/api.js';
+import { getCatalogOptions } from '../core/catalog.js';
+import {
+	alert,
+	badge,
+	button,
+	card,
+	emptyState,
+	field,
+	input,
+	inputGroup,
+	section,
+	select,
+	setBusy,
+	setFieldError,
+	textarea,
+	toggle,
+} from '../ui/components.js';
+import { confirmDialog } from '../ui/modal.js';
+import { pickImages } from '../ui/media-picker.js';
+import { buildCustomFields, setCustomFieldError } from './custom-fields.js';
+
+const EDITABLE = [
+	'enabled',
+	'sku',
+	'regularPrice',
+	'salePrice',
+	'saleFrom',
+	'saleTo',
+	'manageStock',
+	'stockQuantity',
+	'stockStatus',
+	'backorders',
+	'lowStockAmount',
+	'description',
+	'imageId',
+];
+
+/**
+ * The product id in a path like `/products/12/variations`.
+ *
+ * @param {string} path Current path.
+ *
+ * @return {number} Product id, or 0.
+ */
+function productIdFrom( path ) {
+	const match = /^\/products\/([1-9]\d*)\/variations$/.exec( path );
+
+	return match ? Number( match[ 1 ] ) : 0;
+}
+
+/**
+ * Whether two values are the same for diffing purposes.
+ *
+ * @param {*} a First value.
+ * @param {*} b Second value.
+ *
+ * @return {boolean} True when they match.
+ */
+function same( a, b ) {
+	return String( a ?? '' ) === String( b ?? '' );
+}
+
+export default {
+	/**
+	 * The page title.
+	 *
+	 * @param {Object} strings Translated text.
+	 *
+	 * @return {string} Title.
+	 */
+	title( strings ) {
+		return strings.variationsTitle;
+	},
+
+	/**
+	 * Build the page.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Promise<Node>} Page content.
+	 */
+	async render( context ) {
+		const { api, strings, router, toasts, shell, signal } = context;
+		const currency = ( context.bootstrap.currency && context.bootstrap.currency.symbol ) || '';
+		const productId = productIdFrom( context.path );
+		const catalogue = await getCatalogOptions( api, signal );
+
+		const [ product, listed ] = await Promise.all( [
+			api.get( `products/${ productId }`, {}, { signal } ),
+			api.request( `products/${ productId }/variations`, { method: 'GET', signal, envelope: true } ),
+		] );
+
+		shell.setTitle( product.name || strings.variationsTitle );
+
+		let variations = listed.data || [];
+		const meta = listed.meta || {};
+		const attributes = ( meta.attributes || [] ).filter( ( attribute ) => attribute.variation );
+		const limits = meta.limits || {};
+
+		const listSlot = el( 'div', { class: 'kzsm-stack' } );
+		const noticeSlot = el( 'div' );
+
+		/**
+		 * Reload the list from the server.
+		 */
+		const reload = async () => {
+			const fresh = await api.request( `products/${ productId }/variations`, { method: 'GET', envelope: true } );
+
+			variations = fresh.data || [];
+			draw();
+		};
+
+		/**
+		 * Redraw every row.
+		 */
+		const draw = () => {
+			if ( variations.length === 0 ) {
+				replaceChildren(
+					listSlot,
+					card( {
+						body: emptyState( {
+							iconName: 'products',
+							title: strings.noVariationsTitle,
+							text: attributes.length ? strings.noVariationsText : strings.noVariationAttributesText,
+							action: attributes.length
+								? button( { label: strings.createVariations, variant: 'primary', iconName: 'plus', onClick: () => generate() } )
+								: button( {
+									label: strings.manageOptionSets,
+									variant: 'secondary',
+									href: router.href( `/products/${ productId }/options` ),
+									path: `/products/${ productId }/options`,
+								} ),
+						} ),
+					} )
+				);
+
+				return;
+			}
+
+			replaceChildren( listSlot, variations.map( ( variation ) => row( variation ) ) );
+		};
+
+		/**
+		 * One editable variation.
+		 *
+		 * @param {Object} record Variation record.
+		 *
+		 * @return {Node} Card.
+		 */
+		const row = ( record ) => {
+			const draft = {};
+
+			EDITABLE.forEach( ( key ) => {
+				draft[ key ] = record[ key ];
+			} );
+
+			let baseline = { ...draft };
+			let image = record.image;
+			const controls = {};
+			const errorSlot = el( 'div' );
+			const busy = { saving: false };
+
+			const custom = buildCustomFields( context, record, () => markDirty() );
+			const customBaseline = { ...( record.customFieldValues || {} ) };
+
+			const saveButton = button( {
+				label: strings.saveChanges,
+				variant: 'primary',
+				onClick: () => save(),
+			} );
+
+			const stateNode = el( 'span', { class: 'kzsm-savebar__state' }, strings.allChangesSaved );
+
+			/**
+			 * Whether this row holds unsaved work.
+			 *
+			 * @return {boolean} True when something changed.
+			 */
+			const isDirty = () =>
+				EDITABLE.some( ( key ) => ! same( draft[ key ], baseline[ key ] ) )
+				|| Object.keys( custom.values ).some( ( key ) => ! same( custom.values[ key ], customBaseline[ key ] ) );
+
+			/**
+			 * Reflect the row's state in its save bar.
+			 */
+			const markDirty = () => {
+				const dirty = isDirty();
+
+				stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
+				saveButton.disabled = ! dirty || busy.saving;
+			};
+
+			/**
+			 * Record a change.
+			 *
+			 * @param {string} key   Field key.
+			 * @param {*}      value New value.
+			 */
+			const change = ( key, value ) => {
+				draft[ key ] = value;
+				markDirty();
+			};
+
+			/**
+			 * Build a text-like control bound to a field.
+			 *
+			 * @param {string} key     Field key.
+			 * @param {Object} options Input attributes.
+			 *
+			 * @return {HTMLElement} Control.
+			 */
+			const bind = ( key, options = {} ) => {
+				const control = input( { id: `kzsm-v${ record.id }-${ key }`, value: draft[ key ] ?? '', ...options } );
+
+				control.addEventListener( 'input', () => change( key, control.value ) );
+				controls[ key ] = control;
+
+				return control;
+			};
+
+			const imageSlot = el( 'div', { class: 'kzsm-photo' } );
+
+			/**
+			 * Redraw this variation's photo and its controls.
+			 */
+			const drawImage = () => {
+				replaceChildren(
+					imageSlot,
+					image
+						? el( 'div', { class: 'kzsm-photo__frame' }, el( 'img', { src: image.preview || image.url, alt: image.alt || '' } ) )
+						: el(
+							'div',
+							{ class: 'kzsm-photo__frame kzsm-photo__frame--empty' },
+							icon( 'image' ),
+							el( 'span', {}, strings.usesMainPhoto )
+						),
+					el(
+						'div',
+						{ class: 'kzsm-photo__actions' },
+						button( {
+							label: image ? strings.replacePhoto : strings.choosePhoto,
+							variant: 'secondary',
+							iconName: 'image',
+							onClick: async () => {
+								const picked = await pickImages( context );
+
+								if ( picked ) {
+									image = picked[ 0 ];
+									change( 'imageId', image.id );
+									drawImage();
+								}
+							},
+						} ),
+						image
+							? button( {
+								label: strings.removePhoto,
+								variant: 'ghost',
+								iconName: 'close',
+								onClick: () => {
+									image = null;
+									change( 'imageId', 0 );
+									drawImage();
+								},
+							} )
+							: null
+					)
+				);
+			};
+
+			drawImage();
+
+			const stockFields = el( 'div', { class: 'kzsm-grid kzsm-grid--2' } );
+
+			/**
+			 * Show the stock controls that actually apply.
+			 */
+			const drawStock = () => {
+				replaceChildren(
+					stockFields,
+					draft.manageStock
+						? [
+							field( {
+								id: `kzsm-v${ record.id }-stockQuantity`,
+								label: strings.stockQuantity,
+								control: bind( 'stockQuantity', { type: 'number', step: '1' } ),
+							} ),
+							field( {
+								id: `kzsm-v${ record.id }-lowStockAmount`,
+								label: strings.lowStockThreshold,
+								control: bind( 'lowStockAmount', { type: 'number', step: '1', min: '0' } ),
+								optional: true,
+								optionalLabel: strings.optionalLabel,
+							} ),
+							field( {
+								id: `kzsm-v${ record.id }-backorders`,
+								label: strings.whenOutOfStock,
+								control: ( () => {
+									const control = select( {
+										id: `kzsm-v${ record.id }-backorders`,
+										value: draft.backorders,
+										choices: catalogue.backorders,
+										onChange: ( value ) => change( 'backorders', value ),
+									} );
+
+									controls.backorders = control;
+
+									return control;
+								} )(),
+							} ),
+						]
+						: field( {
+							id: `kzsm-v${ record.id }-stockStatus`,
+							label: strings.availability,
+							control: ( () => {
+								const control = select( {
+									id: `kzsm-v${ record.id }-stockStatus`,
+									value: draft.stockStatus,
+									choices: catalogue.stockStatuses,
+									onChange: ( value ) => change( 'stockStatus', value ),
+								} );
+
+								controls.stockStatus = control;
+
+								return control;
+							} )(),
+						} )
+				);
+			};
+
+			drawStock();
+
+			/**
+			 * Save this row alone.
+			 */
+			const save = async () => {
+				if ( busy.saving ) {
+					return;
+				}
+
+				busy.saving = true;
+				setBusy( saveButton, true );
+				replaceChildren( errorSlot );
+				form.querySelectorAll( '.kzsm-field' ).forEach( ( node ) => setFieldError( node, '' ) );
+
+				const body = { version: record.version };
+
+				EDITABLE.forEach( ( key ) => {
+					if ( ! same( draft[ key ], baseline[ key ] ) ) {
+						body[ key ] = draft[ key ];
+					}
+				} );
+
+				const customChanges = {};
+
+				Object.keys( custom.values ).forEach( ( key ) => {
+					if ( ! same( custom.values[ key ], customBaseline[ key ] ) ) {
+						customChanges[ key ] = custom.values[ key ];
+					}
+				} );
+
+				if ( Object.keys( customChanges ).length > 0 ) {
+					body.customFields = customChanges;
+				}
+
+				try {
+					const saved = await api.patch( `products/${ productId }/variations/${ record.id }`, body );
+
+					Object.assign( record, saved );
+					EDITABLE.forEach( ( key ) => {
+						draft[ key ] = saved[ key ];
+					} );
+					baseline = { ...draft };
+					Object.keys( custom.values ).forEach( ( key ) => {
+						customBaseline[ key ] = ( saved.customFieldValues || {} )[ key ];
+					} );
+
+					markDirty();
+					toasts.success( strings.variationSaved );
+				} catch ( error ) {
+					if ( error instanceof ApiError && error.status === 409 ) {
+						replaceChildren(
+							errorSlot,
+							alert( { tone: 'warning', title: strings.conflictTitle, text: error.message } )
+						);
+					} else if ( error instanceof ApiError && Object.keys( error.fields ).length > 0 ) {
+						Object.keys( error.fields ).forEach( ( key ) => {
+							const control = controls[ key ];
+							const node = control && control.isConnected ? control.closest( '.kzsm-field' ) : null;
+
+							if ( node ) {
+								setFieldError( node, error.fields[ key ] );
+							} else if ( ! setCustomFieldError( custom.controls, key, error.fields[ key ] ) ) {
+								replaceChildren(
+									errorSlot,
+									alert( { tone: 'danger', title: strings.checkFields, text: error.fields[ key ] } )
+								);
+							}
+						} );
+					} else {
+						replaceChildren(
+							errorSlot,
+							alert( { tone: 'danger', title: strings.couldNotSave, text: error.message || strings.genericError } )
+						);
+					}
+				} finally {
+					busy.saving = false;
+					setBusy( saveButton, false );
+					markDirty();
+				}
+			};
+
+			/**
+			 * Remove this variation.
+			 */
+			const remove = async () => {
+				const confirmed = await confirmDialog( {
+					title: strings.removeVariation,
+					text: strings.removeVariationText,
+					confirmLabel: strings.remove,
+					cancelLabel: strings.cancel,
+					destructive: true,
+				} );
+
+				if ( ! confirmed ) {
+					return;
+				}
+
+				try {
+					await api.request( `products/${ productId }/variations/${ record.id }`, { method: 'DELETE' } );
+					toasts.success( strings.variationRemoved );
+					await reload();
+				} catch ( error ) {
+					toasts.error( error.message || strings.genericError );
+				}
+			};
+
+			const form = el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				errorSlot,
+				record.stockFromParent
+					? alert( { tone: 'info', title: strings.stockFromParentTitle, text: strings.stockFromParentText } )
+					: null,
+				el(
+					'div',
+					{ class: 'kzsm-grid kzsm-grid--2' },
+					field( {
+						id: `kzsm-v${ record.id }-sku`,
+						label: strings.sku,
+						control: bind( 'sku', { autocomplete: 'off' } ),
+						optional: true,
+						optionalLabel: strings.optionalLabel,
+					} ),
+					field( {
+						id: `kzsm-v${ record.id }-regularPrice`,
+						label: strings.regularPrice,
+						control: inputGroup( currency, bind( 'regularPrice', { inputmode: 'decimal' } ) ),
+					} ),
+					field( {
+						id: `kzsm-v${ record.id }-salePrice`,
+						label: strings.salePrice,
+						control: inputGroup( currency, bind( 'salePrice', { inputmode: 'decimal' } ) ),
+						optional: true,
+						optionalLabel: strings.optionalLabel,
+					} ),
+					field( {
+						id: `kzsm-v${ record.id }-saleFrom`,
+						label: strings.saleStarts,
+						control: bind( 'saleFrom', { type: 'date' } ),
+						optional: true,
+						optionalLabel: strings.optionalLabel,
+					} ),
+					field( {
+						id: `kzsm-v${ record.id }-saleTo`,
+						label: strings.saleEnds,
+						control: bind( 'saleTo', { type: 'date' } ),
+						optional: true,
+						optionalLabel: strings.optionalLabel,
+					} )
+				),
+				toggle( {
+					id: `kzsm-v${ record.id }-manageStock`,
+					label: strings.trackStock,
+					description: strings.trackStockHelp,
+					checked: Boolean( draft.manageStock ),
+					onChange: ( on ) => {
+						change( 'manageStock', on );
+						drawStock();
+					},
+				} ),
+				stockFields,
+				field( {
+					id: `kzsm-v${ record.id }-description`,
+					label: strings.variationDescription,
+					control: ( () => {
+						const control = textarea( {
+							id: `kzsm-v${ record.id }-description`,
+							value: draft.description || '',
+							rows: 3,
+						} );
+
+						control.addEventListener( 'input', () => change( 'description', control.value ) );
+						controls.description = control;
+
+						return control;
+					} )(),
+					help: strings.variationDescriptionHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				imageSlot,
+				custom.sections,
+				el(
+					'div',
+					{ class: 'kzsm-savebar kzsm-savebar--inline' },
+					stateNode,
+					button( { label: strings.remove, variant: 'ghost', iconName: 'trash', onClick: remove } ),
+					saveButton
+				)
+			);
+
+			markDirty();
+
+			return card( {
+				title: record.summary || strings.anyCombination,
+				actions: el(
+					'div',
+					{ class: 'kzsm-card__badges' },
+					record.enabled ? badge( strings.available, 'success', true ) : badge( strings.unavailable, '', true ),
+					toggle( {
+						id: `kzsm-v${ record.id }-enabled`,
+						label: strings.availableForSale,
+						checked: Boolean( draft.enabled ),
+						onChange: ( on ) => change( 'enabled', on ),
+					} )
+				),
+				body: form,
+			} );
+		};
+
+		/**
+		 * Create every missing combination.
+		 */
+		const generate = async () => {
+			replaceChildren( noticeSlot );
+
+			try {
+				const result = await api.post( `products/${ productId }/variations/generate`, {} );
+
+				await reload();
+
+				toasts.success(
+					result.created > 0
+						? sprintf( strings.variationsCreated, result.created )
+						: strings.variationsAlreadyThere
+				);
+			} catch ( error ) {
+				replaceChildren(
+					noticeSlot,
+					alert( { tone: 'warning', title: strings.couldNotCreate, text: error.message || strings.genericError } )
+				);
+			}
+		};
+
+		draw();
+
+		const backlink = el(
+			'a',
+			{ class: 'kzsm-backlink', href: router.href( `/products/${ productId }` ), dataset: { path: `/products/${ productId }` } },
+			icon( 'chevron-left', 'kzsm-icon--sm' ),
+			strings.backToProduct
+		);
+
+		return el(
+			'div',
+			{ class: 'kzsm-page' },
+			backlink,
+			noticeSlot,
+			el(
+				'div',
+				{ class: 'kzsm-toolbar' },
+				el(
+					'p',
+					{ class: 'kzsm-toolbar__count', role: 'status' },
+					sprintf( strings.variationCount, variations.length, limits.maxVariations || 0 )
+				),
+				button( {
+					label: strings.manageOptionSets,
+					variant: 'secondary',
+					href: router.href( `/products/${ productId }/options` ),
+					path: `/products/${ productId }/options`,
+				} ),
+				attributes.length
+					? button( { label: strings.createMissingVariations, variant: 'primary', iconName: 'plus', onClick: () => generate() } )
+					: null
+			),
+			section( { title: strings.variationsTitle, body: listSlot } )
+		);
+	},
+};

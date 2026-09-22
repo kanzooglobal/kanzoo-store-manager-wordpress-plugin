@@ -820,6 +820,43 @@ export default {
 		renderFeatured();
 		renderGallery();
 
+		/*
+		 * Options and variations get their own screens rather than another
+		 * panel here. Each replaces a whole list on save and has failure modes
+		 * this form does not, and the editor is already long.
+		 */
+		const optionsCard = ! isNew
+			? card( {
+				body: el(
+					'div',
+					{ class: 'kzsm-fieldset' },
+					el(
+						'p',
+						{ class: 'kzsm-help' },
+						'variable' === baseline.type ? strings.optionsLinkVariableHelp : strings.optionsLinkHelp
+					),
+					el(
+						'div',
+						{ class: 'kzsm-button-row' },
+						button( {
+							label: strings.manageOptionSets,
+							variant: 'secondary',
+							href: router.href( `/products/${ baseline.id }/options` ),
+							path: `/products/${ baseline.id }/options`,
+						} ),
+						'variable' === baseline.type
+							? button( {
+								label: strings.manageVariations,
+								variant: 'secondary',
+								href: router.href( `/products/${ baseline.id }/variations` ),
+								path: `/products/${ baseline.id }/variations`,
+							} )
+							: null
+					)
+				),
+			} )
+			: null;
+
 		const photosCard = card( {
 			body: el(
 				'div',
@@ -956,6 +993,7 @@ export default {
 				'div',
 				{ class: 'kzsm-editor__side' },
 				section( { title: strings.sectionPublishing, body: publishingCard } ),
+				optionsCard ? section( { title: strings.sectionOptions, body: optionsCard } ) : null,
 				section( { title: strings.sectionPhotos, body: photosCard } ),
 				section( { title: strings.sectionOrganization, body: organizationCard } )
 			)

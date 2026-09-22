@@ -126,6 +126,28 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
 
+### Option sets and variations
+
+| Case | Expected |
+| --- | --- |
+| Open a variable product and press Edit option sets | The product's sets are listed, shared ones marked as shared |
+| Add a value to a shared set | Only the store's existing values are offered — there is no text box |
+| Save, then check the product in wp-admin | The same sets and values, in the same order |
+| Remove a set the variations are built from | Refused, naming the set; the variations are untouched |
+| Switch that set off for variations instead | Refused the same way |
+| Remove a set no variation uses, and save | It goes; your store keeps the shared set for other products |
+| Create a set of your own, add values, save | Stored as a custom attribute — check `_product_attributes` in wp-admin |
+| Press Create missing variations | One variation per combination, none duplicated |
+| Press it again | Nothing is created, and no existing price is reset |
+| Mark four sets of five values for variations, then generate | Refused with the number of combinations, and nothing is created |
+| Edit one variation's price and save | Only that variation changes — check the others in wp-admin |
+| Edit a variation in two tabs and save both | The second is refused with "changed somewhere else" |
+| Sell a variation through the storefront, then save a stock change from an open screen | Refused rather than overwriting the sale |
+| Give a variation its own photo | The storefront shows it when that combination is chosen |
+| Remove a variation | Gone from the store straight away; the parent's price range updates |
+| Turn a variation off | It stays in the list, and customers can no longer buy that combination |
+| Set stock counting on the parent, then open a variation | The variation says its stock comes from the product |
+
 ### Photographs and extra fields
 
 | Case | Expected |

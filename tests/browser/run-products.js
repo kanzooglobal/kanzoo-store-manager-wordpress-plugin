@@ -407,6 +407,117 @@ const pass = (m) => results.push(['ok  ', m]);
     ? pass('a custom field error is shown against that field')
     : fail('batch error was ' + JSON.stringify(batchFieldError) + ' / ' + JSON.stringify(batchError));
 
+  // ---- Option sets ----
+  // Product 103 is variable, with a shared colour set used for variations and
+  // a custom finish set that is not.
+  await page.goto(BASE + '/manage/products/103/options/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-card', { timeout: 6000 });
+
+  const setTitles = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
+  setTitles.includes('Colour') && setTitles.includes('Finish')
+    ? pass('both kinds of option set are listed') : fail('option sets were ' + JSON.stringify(setTitles));
+
+  // A shared set offers the store's values from a dropdown, never a text box:
+  // typing a new value there would add it to the whole catalogue, and the
+  // endpoint refuses it, so offering the box would offer something that fails.
+  const sharedHasSelect = await page.isVisible('#kzsm-add-value-pa_colour');
+  const sharedHasTextBox = await page.$$eval('#kzsm-add-value-pa_colour', (n) => n.map((x) => x.tagName));
+  sharedHasSelect && sharedHasTextBox[0] === 'SELECT'
+    ? pass('a shared set offers the store values, not a free text box')
+    : fail('shared control was ' + JSON.stringify(sharedHasTextBox));
+
+  const ownIsTextBox = await page.$$eval('#kzsm-add-value-Finish', (n) => n.map((x) => x.tagName));
+  ownIsTextBox[0] === 'INPUT' ? pass('a product’s own set takes free text') : fail('own control was ' + JSON.stringify(ownIsTextBox));
+
+  // Adding one of the store's remaining values works and is not yet saved.
+  const colourValuesBefore = (await page.$$('.kzsm-card:first-of-type .kzsm-chip')).length;
+  await page.selectOption('#kzsm-add-value-pa_colour', 'moss');
+  await page.waitForTimeout(200);
+  const colourValuesAfter = (await page.$$('.kzsm-card:first-of-type .kzsm-chip')).length;
+  colourValuesAfter === colourValuesBefore + 1
+    ? pass('a value can be added to a shared set') : fail(`values went ${colourValuesBefore} -> ${colourValuesAfter}`);
+
+  // The whole list is sent on save, because WooCommerce replaces it wholesale.
+  let optionsBody = null;
+  await page.route('**/v1/products/103/attributes', async (route) => {
+    if (route.request().method() === 'PATCH') optionsBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  optionsBody && optionsBody.attributes && optionsBody.attributes.length === 2
+    && optionsBody.attributes[0].options.includes('moss')
+    ? pass('saving sends every option set, not only the changed one')
+    : fail('options body was ' + JSON.stringify(optionsBody));
+
+  // Removing a set the variations are built from is refused, and the reason is
+  // put on the page rather than in a toast, because it needs reading.
+  await page.click('.kzsm-card:first-of-type .kzsm-card__header .kzsm-icon-button');
+  await page.waitForSelector('.kzsm-modal');
+  await page.click('.kzsm-modal__actions .kzsm-button--danger');
+  await page.waitForTimeout(300);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/103/attributes');
+
+  const refusal = await page.textContent('.kzsm-alert--warning').catch(() => '');
+  refusal.includes('still being used')
+    ? pass('an option set the variations use cannot be removed')
+    : fail('refusal text was ' + JSON.stringify(refusal));
+
+  // ---- Variations ----
+  await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-card', { timeout: 6000 });
+
+  const variationTitles = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
+  variationTitles.length === 2 && variationTitles[0].includes('Indigo')
+    ? pass('each variation is listed by its combination') : fail('variations were ' + JSON.stringify(variationTitles));
+
+  // Each row saves itself: a mistake in one must not lose the others' work.
+  const saveButtons = (await page.$$('.kzsm-savebar--inline .kzsm-button--primary')).length;
+  saveButtons === 2 ? pass('every variation has its own save') : fail('found ' + saveButtons + ' save buttons');
+
+  const firstSave = page.locator('.kzsm-savebar--inline .kzsm-button--primary').first();
+  await firstSave.isDisabled() ? pass('a row with no changes cannot be saved') : fail('save was enabled on a clean row');
+
+  await page.fill('#kzsm-v9001-regularPrice', '31.50');
+  await page.waitForTimeout(200);
+  await firstSave.isDisabled() ? fail('save stayed disabled after an edit') : pass('editing a row enables its save');
+
+  const otherState = await page.textContent('.kzsm-card:nth-of-type(2) .kzsm-savebar__state');
+  otherState.includes('All changes saved')
+    ? pass('editing one variation leaves the others clean') : fail('the other row read ' + JSON.stringify(otherState));
+
+  let variationBody = null;
+  await page.route('**/v1/products/103/variations/9001', async (route) => {
+    if (route.request().method() === 'PATCH') variationBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await firstSave.click();
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/103/variations/9001');
+
+  variationBody && variationBody.regularPrice === '31.50' && variationBody.version
+    && !('sku' in variationBody) && !('description' in variationBody)
+    ? pass('a variation save carries only what changed, with its version')
+    : fail('variation body was ' + JSON.stringify(variationBody));
+
+  // A sale price at or above the regular price is refused against that field.
+  await page.fill('#kzsm-v9001-salePrice', '99.00');
+  await page.waitForTimeout(200);
+  await page.locator('.kzsm-savebar--inline .kzsm-button--primary').first().click();
+  await page.waitForTimeout(700);
+
+  const saleError = await page.evaluate(() => {
+    const control = document.querySelector('#kzsm-v9001-salePrice');
+    const wrapper = control && control.closest('.kzsm-field');
+    const error = wrapper && wrapper.querySelector('.kzsm-error');
+    return error && !error.hidden ? error.textContent.trim() : '';
+  });
+  saleError.includes('lower than the regular price')
+    ? pass('a variation field error lands on that field') : fail('sale error was ' + JSON.stringify(saleError));
+
   // ---- New product ----
   await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});

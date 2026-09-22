@@ -348,6 +348,47 @@ that wrote three fields and then failed on the fourth would leave the product in
 a state the person never asked for and cannot see from the screen that reported
 the error.
 
+### Attributes and variations
+
+Three WooCommerce behaviours shape `AttributeWriter` and `VariationWriter`, each
+confirmed by reading the source.
+
+`WC_Product_Attribute::get_terms()` and `get_slugs()` — the first of which the
+data store calls on every save — **create** a term through `wp_insert_term()`
+for any option they cannot match. Passing free text into a global attribute
+therefore adds values to a taxonomy the whole catalogue shares, so a typo
+becomes a colour every product can be given. Options for a global attribute are
+resolved against existing terms and refused if absent, and stored as term ids,
+which cannot be re-read as names. The presenter resolves the same way rather
+than calling `get_terms()`, because otherwise merely displaying a product would
+write to the store.
+
+`WC_Product::set_attributes()` replaces the list wholesale:
+`update_attributes()` writes `_product_attributes` from whatever the object
+holds, so a partial list deletes what it leaves out. The submitted list is
+always the complete list, and the options screen sends every set it is showing.
+
+Removing an attribute the variations are built from leaves those variations
+holding values for something that no longer exists — still present, still
+counted, and impossible for a customer to select. WooCommerce's own editor
+allows it; this one refuses and names the attribute.
+
+Generation is the portal's only bulk create. It is capped at
+`VariationWriter::MAX_GENERATED` combinations, only adds combinations that are
+missing, and never touches one that exists: pressing the button twice is easy,
+and the second press must not reset prices somebody has just typed. Over the cap
+it creates nothing rather than as many as it can, which would leave a product
+half full with no way to tell which are missing.
+
+Variation routes are nested under the product and authorised against it, with
+the variation confirmed to belong to that product separately. A variation's
+capabilities map to the product ones, so checking the variation directly answers
+a question about the wrong object.
+
+Each variation saves itself from the variations screen, carrying its own version
+token. One Save button over twenty variations is a button where a mistake in one
+row loses the work in the other nineteen and nothing says which row failed.
+
 ### Photographs
 
 `imageId` and `galleryIds` join the product's managed fields and carry ids;
@@ -486,11 +527,19 @@ nothing else. Both halves are enforced independently.
   exactly as it is, rather than risking a rich text editor rewriting somebody's
   hand-written HTML. A `richtext` custom field is likewise a text area whose
   contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
-- **Phase 3 scope.** Inventory, orders, coupons and reports are not implemented
+- **Phase 4 scope.** Inventory, orders, coupons and reports are not implemented
   yet. Their sections are not registered, so they are absent from navigation
-  rather than present and empty. Attributes and variations are Phase 4, and the
-  `variation` field scope is carried through the whole field system but has no
-  screen behind it until then.
+  rather than present and empty.
+- **No bulk edits across variations.** Setting one price on every variation at
+  once is not offered. It is the obvious next thing to want and the obvious
+  thing to get wrong: the useful version has to say what it will overwrite
+  before it does it, and a version that does not is a single press that
+  silently flattens work. Each variation is edited and saved on its own until
+  that screen exists.
+- **A variation's own attributes are set, not chosen from a grid.** Changing
+  which combination a variation covers is done on that variation. Re-keying a
+  whole product's grid of combinations is a larger operation with its own
+  failure modes, and nothing needs it yet.
 - **No revenue metrics yet.** The dashboard shows operational counts only.
   Sales, net sales, average order value and date ranges arrive in Phase 8, built
   on WooCommerce's own reporting data so the figures match what WooCommerce

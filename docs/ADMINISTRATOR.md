@@ -117,6 +117,22 @@ and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
 
+**Options and variations.** For a product that comes in several versions, your
+team can edit the option sets it offers — size, colour, finish — and then the
+variations built from them, each with its own price, stock, photo and note.
+
+Two safeguards are worth knowing about. Option sets shared across your
+catalogue can only be given values your store already has: typing a new one
+would add it to every product's list, so the portal offers a dropdown rather
+than a text box. And an option set your variations are built from cannot be
+removed while they exist, because those variations would stay in your store
+counted and unbuyable. The portal says which set is in the way.
+
+Creating variations fills in the combinations that are missing and never
+touches one that already exists, so pressing the button twice is safe. It is
+capped, so a product with a large number of possible combinations has to be
+built up rather than generated in one press.
+
 **Photographs.** Your team can set the main photo, add more, reorder them, and
 write the description a screen reader or a search engine reads. They can upload
 new pictures if their role allows it, which is the same permission WordPress
