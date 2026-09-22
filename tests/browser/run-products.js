@@ -87,6 +87,55 @@ const pass = (m) => results.push(['ok  ', m]);
   const ariaSort = await page.getAttribute('th:nth-child(2) .kzsm-sort', 'aria-sort');
   ariaSort === 'ascending' ? pass('sorted column reports aria-sort') : fail('aria-sort was ' + ariaSort);
 
+  // Price and stock are sorted by SQL clauses the plugin adds itself, because
+  // WP_Query silently drops an orderby it does not recognise rather than
+  // failing. A wrong order here looks like no sorting at all.
+  const sortByHeader = async (index) => {
+    await page.click(`th:nth-child(${index}) .kzsm-sort`);
+    await page.waitForTimeout(600);
+  };
+
+  // A cell may hold a range ("£23.20 – £58.00"), a sale price beside a struck
+  // regular one, or no price at all, so read the first figure in each and skip
+  // the cells that carry none.
+  // Ascending sorts on the bottom of a product's range and descending on the
+  // top, because a variable product is a range and "most expensive first"
+  // means the top of it. So read the first figure in a cell going up and the
+  // last going down, which is the same asymmetry WooCommerce itself applies.
+  const readPrices = (edge) =>
+    page.$$eval(
+      '.kzsm-table tbody tr td:nth-child(4)',
+      (cells, which) =>
+        cells
+          .map((cell) => {
+            // The struck-through regular price beside a sale price is not part
+            // of what the product sorts on, so take it out before reading.
+            const copy = cell.cloneNode(true);
+            copy.querySelectorAll('s').forEach((node) => node.remove());
+
+            const matches = copy.textContent.match(/[0-9][0-9,]*(\.[0-9]+)?/g);
+            if (!matches) return null;
+            const picked = which === 'last' ? matches[matches.length - 1] : matches[0];
+            return Number(picked.replace(/,/g, ''));
+          })
+          .filter((value) => value !== null),
+      edge
+    );
+
+  await sortByHeader(4);
+  const prices = await readPrices('first');
+  prices.length > 3 && prices.every((v, i) => i === 0 || prices[i - 1] <= v)
+    ? pass('sorting by price works') : fail('prices were ' + JSON.stringify(prices.slice(0, 6)));
+
+  await sortByHeader(4);
+  const pricesDesc = await readPrices('last');
+  pricesDesc.length > 3 && pricesDesc.every((v, i) => i === 0 || pricesDesc[i - 1] >= v)
+    ? pass('price sort reverses') : fail('descending prices were ' + JSON.stringify(pricesDesc.slice(0, 6)));
+
+  await sortByHeader(5);
+  const stockHeaderSort = await page.getAttribute('th:nth-child(5) .kzsm-sort', 'aria-sort');
+  stockHeaderSort === 'ascending' ? pass('stock column is sortable') : fail('stock aria-sort was ' + stockHeaderSort);
+
   // ---- Pagination ----
   const nextButton = page.locator('.kzsm-pagination__controls .kzsm-button').last();
   await nextButton.click();

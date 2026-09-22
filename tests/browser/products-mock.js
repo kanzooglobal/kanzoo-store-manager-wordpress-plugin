@@ -157,8 +157,21 @@ function handle(method, path, query, body) {
     rows.sort((a, b) => {
       let av, bv;
       if (orderby === 'title') { av = a.name; bv = b.name; }
-      else if (orderby === 'price') { av = Number(a.regularPrice); bv = Number(b.regularPrice); }
-      else if (orderby === 'sku') { av = a.sku; bv = b.sku; }
+      else if (orderby === 'price') {
+        // Mirrors WooCommerce: ascending sorts on wc_product_meta_lookup.min_price
+        // and descending on max_price, both of which hold the ACTIVE price, so a
+        // product on sale sorts by what customers actually pay. Sorting the mock
+        // by the regular price would let a real bug here hide.
+        const active = (p) => (p.isOnSale && p.salePrice ? Number(p.salePrice) : Number(p.regularPrice));
+        const max = (p) => (p.type === 'variable' ? Number(p.regularPrice) * 2 : active(p));
+        av = dir === 1 ? active(a) : max(a);
+        bv = dir === 1 ? active(b) : max(b);
+      }
+      else if (orderby === 'stock') {
+        // Mirrors the SQL: unmanaged stock is NULL and sorts first ascending.
+        av = a.stockQuantity === '' ? -Infinity : Number(a.stockQuantity);
+        bv = b.stockQuantity === '' ? -Infinity : Number(b.stockQuantity);
+      }
       else { av = a.updatedAt; bv = b.updatedAt; }
       return av < bv ? -dir : av > bv ? dir : 0;
     });
