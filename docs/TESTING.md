@@ -110,13 +110,21 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Turn stock counting on | Quantity, threshold and backorder controls appear; availability disappears |
 | Turn stock counting off and save | WooCommerce clears the quantity — confirm this is what the interface led the person to expect |
 | Add a tag that does not exist | Created and attached |
-| Remove every category and save | Categories are cleared |
+| Remove every category and save | The product is filed under the store's default category — WooCommerce substitutes it for an empty list |
 | Create a product with no category | Lands in the store's default category — WooCommerce's behaviour, not a portal bug |
 | Edit in two tabs, save both | The second save is refused with "Someone else changed this product" |
 | Open a product, sell one through the storefront, then save a stock change | Refused rather than overwriting the sale |
 | Open a variable product | Explains that options carry their own pricing; name, description, categories and status still save |
 | Open a product whose type plugin is deactivated | Save is refused, and the product's type is intact afterwards |
+| Create a product with Publish | It is published, not saved as a draft — check the status in wp-admin |
+| Create a product as a role with `edit_products` but not `publish_products` | The screen offers Save draft, not Publish, and says so |
+| Untick a category, save, then tick it again and save | The second save is refused as "nothing to save" — the set is the same even though the order is not |
+| Save as a role that may not create tags, having typed a new tag | The message naming the tag appears against the tag box, not just a toast asking you to check highlighted fields |
+| Open the actions menu on the last row of a long list, and on a one-row filtered list | Every action is on screen and clickable in both |
+| Change a filter twice in quick succession on a slow connection | The rows match the filter that is showing, never the one you replaced |
+| Sort a column, with a screen reader running | The column announces its sort direction |
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
+| Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
 | Edit, then close the tab | Browser asks before unloading |
 | A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
 

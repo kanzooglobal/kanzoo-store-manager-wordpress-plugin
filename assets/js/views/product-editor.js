@@ -80,7 +80,21 @@ window.addEventListener( 'beforeunload', ( event ) => {
  */
 function same( a, b ) {
 	if ( Array.isArray( a ) && Array.isArray( b ) ) {
-		return a.length === b.length && a.every( ( value, index ) => String( value ) === String( b[ index ] ) );
+		/*
+		 * Categories and tags are sets, not sequences: un-ticking a category
+		 * and ticking it again puts it back at the end of the array, and
+		 * comparing by position would call that a change. The editor would
+		 * then stay dirty with nothing to save, warn about leaving, and
+		 * PATCH a field the person never touched.
+		 */
+		if ( a.length !== b.length ) {
+			return false;
+		}
+
+		const left = a.map( String ).sort();
+		const right = b.map( String ).sort();
+
+		return left.every( ( value, index ) => value === right[ index ] );
 	}
 
 	return String( a ?? '' ) === String( b ?? '' );
@@ -166,6 +180,13 @@ export default {
 		const stateNode = el( 'span', {} );
 		const stateDot = el( 'span', { class: 'kzsm-dot' } );
 
+		/*
+		 * True while this render owns the screen. A save, a blur or any other
+		 * continuation that outlives the editor must not write to the shell or
+		 * to module state belonging to whatever is showing now.
+		 */
+		let showing = true;
+
 		/**
 		 * Whether anything has changed since the last successful save.
 		 *
@@ -177,6 +198,18 @@ export default {
 		 * Refresh the save bar's state indicator.
 		 */
 		const refreshState = () => {
+			/*
+			 * Chromium fires blur when the focused element is removed from the
+			 * document, so leaving the editor with text still sitting in the
+			 * tag box commits that tag during teardown -- after the router
+			 * guard has already cleared the flag. Nothing would clear it again,
+			 * and the browser would warn about unsaved work on every screen in
+			 * the portal for the rest of the session.
+			 */
+			if ( ! showing ) {
+				return;
+			}
+
 			const dirty = isDirty();
 
 			unsavedChanges = dirty;
@@ -428,6 +461,8 @@ export default {
 		// Side column
 		// ---------------------------------------------------------------
 
+		const categoryError = el( 'p', { class: 'kzsm-error', id: 'kzsm-categories-error', hidden: true } );
+
 		const categoryList = options.categories.length
 			? el(
 				'div',
@@ -508,13 +543,29 @@ export default {
 
 		tagInput.addEventListener( 'blur', commitTag );
 
+		/*
+		 * Registered so applyErrors() can find them. The server reports errors
+		 * under exactly these keys -- a tag the person may not create, a
+		 * category that has since been deleted -- and an unregistered control
+		 * means the message is dropped and the person is told to check fields
+		 * that are not highlighted.
+		 */
+		controls.tags = tagInput;
+		controls.categories = categoryList;
+
 		renderTags();
 
 		const organizationCard = card( {
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
-				el( 'div', { class: 'kzsm-field' }, el( 'span', { class: 'kzsm-label' }, strings.categories ), categoryList ),
+				el(
+					'div',
+					{ class: 'kzsm-field' },
+					el( 'span', { class: 'kzsm-label' }, strings.categories ),
+					categoryList,
+					categoryError
+				),
 				field( {
 					id: 'kzsm-tag-input',
 					label: strings.tags,
@@ -526,6 +577,14 @@ export default {
 				chipsNode
 			),
 		} );
+
+		/*
+		 * A role may hold edit_products without publish_products, in which case
+		 * the server withholds Published and Private from editableStatuses and
+		 * refuses a publish. Offer saving a draft rather than a button whose
+		 * press can only be refused.
+		 */
+		const canPublish = options.editableStatuses.some( ( choice ) => 'publish' === choice.value );
 
 		const statusSelect = select( {
 			id: 'kzsm-status',
@@ -541,7 +600,11 @@ export default {
 			'div',
 			{ class: 'kzsm-fieldset' },
 			isNew
-				? el( 'p', { class: 'kzsm-help' }, strings.newProductPublishingHelp )
+				? el(
+					'p',
+					{ class: 'kzsm-help' },
+					canPublish ? strings.newProductPublishingHelp : strings.newProductDraftHelp
+				)
 				: field( { id: 'kzsm-status', label: strings.status, control: statusSelect } ),
 			! isNew && baseline.updatedAt
 				? el(
@@ -572,18 +635,26 @@ export default {
 		 * covers pressing Enter inside a field.
 		 */
 		const primaryButton = button( {
-			label: isNew ? strings.publish : strings.update,
+			label: isNew ? ( canPublish ? strings.publish : strings.saveDraft ) : strings.update,
 			variant: 'primary',
-			onClick: () => save( {} ),
+			/*
+			 * A new product starts as a draft, so Publish has to say so
+			 * explicitly. Without the override it saved the blank record's
+			 * status and did exactly what Save draft does, while telling the
+			 * person their product was on sale.
+			 */
+			onClick: () => save( isNew ? { status: canPublish ? 'publish' : 'draft' } : {} ),
 		} );
 
-		const draftButton = isNew
-			? button( {
-				label: strings.saveDraft,
-				variant: 'secondary',
-				onClick: () => save( { status: 'draft' } ),
-			} )
-			: null;
+		// Only worth a second button when it does something the first does not.
+		const draftButton =
+			isNew && canPublish
+				? button( {
+					label: strings.saveDraft,
+					variant: 'secondary',
+					onClick: () => save( { status: 'draft' } ),
+				} )
+				: null;
 
 		const trashButton =
 			! isNew && baseline.capabilities.canDelete
@@ -673,21 +744,40 @@ export default {
 		 */
 		const applyErrors = ( fields ) => {
 			let focused = false;
+			const orphaned = [];
 
 			Object.keys( fields || {} ).forEach( ( key ) => {
 				const control = controls[ key ];
+				const fieldNode = control && control.isConnected ? control.closest( '.kzsm-field' ) : null;
 
-				if ( ! control ) {
+				/*
+				 * A message with nowhere to show is shown anyway. The status
+				 * select, for one, is never on screen while a product is being
+				 * created, yet that is exactly where the server refuses a
+				 * publish from a role that may only save drafts -- and being
+				 * told to check highlighted fields when none are highlighted
+				 * leaves no way to find out what is wrong.
+				 */
+				if ( ! fieldNode ) {
+					orphaned.push( fields[ key ] );
+
 					return;
 				}
 
-				setFieldError( control.closest( '.kzsm-field' ), fields[ key ] );
+				setFieldError( fieldNode, fields[ key ] );
 
-				if ( ! focused ) {
+				if ( ! focused && typeof control.focus === 'function' && control.matches( 'input, textarea, select' ) ) {
 					control.focus();
 					focused = true;
 				}
 			} );
+
+			if ( orphaned.length ) {
+				replaceChildren(
+					conflictSlot,
+					alert( { tone: 'warning', title: strings.checkFields, text: orphaned.join( ' ' ) } )
+				);
+			}
 		};
 
 		/*
@@ -747,6 +837,7 @@ export default {
 				unsavedChanges = false;
 
 				if ( isNew ) {
+					showing = false;
 					toasts.success( strings.productCreated );
 					router.navigate( `/products/${ saved.id }`, { replace: true, force: true } );
 
@@ -760,14 +851,32 @@ export default {
 				} );
 
 				refreshState();
-				shell.setTitle( saved.name || strings.editProductTitle );
 				toasts.success( strings.productUpdated );
+
+				/*
+				 * Only the screen that is still showing may rename the top bar.
+				 * A slow save that lands after the person has gone back to the
+				 * list would otherwise retitle the list with the product's name.
+				 */
+				if ( showing ) {
+					shell.setTitle( saved.name || strings.editProductTitle );
+				}
 			} catch ( error ) {
 				if ( error instanceof ApiError && error.status === 409 ) {
-					replaceChildren(
-						conflictSlot,
-						alert( { tone: 'warning', title: strings.conflictTitle, text: strings.conflictText } )
-					);
+					/*
+					 * The conflict alert lives in the editor. Once that is gone
+					 * the alert would be written into a detached node and the
+					 * rejected save would produce no feedback at all, so say it
+					 * in a toast instead.
+					 */
+					if ( showing ) {
+						replaceChildren(
+							conflictSlot,
+							alert( { tone: 'warning', title: strings.conflictTitle, text: strings.conflictText } )
+						);
+					} else {
+						toasts.error( strings.conflictText );
+					}
 
 					return;
 				}
@@ -809,6 +918,7 @@ export default {
 			try {
 				await api.request( `products/${ baseline.id }`, { method: 'DELETE' } );
 				unsavedChanges = false;
+				showing = false;
 				toasts.success( strings.productTrashed );
 				router.navigate( '/products', { force: true } );
 			} catch ( error ) {
@@ -820,6 +930,7 @@ export default {
 		router.setGuard( async () => {
 			if ( ! isDirty() ) {
 				unsavedChanges = false;
+				showing = false;
 
 				return true;
 			}
@@ -834,6 +945,7 @@ export default {
 
 			if ( leave ) {
 				unsavedChanges = false;
+				showing = false;
 			}
 
 			return leave;

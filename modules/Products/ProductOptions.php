@@ -75,7 +75,7 @@ final class ProductOptions {
 
 		$options = array(
 			'statuses'            => $this->statuses(),
-			'editableStatuses'    => $this->statuses(),
+			'editableStatuses'    => $this->editable_statuses(),
 			'types'               => $this->types(),
 			'categories'          => $categories['items'],
 			'categoriesTruncated' => $categories['truncated'],
@@ -153,6 +153,36 @@ final class ProductOptions {
 		}
 
 		return $choices;
+	}
+
+	/**
+	 * Statuses the editor may offer.
+	 *
+	 * An administrator may give a role `edit_products` without
+	 * `publish_products`, and ProductWriter refuses a publish from such a role.
+	 * Offering Published and Private to someone who will only be told no after
+	 * pressing Save is a choice the interface already knows is not theirs to
+	 * make, so it is not offered.
+	 *
+	 * @return array<int, array<string, string>>
+	 */
+	public function editable_statuses(): array {
+		$statuses = $this->statuses();
+
+		if ( current_user_can( 'publish_products' ) ) {
+			return $statuses;
+		}
+
+		$withheld = array( 'publish', 'private' );
+
+		return array_values(
+			array_filter(
+				$statuses,
+				static function ( array $status ) use ( $withheld ): bool {
+					return ! in_array( $status['value'], $withheld, true );
+				}
+			)
+		);
 	}
 
 	/**

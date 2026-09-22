@@ -241,9 +241,13 @@ final class ProductWriter {
 	 * Reduce a submitted body to the fields this writer manages.
 	 *
 	 * Uses array_key_exists rather than isset or empty: an empty array is a
-	 * legitimate instruction to remove every category, and null is a legitimate
+	 * legitimate instruction to remove every tag, and null is a legitimate
 	 * value. Treating "absent" and "empty" as the same thing is exactly how an
 	 * editor silently wipes the fields it did not render.
+	 *
+	 * Categories are the exception, and not one this writer creates:
+	 * WC_Product_Data_Store_CPT::update_terms() puts the store's default
+	 * category back whenever the category list is saved empty.
 	 *
 	 * @param array<string, mixed> $submitted Raw submitted body.
 	 *

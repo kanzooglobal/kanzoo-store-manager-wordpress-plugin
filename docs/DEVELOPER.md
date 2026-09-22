@@ -347,9 +347,10 @@ arbitrary metadata.
 
 Within that list, only keys actually present in the request are applied, tested
 with `array_key_exists()` against the decoded body — never `isset()` or
-`empty()`. An empty array is a legitimate instruction to remove every category,
-so treating absent and empty as the same thing is precisely how an editor wipes
-a field it never rendered. The REST write routes therefore declare almost no
+`empty()`. An empty array is a legitimate instruction to remove every tag, so
+treating absent and empty as the same thing is precisely how an editor wipes a
+field it never rendered. (Categories are the one managed field where an empty
+array does not mean empty — see below.) The REST write routes therefore declare almost no
 `args`: declaring a field would make WordPress materialise it with its default
 and destroy the distinction.
 
@@ -364,9 +365,16 @@ nothing else. Both halves are enforced independently.
   on, the stock status is derived from the quantity, so the editor hides the
   availability control in that state rather than offering one WooCommerce will
   overwrite.
-- A new product with no categories is assigned the store's default category:
-  `update_terms()` runs with `$force` on create and substitutes
-  `default_product_cat` for an empty list.
+- A product saved with no categories is filed under the store's default
+  category. `WC_Product_Data_Store_CPT::update_terms()` substitutes
+  `default_product_cat` for an empty list on *any* save that changes the
+  category list, not only on create — the `$force` flag decides whether the
+  branch runs at all, not what happens inside it — and `WC_Install::create_terms()`
+  sets that option on every store, creating "Uncategorized" if it has to. So
+  un-ticking every category and saving files the product under the default
+  category rather than clearing it, and the editor reloads with that category
+  ticked. Clearing categories outright is not something the portal can offer
+  without working around WooCommerce, which it does not do.
 - A scheduled sale is started and ended by the daily `woocommerce_scheduled_sales`
   cron event, not by re-evaluating the schedule per request. Where cron does not
   run, the price customers pay can disagree with the schedule. The editor

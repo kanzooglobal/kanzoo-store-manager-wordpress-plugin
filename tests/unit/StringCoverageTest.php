@@ -39,6 +39,27 @@ final class StringCoverageTest extends TestCase {
 	}
 
 	/**
+	 * Every string the server defines is read by the interface.
+	 *
+	 * The map is serialised into every portal page load and handed to
+	 * translators in the .pot, so a key no screen reads costs bytes on every
+	 * request and asks a person to translate text that can never appear. Four
+	 * such keys shipped before this test existed.
+	 */
+	public function test_every_string_defined_is_used_by_the_interface(): void {
+		$defined = array_keys( Strings::all() );
+		$used    = $this->strings_used_in_javascript();
+
+		$unused = array_values( array_diff( $defined, $used ) );
+
+		$this->assertSame(
+			array(),
+			$unused,
+			'These strings are defined in Strings::all() but no screen reads them: ' . implode( ', ', $unused )
+		);
+	}
+
+	/**
 	 * Every string key is a non-empty translated string.
 	 */
 	public function test_strings_are_all_non_empty(): void {
@@ -71,6 +92,11 @@ final class StringCoverageTest extends TestCase {
 			$source = (string) file_get_contents( $file->getPathname() );
 
 			if ( preg_match_all( '/(?:this\.)?strings\.([A-Za-z_][A-Za-z0-9_]*)/', $source, $matches ) ) {
+				$keys = array_merge( $keys, $matches[1] );
+			}
+
+			// A screen may also reach a key it computes, as strings[ 'key' ].
+			if ( preg_match_all( '/strings\[\s*.([A-Za-z_][A-Za-z0-9_]*).\s*\]/', $source, $matches ) ) {
 				$keys = array_merge( $keys, $matches[1] );
 			}
 		}

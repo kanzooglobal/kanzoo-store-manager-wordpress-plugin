@@ -382,7 +382,7 @@ function buildTable( context, rows, refresh ) {
 			},
 			{
 				key: 'name',
-				label: sortable( 'name', strings.columnProduct ),
+				...sortable( 'name', strings.columnProduct ),
 				wide: true,
 				render: ( row ) => nameCell( context, row ),
 			},
@@ -395,14 +395,14 @@ function buildTable( context, rows, refresh ) {
 			},
 			{
 				key: 'price',
-				label: sortable( 'price', strings.columnPrice ),
+				...sortable( 'price', strings.columnPrice ),
 				numeric: true,
 				nowrap: true,
 				render: ( row ) => priceCell( formatter, strings, row ),
 			},
 			{
 				key: 'stock',
-				label: sortable( 'stock', strings.columnStock ),
+				...sortable( 'stock', strings.columnStock ),
 				nowrap: true,
 				render: ( row ) => stockCell( strings, row ),
 			},
@@ -414,7 +414,7 @@ function buildTable( context, rows, refresh ) {
 			},
 			{
 				key: 'updatedAt',
-				label: sortable( 'updatedAt', strings.columnUpdated ),
+				...sortable( 'updatedAt', strings.columnUpdated ),
 				nowrap: true,
 				hideBelow: 'md',
 				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, formatter.date( row.updatedAt ) ),
@@ -540,13 +540,39 @@ export default {
 		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
 		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region );
 
+		/*
+		 * The newest request wins. Filtering, searching, sorting and paging all
+		 * reload the same region, and the region shows whichever response lands
+		 * last: without this, typing a second search term while the first is
+		 * still in flight can leave the table showing results for a term the
+		 * person has already replaced, with nothing to say it is stale.
+		 */
+		let current = null;
+
 		/**
 		 * Reload the results region in place.
 		 *
-		 * @param {Object} settings `rebuildToolbar` to re-render the controls,
-		 *                          `signal` for the initial render.
+		 * @param {Object} settings `rebuildToolbar` to re-render the controls.
 		 */
 		async function refresh( settings = {} ) {
+			if ( current ) {
+				current.abort();
+			}
+
+			const controller = new AbortController();
+			const leave = () => controller.abort();
+
+			current = controller;
+
+			// Leaving the screen cancels whatever the list is still waiting on.
+			if ( signal ) {
+				if ( signal.aborted ) {
+					leave();
+				} else {
+					signal.addEventListener( 'abort', leave, { once: true } );
+				}
+			}
+
 			if ( settings.rebuildToolbar ) {
 				const rebuilt = buildToolbar( context, options, ( next ) => refresh( next ) );
 
@@ -574,7 +600,7 @@ export default {
 						orderby: state.orderby,
 						order: state.order,
 					},
-					signal: settings.signal,
+					signal: controller.signal,
 					envelope: true,
 				} );
 
@@ -583,6 +609,14 @@ export default {
 					perPage: state.perPage,
 					total: data.length,
 				};
+
+				/*
+				 * The server falls back to the first page when it is asked for
+				 * one past the end, which happens whenever rows are removed
+				 * from the last page. Adopt the page it served, or the next
+				 * request would ask for the same missing page again.
+				 */
+				state.page = paging.page;
 
 				replaceChildren(
 					region,
@@ -621,11 +655,18 @@ export default {
 					} )
 				);
 			} finally {
-				region.removeAttribute( 'aria-busy' );
+				if ( signal ) {
+					signal.removeEventListener( 'abort', leave );
+				}
+
+				if ( current === controller ) {
+					current = null;
+					region.removeAttribute( 'aria-busy' );
+				}
 			}
 		}
 
-		await refresh( { signal } );
+		await refresh();
 
 		return page;
 	},

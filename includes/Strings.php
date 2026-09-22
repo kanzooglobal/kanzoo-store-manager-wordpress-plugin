@@ -118,9 +118,6 @@ final class Strings {
 			'allTypes'                    => __( 'All types', 'kanzoo-store-manager' ),
 			'allCategories'               => __( 'All categories', 'kanzoo-store-manager' ),
 			'allStock'                    => __( 'Any stock level', 'kanzoo-store-manager' ),
-			'inStock'                     => __( 'In stock', 'kanzoo-store-manager' ),
-			'lowStock'                    => __( 'Low stock', 'kanzoo-store-manager' ),
-			'onBackorder'                 => __( 'On backorder', 'kanzoo-store-manager' ),
 			'columnImage'                 => __( 'Image', 'kanzoo-store-manager' ),
 			'columnType'                  => __( 'Type', 'kanzoo-store-manager' ),
 			'columnPrice'                 => __( 'Price', 'kanzoo-store-manager' ),
@@ -148,7 +145,6 @@ final class Strings {
 			/* translators: %s: column name. */
 			'sortByColumn'                => __( 'Sort by %s', 'kanzoo-store-manager' ),
 			'noPrice'                     => __( 'No price set', 'kanzoo-store-manager' ),
-			'notTracked'                  => __( 'Not tracked', 'kanzoo-store-manager' ),
 			/* translators: %s: number of units in stock. */
 			'unitsInStock'                => __( '%s in stock', 'kanzoo-store-manager' ),
 
@@ -192,6 +188,7 @@ final class Strings {
 			'removeTag'                   => __( 'Remove %s', 'kanzoo-store-manager' ),
 			'status'                      => __( 'Status', 'kanzoo-store-manager' ),
 			'newProductPublishingHelp'    => __( 'Save this as a draft while you work on it, or publish it to put it on sale straight away.', 'kanzoo-store-manager' ),
+			'newProductDraftHelp'         => __( 'This will be saved as a draft. Someone with permission to publish can put it on sale.', 'kanzoo-store-manager' ),
 			'priceOutOfDateTitle'         => __( 'This price is out of date', 'kanzoo-store-manager' ),
 			'priceOutOfDateText'          => __( 'The price customers are being charged does not match this product\'s sale dates. Saving the product will put that right.', 'kanzoo-store-manager' ),
 			'conflictTitle'               => __( 'Someone else changed this product', 'kanzoo-store-manager' ),

@@ -22,7 +22,26 @@ const pass = (m) => results.push(['ok  ', m]);
     }
   });
   page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
-  page.on('requestfailed', (r) => failed.push(r.url()));
+  // A superseded list request is aborted on purpose -- the newest filter or
+  // search wins -- so an abort is not a failure to report.
+  page.on('requestfailed', (r) => {
+    const reason = (r.failure() || {}).errorText || '';
+    if (!/ERR_ABORTED/.test(reason)) failed.push(r.url() + ' (' + reason + ')');
+  });
+
+  // The results region carries aria-busy while a request is outstanding, so
+  // waiting for it to clear is exact where a fixed delay is a guess: under
+  // load a slow response arrives after the guess expires, the assertion reads
+  // the previous results, and the next interaction aborts the request that was
+  // still on its way.
+  const busy = '.kzsm-page [aria-busy="true"]';
+  const settle = async () => {
+    // First give the request a chance to start: the search box debounces, so
+    // the region is not busy the instant a key is typed. Then wait for it to
+    // finish. A request that never starts just costs the grace period.
+    await page.waitForSelector(busy, { timeout: 600 }).catch(() => {});
+    await page.waitForFunction((sel) => !document.querySelector(sel), busy, { timeout: 8000 }).catch(() => {});
+  };
 
   await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
 
@@ -47,52 +66,83 @@ const pass = (m) => results.push(['ok  ', m]);
 
   // ---- Search ----
   await page.fill('#kzsm-product-search', 'linen');
-  await page.waitForTimeout(600);
+  await settle();
   const searchRows = await page.$$eval('.kzsm-table tbody tr td:nth-child(2)', (n) => n.map((x) => x.textContent));
   searchRows.length > 0 && searchRows.every((t) => t.toLowerCase().includes('linen'))
     ? pass(`search narrowed to ${ searchRows.length } matching rows`) : fail('search results were ' + JSON.stringify(searchRows));
 
   await page.fill('#kzsm-product-search', 'zzzznothing');
-  await page.waitForTimeout(600);
+  await settle();
   const emptyTitle = await page.textContent('.kzsm-empty__title').catch(() => '');
   emptyTitle.includes('Nothing matches') ? pass('no-results empty state distinguishes itself from an empty store') : fail('empty title was ' + JSON.stringify(emptyTitle));
 
   await page.click('.kzsm-empty .kzsm-button');
-  await page.waitForTimeout(600);
+  await settle();
   const restored = (await page.$$('.kzsm-table tbody tr')).length;
   const searchValue = await page.inputValue('#kzsm-product-search');
   restored === 20 && searchValue === '' ? pass('clear filters resets the search box too') : fail(`after clear: ${restored} rows, search="${searchValue}"`);
 
   // ---- Filters ----
   await page.selectOption('#kzsm-filter-status', 'draft');
-  await page.waitForTimeout(600);
+  await settle();
   const statuses = await page.$$eval('.kzsm-table tbody tr td:nth-child(6)', (n) => n.map((x) => x.textContent.trim()));
   statuses.length > 0 && statuses.every((s) => s === 'Draft') ? pass('status filter applied') : fail('statuses were ' + JSON.stringify(statuses));
 
   await page.selectOption('#kzsm-filter-status', '');
   await page.selectOption('#kzsm-filter-stock', 'outofstock');
-  await page.waitForTimeout(600);
+  await settle();
   const stockCells = await page.$$eval('.kzsm-table tbody tr td:nth-child(5)', (n) => n.map((x) => x.textContent.trim()));
   stockCells.length > 0 && stockCells.every((s) => s === 'Out of stock') ? pass('stock filter applied') : fail('stock cells were ' + JSON.stringify(stockCells));
   await page.selectOption('#kzsm-filter-stock', '');
-  await page.waitForTimeout(500);
+  await settle();
+
+  // ---- Stale responses ----
+  // Every refresh used to be unabortable and unsequenced, so the table showed
+  // whichever response landed last. A slow search followed by a fast one left
+  // the box reading the new term and the rows showing the old one, with
+  // nothing on screen to say so.
+  await page.route('**/v1/products?*', async (route) => {
+    const slow = route.request().url().includes('search=mug');
+    if (slow) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+
+  await page.fill('#kzsm-product-search', 'mug');
+  await page.waitForTimeout(400);
+  await page.fill('#kzsm-product-search', 'linen');
+  await page.waitForTimeout(2500);
+
+  const raceRows = await page.$$eval('.kzsm-table tbody tr td:nth-child(2)', (n) => n.map((x) => x.textContent.toLowerCase()));
+  const raceSearch = await page.inputValue('#kzsm-product-search');
+  raceRows.length > 0 && raceRows.every((t) => t.includes('linen')) && raceSearch === 'linen'
+    ? pass('a superseded search does not overwrite the newer results')
+    : fail(`search box read "${raceSearch}" while rows were ` + JSON.stringify(raceRows.slice(0, 3)));
+
+  await page.unroute('**/v1/products?*');
+  await page.fill('#kzsm-product-search', '');
+  await settle();
 
   // ---- Sorting ----
   await page.click('th:nth-child(2) .kzsm-sort');
-  await page.waitForTimeout(600);
+  await settle();
   const sorted = await page.$$eval('.kzsm-table tbody tr td:nth-child(2) .kzsm-table__primary', (n) => n.map((x) => x.textContent));
   const ascending = sorted.every((v, i) => i === 0 || sorted[i - 1].localeCompare(v) <= 0);
   ascending ? pass('sorting by product name works') : fail('sorted names were ' + JSON.stringify(sorted.slice(0, 4)));
 
-  const ariaSort = await page.getAttribute('th:nth-child(2) .kzsm-sort', 'aria-sort');
-  ariaSort === 'ascending' ? pass('sorted column reports aria-sort') : fail('aria-sort was ' + ariaSort);
+  // aria-sort is only supported on a header cell. On the button inside it,
+  // assistive technology ignores it and the sort is announced as nothing.
+  const ariaSort = await page.getAttribute('th:nth-child(2)', 'aria-sort');
+  const ariaSortOnButton = await page.getAttribute('th:nth-child(2) .kzsm-sort', 'aria-sort');
+  ariaSort === 'ascending' && ariaSortOnButton === null
+    ? pass('sorted column header reports aria-sort')
+    : fail(`aria-sort was ${ariaSort} on the header and ${ariaSortOnButton} on the button`);
 
   // Price and stock are sorted by SQL clauses the plugin adds itself, because
   // WP_Query silently drops an orderby it does not recognise rather than
   // failing. A wrong order here looks like no sorting at all.
   const sortByHeader = async (index) => {
     await page.click(`th:nth-child(${index}) .kzsm-sort`);
-    await page.waitForTimeout(600);
+    await settle();
   };
 
   // A cell may hold a range ("£23.20 – £58.00"), a sale price beside a struck
@@ -133,30 +183,58 @@ const pass = (m) => results.push(['ok  ', m]);
     ? pass('price sort reverses') : fail('descending prices were ' + JSON.stringify(pricesDesc.slice(0, 6)));
 
   await sortByHeader(5);
-  const stockHeaderSort = await page.getAttribute('th:nth-child(5) .kzsm-sort', 'aria-sort');
+  const stockHeaderSort = await page.getAttribute('th:nth-child(5)', 'aria-sort');
   stockHeaderSort === 'ascending' ? pass('stock column is sortable') : fail('stock aria-sort was ' + stockHeaderSort);
 
   // ---- Pagination ----
   const nextButton = page.locator('.kzsm-pagination__controls .kzsm-button').last();
   await nextButton.click();
-  await page.waitForTimeout(600);
+  await settle();
   const pageText = await page.textContent('.kzsm-pagination__controls .kzsm-pagination__status');
   pageText.includes('2') ? pass('next page works (' + pageText.trim() + ')') : fail('page text was ' + pageText);
 
   // ---- Row actions ----
   await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
   await page.waitForSelector('.kzsm-table tbody tr');
-  await page.click('.kzsm-table tbody tr:first-child .kzsm-row-menu button');
-  const menuOpen = await page.isVisible('.kzsm-table tbody tr:first-child .kzsm-menu');
+  // A one-row result is the case that bit: with the table wrapper only as tall
+  // as a single row, a menu anchored inside it had nowhere to go.
+  await page.fill('#kzsm-product-search', 'butter');
+  await settle();
+  const narrowRows = (await page.$$('.kzsm-table tbody tr')).length;
+  narrowRows === 1 ? pass('search narrowed to a single row for the menu check') : fail('narrow search gave ' + narrowRows + ' rows');
+
+  const rowTrigger = page.locator('.kzsm-table tbody tr:first-child .kzsm-row-menu > button');
+  const menuId = await rowTrigger.getAttribute('aria-controls');
+  // While open the menu is moved to the document body, so it is addressed by
+  // its own id rather than through the row that owns it.
+  const menuSelector = `#${menuId}`;
+  await rowTrigger.click();
+  const menuOpen = await page.isVisible(menuSelector);
   menuOpen ? pass('row actions menu opens') : fail('row menu did not open');
 
-  const menuLabels = await page.$$eval('.kzsm-table tbody tr:first-child .kzsm-menu [role="menuitem"]', (n) => n.map((x) => x.textContent.trim()));
+  const menuLabels = await page.$$eval(`${menuSelector} [role="menuitem"]`, (n) => n.map((x) => x.textContent.trim()));
   menuLabels.join('|').includes('Edit') && menuLabels.join('|').includes('Move to trash')
     ? pass('row menu offers edit and trash (' + menuLabels.join(', ') + ')') : fail('menu items were ' + JSON.stringify(menuLabels));
 
+  // Every item has to be on screen. The menu sits inside the table wrapper,
+  // which scrolls sideways on a phone and therefore clips vertically too, so
+  // on a one-row result three of the four actions were cut off and could not
+  // be clicked at all.
+  const menuVisible = await page.$$eval(`${menuSelector} [role="menuitem"]`, (nodes) =>
+    nodes.map((node) => {
+      const r = node.getBoundingClientRect();
+      const mid = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      return r.height > 0 && r.bottom <= window.innerHeight && r.top >= 0 && node.contains(mid);
+    }));
+  menuVisible.length === 4 && menuVisible.every(Boolean)
+    ? pass('every row action is on screen and clickable') : fail('menu item visibility was ' + JSON.stringify(menuVisible));
+
   await page.keyboard.press('Escape');
-  const menuClosed = await page.isHidden('.kzsm-table tbody tr:first-child .kzsm-menu');
+  const menuClosed = await page.isHidden(menuSelector);
   menuClosed ? pass('Escape closes the row menu') : fail('Escape did not close the row menu');
+
+  await page.fill('#kzsm-product-search', '');
+  await settle();
 
   // ---- Editor: existing product ----
   await page.click('.kzsm-table tbody tr:first-child .kzsm-table__primary');
@@ -279,6 +357,12 @@ const pass = (m) => results.push(['ok  ', m]);
   const createdUrl = page.url();
   /\/manage\/products\/\d+\//.test(createdUrl) ? pass('creating navigates to the saved product') : fail('url after create was ' + createdUrl);
 
+  // Publish and Save draft used to do exactly the same thing: the primary
+  // button applied no status, so a new product saved with the blank record's
+  // status of draft while the person was told it was on sale.
+  const createdStatus = await page.inputValue('#kzsm-status').catch(() => '');
+  createdStatus === 'publish' ? pass('Publish publishes rather than saving a draft') : fail('status after Publish was ' + JSON.stringify(createdStatus));
+
   // ---- Conditional inventory controls ----
   const trackedHiddenBefore = await page.isHidden('#kzsm-stockQuantity');
   trackedHiddenBefore ? pass('stock quantity hidden while stock is not counted') : fail('stock quantity visible with tracking off');
@@ -315,14 +399,14 @@ const pass = (m) => results.push(['ok  ', m]);
 
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
-  await page.waitForTimeout(500);
+  await settle();
   await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-list.png', fullPage: false });
   await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
-  await page.waitForTimeout(600);
+  await settle();
   await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-editor.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
-  await page.waitForTimeout(500);
+  await settle();
 
   const mobileHeaders = await page.$$eval('.kzsm-table th', (n) =>
     n.filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent.trim()).filter(Boolean));

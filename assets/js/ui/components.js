@@ -206,7 +206,21 @@ export function table( options = {} ) {
 			'tr',
 			{},
 			columns.map( ( column ) =>
-				el( 'th', { scope: 'col', class: columnClass( column ) }, column.label )
+				el(
+					'th',
+					{
+						scope: 'col',
+						class: columnClass( column ),
+						/*
+						 * aria-sort is only meaningful on a header cell, so it
+						 * goes here rather than on the sort button inside it;
+						 * on a button assistive technology ignores it and the
+						 * sorted column is announced as nothing at all.
+						 */
+						...( column.sort ? { 'aria-sort': column.sort } : {} ),
+					},
+					column.label
+				)
 			)
 		)
 	);
@@ -355,7 +369,13 @@ export function setFieldError( fieldNode, message ) {
 	}
 
 	const errorNode = fieldNode.querySelector( '.kzsm-error' );
-	const control = fieldNode.querySelector( 'input, textarea, select' );
+
+	/*
+	 * A grouped field such as the category checkboxes carries the invalid
+	 * state on the group, not on whichever box happens to come first. The
+	 * group precedes its inputs in the document, so it wins the match.
+	 */
+	const control = fieldNode.querySelector( '[role="group"], input, textarea, select' );
 
 	if ( errorNode ) {
 		if ( message ) {
@@ -638,25 +658,33 @@ export function inputGroup( addon, control ) {
 /**
  * A sortable column header button.
  *
+ * The sort state travels back to the caller as `sort` so it can be put on the
+ * `th` that owns this button, which is the only place aria-sort counts.
+ * `data-sort` on the button drives the chevron and nothing else.
+ *
  * @param {Object} options `label`, `active`, `direction`, `onSort`, `sortLabel`.
  *
- * @return {HTMLElement} Header button.
+ * @return {{label: HTMLElement, sort: string}} Header button and its sort state.
  */
 export function sortButton( options = {} ) {
 	const { label, active = false, direction = 'asc', onSort, sortLabel } = options;
+	const sort = active ? ( direction === 'asc' ? 'ascending' : 'descending' ) : 'none';
 
-	return el(
-		'button',
-		{
-			class: 'kzsm-sort',
-			type: 'button',
-			'aria-label': sortLabel,
-			'aria-sort': active ? ( direction === 'asc' ? 'ascending' : 'descending' ) : 'none',
-			onClick: onSort,
-		},
-		label,
-		icon( 'chevron-down', 'kzsm-icon--sm kzsm-sort__arrow' )
-	);
+	return {
+		sort,
+		label: el(
+			'button',
+			{
+				class: 'kzsm-sort',
+				type: 'button',
+				'aria-label': sortLabel,
+				dataset: { sort },
+				onClick: onSort,
+			},
+			label,
+			icon( 'chevron-down', 'kzsm-icon--sm kzsm-sort__arrow' )
+		),
+	};
 }
 
 /**
@@ -732,32 +760,56 @@ export function menuButton( options = {} ) {
 
 	const wrapper = el( 'div', { class: `kzsm-row-menu kzsm-row-menu--${ align }` }, trigger, menu );
 
+	/*
+	 * An open menu is moved to the end of the document and positioned against
+	 * the trigger's viewport rectangle. Left where it sits, it would be cut off
+	 * by any ancestor that scrolls: the products table sets `overflow-x: auto`
+	 * so its rows can scroll sideways on a phone, and CSS makes the other axis
+	 * clip too, which on a short result set hides every item below the first.
+	 */
+	function place() {
+		const rect = trigger.getBoundingClientRect();
+		const height = menu.offsetHeight;
+		const width = menu.offsetWidth;
+		const room = window.innerHeight - rect.bottom;
+		const above = room < height + 8 && rect.top > height + 8;
+		const left = 'end' === align ? rect.right - width : rect.left;
+
+		menu.style.top = `${ above ? rect.top - height - 4 : rect.bottom + 4 }px`;
+		menu.style.left = `${ Math.max( 8, Math.min( left, window.innerWidth - width - 8 ) ) }px`;
+	}
+
 	function setOpen( next, focusIndex = 0 ) {
 		if ( open === next ) {
 			return;
 		}
 
 		open = next;
-		menu.hidden = ! next;
 		trigger.setAttribute( 'aria-expanded', next ? 'true' : 'false' );
 
 		if ( next ) {
-			// Flip the menu upwards when it would otherwise run off the bottom.
-			const spaceBelow = window.innerHeight - trigger.getBoundingClientRect().bottom;
-
-			wrapper.classList.toggle( 'kzsm-row-menu--up', spaceBelow < menuItems.length * 40 + 24 );
+			document.body.appendChild( menu );
+			menu.hidden = false;
+			place();
 			document.addEventListener( 'click', onDocumentClick, true );
+			window.addEventListener( 'scroll', place, true );
+			window.addEventListener( 'resize', place );
 
 			if ( menuItems[ focusIndex ] ) {
 				menuItems[ focusIndex ].focus();
 			}
 		} else {
+			menu.hidden = true;
+			// Back beside its trigger, so it leaves with the view that owns it.
+			wrapper.appendChild( menu );
 			document.removeEventListener( 'click', onDocumentClick, true );
+			window.removeEventListener( 'scroll', place, true );
+			window.removeEventListener( 'resize', place );
 		}
 	}
 
 	function onDocumentClick( event ) {
-		if ( ! wrapper.contains( event.target ) ) {
+		if ( ! wrapper.contains( event.target ) && ! menu.contains( event.target ) ) {
 			setOpen( false );
 		}
 	}
@@ -767,7 +819,12 @@ export function menuButton( options = {} ) {
 		setOpen( ! open );
 	} );
 
-	wrapper.addEventListener( 'keydown', ( event ) => {
+	/*
+	 * Bound to the menu as well as the wrapper: while the menu is open it sits
+	 * in the document body, so keystrokes on a focused item never reach the
+	 * wrapper and Escape and the arrow keys would stop working.
+	 */
+	const onKeyDown = ( event ) => {
 		if ( event.key === 'Escape' && open ) {
 			event.preventDefault();
 			setOpen( false );
@@ -793,7 +850,10 @@ export function menuButton( options = {} ) {
 				menuItems[ next ].focus();
 			}
 		}
-	} );
+	};
+
+	wrapper.addEventListener( 'keydown', onKeyDown );
+	menu.addEventListener( 'keydown', onKeyDown );
 
 	return wrapper;
 }

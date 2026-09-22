@@ -1362,10 +1362,13 @@
 	background: var(--kzsm-surface-sunken);
 }
 
+/*
+ * Fixed, not absolute: an open menu is moved to the document body and placed
+ * against its trigger's viewport rectangle, so it cannot be clipped by a
+ * scrolling ancestor such as the table wrapper. JavaScript sets top and left.
+ */
 .kzsm-menu {
-	position: absolute;
-	right: 0;
-	top: calc(100% + 6px);
+	position: fixed;
 	min-width: 210px;
 	padding: var(--kzsm-space-1);
 	background: var(--kzsm-surface-raised);
@@ -1604,18 +1607,18 @@
 	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
 }
 
-.kzsm-sort[aria-sort="ascending"] .kzsm-sort__arrow,
-.kzsm-sort[aria-sort="descending"] .kzsm-sort__arrow,
+.kzsm-sort[data-sort="ascending"] .kzsm-sort__arrow,
+.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow,
 .kzsm-sort:hover .kzsm-sort__arrow {
 	opacity: 1;
 }
 
-.kzsm-sort[aria-sort="ascending"],
-.kzsm-sort[aria-sort="descending"] {
+.kzsm-sort[data-sort="ascending"],
+.kzsm-sort[data-sort="descending"] {
 	color: var(--kzsm-text);
 }
 
-.kzsm-sort[aria-sort="descending"] .kzsm-sort__arrow {
+.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow {
 	transform: rotate(180deg);
 }
 
@@ -1628,16 +1631,6 @@
 .kzsm-row-menu {
 	position: relative;
 	display: inline-block;
-}
-
-.kzsm-row-menu .kzsm-menu {
-	top: calc(100% + 4px);
-}
-
-/* Flip upward for the last rows so the menu is not clipped by the page edge. */
-.kzsm-row-menu--up .kzsm-menu {
-	top: auto;
-	bottom: calc(100% + 4px);
 }
 
 .kzsm-pagination {

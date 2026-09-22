@@ -176,10 +176,19 @@ function handle(method, path, query, body) {
       return av < bv ? -dir : av > bv ? dir : 0;
     });
 
-    const page = Number(query.get('page') || 1);
     const perPage = Number(query.get('per_page') || 20);
     const total = rows.length;
-    const slice = rows.slice((page - 1) * perPage, page * perPage);
+
+    // Mirrors ProductQuery::run(): a request for a page past the end falls
+    // back to the first page rather than serving nothing, so removing the last
+    // row of the last page leaves the person with a list, not an empty state.
+    let page = Number(query.get('page') || 1);
+    let slice = rows.slice((page - 1) * perPage, page * perPage);
+
+    if (slice.length === 0 && page > 1) {
+      page = 1;
+      slice = rows.slice(0, perPage);
+    }
 
     return { status: 200, payload: {
       data: slice.map(toRow),
