@@ -7,7 +7,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-22 20:33+0000\n"
+"POT-Creation-Date: 2026-09-22 20:54+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
@@ -26,6 +26,11 @@ msgstr ""
 msgid "%s in stock"
 msgstr ""
 
+#. translators: %s: how many items are on the order.
+#: includes/Strings.php:306
+msgid "%s items"
+msgstr ""
+
 #. translators: %s: number of items remaining.
 #: includes/Strings.php:87
 msgid "%s left"
@@ -37,7 +42,7 @@ msgid "%s variations created."
 msgstr ""
 
 #. translators: %s: product name.
-#: includes/Strings.php:342
+#: includes/Strings.php:406
 msgid "%s will be taken off your store straight away and customers will no longer be able to see or buy it. An administrator can restore it afterwards."
 msgstr ""
 
@@ -45,7 +50,7 @@ msgstr ""
 msgid "(always available)"
 msgstr ""
 
-#: includes/Strings.php:346
+#: includes/Strings.php:410
 msgid "(optional)"
 msgstr ""
 
@@ -53,7 +58,7 @@ msgstr ""
 msgid "(this role also needs the portal access capability)"
 msgstr ""
 
-#: includes/Strings.php:293
+#: includes/Strings.php:357
 msgid "A line or two shown near the price. Keep it brief."
 msgstr ""
 
@@ -115,6 +120,10 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: includes/Strings.php:346
+msgid "Add a note"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:482
 msgid "Add a row for each piece of information your team should be able to edit on a product beyond the standard WooCommerce fields. Only the fields listed here are ever shown or saved by the portal. Leave the name blank to remove a row."
 msgstr ""
@@ -140,7 +149,7 @@ msgstr ""
 msgid "Add product"
 msgstr ""
 
-#: includes/Strings.php:317
+#: includes/Strings.php:381
 msgid "Add tag"
 msgstr ""
 
@@ -172,7 +181,7 @@ msgstr ""
 msgid "All categories"
 msgstr ""
 
-#: includes/Strings.php:331
+#: includes/Strings.php:395
 msgid "All changes saved"
 msgstr ""
 
@@ -184,7 +193,7 @@ msgstr ""
 msgid "All types"
 msgstr ""
 
-#: includes/Strings.php:350
+#: includes/Strings.php:414
 msgid "Another part of your store looks after how this product is priced and sold. You can still edit its name, description and categories here."
 msgstr ""
 
@@ -210,11 +219,15 @@ msgstr ""
 msgid "Any stock level"
 msgstr ""
 
+#: includes/Strings.php:347
+msgid "Anything worth recording about this order…"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:403
 msgid "Applies while they browse the public site. Administrators keep their toolbar."
 msgstr ""
 
-#: includes/Strings.php:307
+#: includes/Strings.php:371
 msgid "Availability"
 msgstr ""
 
@@ -236,11 +249,19 @@ msgstr ""
 msgid "Available sections"
 msgstr ""
 
-#: includes/Strings.php:345
+#: includes/Strings.php:321
+msgid "Awaiting payment"
+msgstr ""
+
+#: includes/Strings.php:295
+msgid "Back to orders"
+msgstr ""
+
+#: includes/Strings.php:409
 msgid "Back to products"
 msgstr ""
 
-#: includes/Strings.php:357
+#: includes/Strings.php:421
 msgid "Back to the dashboard"
 msgstr ""
 
@@ -252,6 +273,10 @@ msgstr ""
 msgid "Basic information"
 msgstr ""
 
+#: includes/Strings.php:315
+msgid "Billing address"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:189
 msgid "Branding"
 msgstr ""
@@ -260,7 +285,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: includes/Strings.php:313
+#: includes/Strings.php:377
 msgid "Categories"
 msgstr ""
 
@@ -284,6 +309,14 @@ msgstr ""
 msgid "Choose a photo"
 msgstr ""
 
+#: includes/Strings.php:335
+msgid "Choose a status to see what it will do."
+msgstr ""
+
+#: includes/Strings.php:332
+msgid "Choose a status…"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:335
 msgid "Choose logo"
 msgstr ""
@@ -300,7 +333,7 @@ msgstr ""
 msgid "Confirm new password"
 msgstr ""
 
-#: includes/Strings.php:334
+#: includes/Strings.php:398
 msgid "Copy created. You are now editing the copy."
 msgstr ""
 
@@ -308,7 +341,7 @@ msgstr ""
 msgid "Copy report"
 msgstr ""
 
-#: includes/Strings.php:304
+#: includes/Strings.php:368
 msgid "Count stock for this product"
 msgstr ""
 
@@ -349,10 +382,11 @@ msgid "Custom field systems"
 msgstr ""
 
 #: includes/Strings.php:73
+#: includes/Strings.php:314
 msgid "Customer"
 msgstr ""
 
-#: includes/Strings.php:312
+#: includes/Strings.php:376
 msgid "Customers can buy one of these at a time."
 msgstr ""
 
@@ -374,11 +408,19 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
+#: includes/Strings.php:311
+msgid "Delivery"
+msgstr ""
+
+#: includes/Strings.php:316
+msgid "Delivery address"
+msgstr ""
+
 #: includes/Strings.php:180
 msgid "Describe this photo"
 msgstr ""
 
-#: includes/Strings.php:294
+#: includes/Strings.php:358
 msgid "Description"
 msgstr ""
 
@@ -388,6 +430,10 @@ msgstr ""
 
 #: includes/Admin/SettingsPage.php:193
 msgid "Diagnostics"
+msgstr ""
+
+#: includes/Strings.php:310
+msgid "Discount"
 msgstr ""
 
 #: includes/Strings.php:44
@@ -429,6 +475,10 @@ msgstr ""
 #: includes/Admin/SettingsPage.php:582
 #: includes/Strings.php:97
 msgid "Email address"
+msgstr ""
+
+#: includes/Strings.php:350
+msgid "Email this note to the customer"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:262
@@ -475,7 +525,7 @@ msgstr ""
 msgid "First name"
 msgstr ""
 
-#: includes/Strings.php:291
+#: includes/Strings.php:355
 msgid "For example, Hand-thrown ceramic mug"
 msgstr ""
 
@@ -504,11 +554,16 @@ msgid "Go to the store"
 msgstr ""
 
 #: modules/Dashboard/DashboardService.php:353
+#: modules/Orders/OrderPresenter.php:219
 msgid "Guest"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:402
 msgid "Hide the WordPress toolbar for portal users"
+msgstr ""
+
+#: includes/Strings.php:345
+msgid "History and notes"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:589
@@ -535,8 +590,12 @@ msgstr ""
 msgid "It is removed from your store straight away. Customers can no longer buy this combination."
 msgstr ""
 
-#: includes/Strings.php:344
+#: includes/Strings.php:408
 msgid "It may have been removed, or the link may be out of date."
+msgstr ""
+
+#: includes/Strings.php:309
+msgid "Items"
 msgstr ""
 
 #: includes/Requirements.php:85
@@ -562,7 +621,7 @@ msgstr ""
 msgid "Kanzoo Store Manager requires WordPress %1$s or newer. This site is running WordPress %2$s."
 msgstr ""
 
-#: includes/Strings.php:339
+#: includes/Strings.php:403
 msgid "Keep editing"
 msgstr ""
 
@@ -582,7 +641,7 @@ msgstr ""
 msgid "Last updated"
 msgstr ""
 
-#: includes/Strings.php:302
+#: includes/Strings.php:366
 msgid "Leave a date empty to start straight away or to run until you stop it."
 msgstr ""
 
@@ -591,19 +650,23 @@ msgstr ""
 msgid "Leave empty to use the site title (%s)."
 msgstr ""
 
-#: includes/Strings.php:310
+#: includes/Strings.php:374
 msgid "Leave empty to use your store default."
 msgstr ""
 
-#: includes/Strings.php:298
+#: includes/Strings.php:362
 msgid "Leave this empty if the product is not on sale."
 msgstr ""
 
-#: includes/Strings.php:338
+#: includes/Strings.php:351
+msgid "Leave this off to keep the note for your team only."
+msgstr ""
+
+#: includes/Strings.php:402
 msgid "Leave without saving"
 msgstr ""
 
-#: includes/Strings.php:336
+#: includes/Strings.php:400
 msgid "Leave without saving?"
 msgstr ""
 
@@ -669,6 +732,10 @@ msgstr ""
 msgid "Most in stock first"
 msgstr ""
 
+#: includes/Strings.php:331
+msgid "Move it to"
+msgstr ""
+
 #. translators: %d: the photo's position in the list, counting from one.
 #: includes/Strings.php:184
 msgid "Move photo %d earlier"
@@ -679,8 +746,18 @@ msgstr ""
 msgid "Move photo %d later"
 msgstr ""
 
+#. translators: %s: the status being moved to.
 #: includes/Strings.php:340
+msgid "Move this order to %s?"
+msgstr ""
+
+#: includes/Strings.php:404
 msgid "Move this product to trash?"
+msgstr ""
+
+#. translators: %s: the status being moved to.
+#: includes/Strings.php:342
+msgid "Move to %s"
 msgstr ""
 
 #: includes/Strings.php:131
@@ -703,7 +780,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: includes/Strings.php:314
+#: includes/Strings.php:378
 msgid "No categories have been set up for your store yet."
 msgstr ""
 
@@ -723,8 +800,16 @@ msgstr ""
 msgid "No option sets yet"
 msgstr ""
 
+#: includes/Strings.php:300
+msgid "No orders match"
+msgstr ""
+
 #: includes/Strings.php:70
 msgid "No orders yet"
+msgstr ""
+
+#: includes/Strings.php:319
+msgid "No payment method recorded"
 msgstr ""
 
 #: includes/Strings.php:176
@@ -751,12 +836,24 @@ msgstr ""
 msgid "Not set"
 msgstr ""
 
+#: includes/Strings.php:348
+msgid "Note added."
+msgstr ""
+
 #: includes/Strings.php:260
 msgid "Note for this variation"
 msgstr ""
 
+#: includes/Strings.php:318
+msgid "Note from the customer"
+msgstr ""
+
 #: includes/Strings.php:196
 msgid "Nothing chosen"
+msgstr ""
+
+#: includes/Strings.php:349
+msgid "Nothing has been recorded on this order yet."
 msgstr ""
 
 #: includes/Strings.php:81
@@ -816,7 +913,7 @@ msgstr ""
 msgid "Only images can be used as product photos."
 msgstr ""
 
-#: includes/Strings.php:311
+#: includes/Strings.php:375
 msgid "Only one per order"
 msgstr ""
 
@@ -849,7 +946,26 @@ msgid "Or create one for this product"
 msgstr ""
 
 #: includes/Strings.php:72
+#: includes/Strings.php:292
 msgid "Order"
+msgstr ""
+
+#. translators: %s: the order number.
+#: includes/Strings.php:294
+msgid "Order #%s"
+msgstr ""
+
+#: includes/Strings.php:297
+msgid "Order number, name or email"
+msgstr ""
+
+#: includes/Strings.php:334
+msgid "Order updated."
+msgstr ""
+
+#: includes/Strings.php:291
+#: modules/Orders/OrdersModule.php:33
+msgid "Orders"
 msgstr ""
 
 #: includes/Strings.php:56
@@ -871,7 +987,7 @@ msgstr ""
 msgid "Page %1$s of %2$s"
 msgstr ""
 
-#: includes/Strings.php:354
+#: includes/Strings.php:418
 msgid "Page not found"
 msgstr ""
 
@@ -879,15 +995,31 @@ msgstr ""
 msgid "Pagination"
 msgstr ""
 
+#: includes/Strings.php:320
+msgid "Paid"
+msgstr ""
+
 #: includes/Strings.php:99
 msgid "Password"
+msgstr ""
+
+#: includes/Strings.php:317
+msgid "Phone"
 msgstr ""
 
 #: includes/Strings.php:158
 msgid "Photos"
 msgstr ""
 
-#: includes/Strings.php:351
+#: includes/Strings.php:298
+msgid "Placed on or after"
+msgstr ""
+
+#: includes/Strings.php:299
+msgid "Placed on or before"
+msgstr ""
+
+#: includes/Strings.php:415
 #: modules/Account/AccountService.php:112
 #: modules/Account/AccountService.php:161
 #: modules/Account/AccountService.php:184
@@ -1045,6 +1177,10 @@ msgstr ""
 msgid "Please use at least 12 characters."
 msgstr ""
 
+#: modules/Orders/OrderWriter.php:147
+msgid "Please write something before adding a note."
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:273
 msgid "Portal address"
 msgstr ""
@@ -1073,7 +1209,7 @@ msgstr ""
 msgid "Price"
 msgstr ""
 
-#: includes/Strings.php:348
+#: includes/Strings.php:412
 msgid "Price and stock are set for each option separately, so they are not editable here yet. Everything else on this page can be changed and saved safely."
 msgstr ""
 
@@ -1097,19 +1233,19 @@ msgstr ""
 msgid "Product Details"
 msgstr ""
 
-#: includes/Strings.php:332
+#: includes/Strings.php:396
 msgid "Product added."
 msgstr ""
 
-#: includes/Strings.php:335
+#: includes/Strings.php:399
 msgid "Product moved to trash."
 msgstr ""
 
-#: includes/Strings.php:290
+#: includes/Strings.php:354
 msgid "Product name"
 msgstr ""
 
-#: includes/Strings.php:333
+#: includes/Strings.php:397
 msgid "Product saved."
 msgstr ""
 
@@ -1119,15 +1255,19 @@ msgstr ""
 msgid "Products"
 msgstr ""
 
-#: includes/Strings.php:328
+#: includes/Strings.php:392
 msgid "Publish"
 msgstr ""
 
-#: includes/Strings.php:289
+#: includes/Strings.php:353
 msgid "Publishing"
 msgstr ""
 
-#: includes/Strings.php:306
+#: includes/Strings.php:307
+msgid "Quantity"
+msgstr ""
+
+#: includes/Strings.php:370
 msgid "Quantity in stock"
 msgstr ""
 
@@ -1156,7 +1296,11 @@ msgstr ""
 msgid "Refresh"
 msgstr ""
 
-#: includes/Strings.php:296
+#: includes/Strings.php:313
+msgid "Refunded"
+msgstr ""
+
+#: includes/Strings.php:360
 msgid "Regular price"
 msgstr ""
 
@@ -1168,7 +1312,7 @@ msgstr ""
 #. translators: %s: the value being removed.
 #: includes/Strings.php:228
 #: includes/Strings.php:230
-#: includes/Strings.php:319
+#: includes/Strings.php:383
 msgid "Remove %s"
 msgstr ""
 
@@ -1198,7 +1342,7 @@ msgstr ""
 msgid "Roles with portal access"
 msgstr ""
 
-#: includes/Strings.php:299
+#: includes/Strings.php:363
 msgid "Run this sale between set dates"
 msgstr ""
 
@@ -1214,15 +1358,15 @@ msgstr ""
 msgid "SKU"
 msgstr ""
 
-#: includes/Strings.php:301
+#: includes/Strings.php:365
 msgid "Sale ends"
 msgstr ""
 
-#: includes/Strings.php:297
+#: includes/Strings.php:361
 msgid "Sale price"
 msgstr ""
 
-#: includes/Strings.php:300
+#: includes/Strings.php:364
 msgid "Sale starts"
 msgstr ""
 
@@ -1231,11 +1375,11 @@ msgid "Save"
 msgstr ""
 
 #: includes/Strings.php:46
-#: includes/Strings.php:329
+#: includes/Strings.php:393
 msgid "Save changes"
 msgstr ""
 
-#: includes/Strings.php:327
+#: includes/Strings.php:391
 msgid "Save draft"
 msgstr ""
 
@@ -1243,7 +1387,7 @@ msgstr ""
 msgid "Save option sets"
 msgstr ""
 
-#: includes/Strings.php:321
+#: includes/Strings.php:385
 msgid "Save this as a draft while you work on it, or publish it to put it on sale straight away."
 msgstr ""
 
@@ -1257,6 +1401,10 @@ msgstr ""
 
 #: includes/Strings.php:173
 msgid "Search by name…"
+msgstr ""
+
+#: includes/Strings.php:296
+msgid "Search orders"
 msgstr ""
 
 #: includes/Strings.php:172
@@ -1275,6 +1423,10 @@ msgstr ""
 msgid "Send portal users back to the portal if they open the WordPress admin"
 msgstr ""
 
+#: includes/Strings.php:352
+msgid "Sent to the customer"
+msgstr ""
+
 #: includes/Admin/SettingsPage.php:172
 msgid "Settings"
 msgstr ""
@@ -1287,7 +1439,7 @@ msgstr ""
 msgid "Shared with your whole catalogue. Choose from the values your store already has."
 msgstr ""
 
-#: includes/Strings.php:292
+#: includes/Strings.php:356
 msgid "Short description"
 msgstr ""
 
@@ -1302,6 +1454,10 @@ msgstr ""
 #. translators: 1: first row number, 2: last row number, 3: total number of products.
 #: includes/Strings.php:139
 msgid "Showing %1$s to %2$s of %3$s"
+msgstr ""
+
+#: includes/Strings.php:302
+msgid "Showing the first matches only"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:307
@@ -1330,7 +1486,7 @@ msgstr ""
 msgid "Some of the extra details could not be saved."
 msgstr ""
 
-#: includes/Strings.php:325
+#: includes/Strings.php:389
 msgid "Someone else changed this product"
 msgstr ""
 
@@ -1357,13 +1513,21 @@ msgstr ""
 
 #: includes/Strings.php:76
 #: includes/Strings.php:113
-#: includes/Strings.php:320
+#: includes/Strings.php:384
 msgid "Status"
 msgstr ""
 
 #: includes/Strings.php:83
 #: includes/Strings.php:116
 msgid "Stock"
+msgstr ""
+
+#: includes/Strings.php:338
+msgid "Stock for the items on this order will be put back, if it was taken off."
+msgstr ""
+
+#: includes/Strings.php:337
+msgid "Stock for the items on this order will be taken off your shelves, if it has not been already."
 msgstr ""
 
 #: includes/Strings.php:263
@@ -1417,8 +1581,12 @@ msgstr ""
 msgid "System"
 msgstr ""
 
-#: includes/Strings.php:315
+#: includes/Strings.php:379
 msgid "Tags"
+msgstr ""
+
+#: includes/Strings.php:312
+msgid "Tax"
 msgstr ""
 
 #: includes/Strings.php:192
@@ -1466,6 +1634,10 @@ msgstr ""
 msgid "That is more options than this field can hold."
 msgstr ""
 
+#: modules/Orders/OrderWriter.php:86
+msgid "That is not a status this portal can set."
+msgstr ""
+
 #: includes/Fields/FieldSanitizer.php:273
 msgid "That is not in the format this field expects."
 msgstr ""
@@ -1478,6 +1650,11 @@ msgstr ""
 msgid "That link is not valid."
 msgstr ""
 
+#: modules/Orders/OrderWriter.php:166
+#: modules/Orders/OrderWriter.php:174
+msgid "That note could not be added. Please try again."
+msgstr ""
+
 #: modules/Products/VariationWriter.php:159
 msgid "That option could not be removed. Please try again."
 msgstr ""
@@ -1486,8 +1663,17 @@ msgstr ""
 msgid "That option could not be saved. Please try again."
 msgstr ""
 
+#: modules/Orders/OrderWriter.php:122
+msgid "That order could not be updated. Please try again."
+msgstr ""
+
 #: includes/Strings.php:170
 msgid "That photo could not be added"
+msgstr ""
+
+#. translators: %s: the largest number of matches shown.
+#: includes/Strings.php:304
+msgid "That search found more than %s orders. Search for something more specific to see them all."
 msgstr ""
 
 #: modules/Inventory/InventoryWriter.php:96
@@ -1510,7 +1696,11 @@ msgstr ""
 msgid "The Store Manager portal is switched off. Store managers cannot open it and its endpoints refuse access."
 msgstr ""
 
-#: includes/Strings.php:295
+#: includes/Strings.php:336
+msgid "The customer may be emailed about this."
+msgstr ""
+
+#: includes/Strings.php:359
 msgid "The full description customers read on the product page."
 msgstr ""
 
@@ -1522,7 +1712,7 @@ msgstr ""
 msgid "The item to change."
 msgstr ""
 
-#: includes/Strings.php:356
+#: includes/Strings.php:420
 msgid "The link may be out of date, or this section may not be switched on for your store."
 msgstr ""
 
@@ -1535,12 +1725,20 @@ msgstr ""
 msgid "The options for %s are still being used by this product’s variations. Delete those variations first, or leave the options in place."
 msgstr ""
 
+#: modules/Orders/OrdersController.php:140
+msgid "The order to act on."
+msgstr ""
+
+#: modules/Orders/OrdersController.php:165
+msgid "The order to add a note to."
+msgstr ""
+
 #. translators: 1: conflicting content title, 2: portal address.
 #: includes/Admin/Notices.php:67
 msgid "The page \"%1$s\" uses the same address as the Store Manager portal (%2$s). The portal takes priority, so that page is currently unreachable. Change the portal address or the page address to fix it."
 msgstr ""
 
-#: includes/Strings.php:324
+#: includes/Strings.php:388
 msgid "The price customers are being charged does not match this product's sale dates. Saving the product will put that right."
 msgstr ""
 
@@ -1587,6 +1785,7 @@ msgid "Theme"
 msgstr ""
 
 #: includes/Media/MediaController.php:188
+#: modules/Orders/OrdersController.php:287
 msgid "There was nothing to change."
 msgstr ""
 
@@ -1611,7 +1810,7 @@ msgstr ""
 msgid "This field holds at most %s photos."
 msgstr ""
 
-#: includes/Strings.php:349
+#: includes/Strings.php:413
 msgid "This is a special kind of product"
 msgstr ""
 
@@ -1619,7 +1818,16 @@ msgstr ""
 msgid "This is the name shown to you inside the Store Manager."
 msgstr ""
 
-#: includes/Strings.php:323
+#: modules/Orders/OrderWriter.php:281
+msgid "This order changed while you were looking at it. Reload to see where it is now."
+msgstr ""
+
+#. translators: %s: the order's current status.
+#: includes/Strings.php:330
+msgid "This order is currently %s."
+msgstr ""
+
+#: includes/Strings.php:387
 msgid "This price is out of date"
 msgstr ""
 
@@ -1643,7 +1851,7 @@ msgstr ""
 msgid "This product does not offer one of those option sets."
 msgstr ""
 
-#: includes/Strings.php:347
+#: includes/Strings.php:411
 msgid "This product has options"
 msgstr ""
 
@@ -1651,7 +1859,7 @@ msgstr ""
 msgid "This product was changed somewhere else while you were editing it."
 msgstr ""
 
-#: includes/Strings.php:326
+#: includes/Strings.php:390
 msgid "This product was changed somewhere else while you were editing it. Reload the page to see the current version, then make your changes again."
 msgstr ""
 
@@ -1671,7 +1879,7 @@ msgstr ""
 msgid "This variation was changed somewhere else while you were editing it. Reload to see the current values."
 msgstr ""
 
-#: includes/Strings.php:322
+#: includes/Strings.php:386
 msgid "This will be saved as a draft. Someone with permission to publish can put it on sale."
 msgstr ""
 
@@ -1696,6 +1904,10 @@ msgstr ""
 msgid "Total"
 msgstr ""
 
+#: includes/Strings.php:301
+msgid "Try a different search, or clear the filters to see everything."
+msgstr ""
+
 #: includes/Strings.php:136
 msgid "Try a different word, or clear the filters to see everything again."
 msgstr ""
@@ -1716,7 +1928,7 @@ msgstr ""
 msgid "Turn this on to keep a number that goes down as customers buy."
 msgstr ""
 
-#: includes/Strings.php:305
+#: includes/Strings.php:369
 msgid "Turn this on to keep a running count and stop sales when you run out."
 msgstr ""
 
@@ -1725,17 +1937,21 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: includes/Strings.php:316
+#: includes/Strings.php:380
 msgid "Type a tag and press Enter to add it."
 msgstr ""
 
-#: includes/Strings.php:330
+#: includes/Strings.php:394
 msgid "Unsaved changes"
 msgstr ""
 
 #. translators: %s: the largest number of extra fields allowed.
 #: includes/Admin/SettingsPage.php:516
 msgid "Up to %s fields can be added. Names belonging to WordPress or WooCommerce are refused, because editing them from the portal would break the store."
+msgstr ""
+
+#: includes/Strings.php:333
+msgid "Update status"
 msgstr ""
 
 #: includes/Strings.php:91
@@ -1814,7 +2030,7 @@ msgstr ""
 msgid "View store"
 msgstr ""
 
-#: includes/Strings.php:309
+#: includes/Strings.php:373
 msgid "Warn me at"
 msgstr ""
 
@@ -1827,11 +2043,15 @@ msgstr ""
 msgid "We could not find that item."
 msgstr ""
 
-#: includes/Strings.php:355
+#: modules/Orders/OrdersController.php:381
+msgid "We could not find that order."
+msgstr ""
+
+#: includes/Strings.php:419
 msgid "We could not find that page"
 msgstr ""
 
-#: includes/Strings.php:343
+#: includes/Strings.php:407
 msgid "We could not find that product"
 msgstr ""
 
@@ -1882,16 +2102,24 @@ msgstr ""
 msgid "What this site actually contains. Use it to decide which custom product fields the portal should manage before switching the product editor on. Nothing listed here is editable in the portal until it is explicitly approved."
 msgstr ""
 
+#: includes/Strings.php:308
+msgid "What was bought"
+msgstr ""
+
 #: includes/Strings.php:71
 msgid "When a customer places an order it will appear here."
 msgstr ""
 
-#: includes/Strings.php:308
+#: includes/Strings.php:372
 msgid "When it runs out"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:263
 msgid "When this is off the portal address returns a normal page-not-found and every portal endpoint refuses access."
+msgstr ""
+
+#: includes/Strings.php:328
+msgid "Where this order is"
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:632
@@ -1974,7 +2202,7 @@ msgstr ""
 msgid "Your account"
 msgstr ""
 
-#: includes/Strings.php:337
+#: includes/Strings.php:401
 msgid "Your changes have not been saved yet. If you leave this page now they will be lost."
 msgstr ""
 
@@ -1986,7 +2214,7 @@ msgstr ""
 msgid "Your details have been saved."
 msgstr ""
 
-#: includes/Strings.php:303
+#: includes/Strings.php:367
 msgid "Your own reference code. No two products can share one."
 msgstr ""
 

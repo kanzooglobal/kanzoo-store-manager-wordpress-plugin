@@ -21,6 +21,8 @@ import productEditorView from './views/product-editor.js';
 import productOptionsView from './views/product-options.js';
 import productVariationsView from './views/product-variations.js';
 import inventoryView from './views/inventory.js';
+import ordersView from './views/orders.js';
+import orderDetailView from './views/order-detail.js';
 import notFoundView from './views/not-found.js';
 
 /**
@@ -94,6 +96,11 @@ class App {
 
 		if ( sections.has( '/inventory' ) ) {
 			routes.push( { test: ( path ) => path === '/inventory', view: inventoryView } );
+		}
+
+		if ( sections.has( '/orders' ) ) {
+			routes.push( { test: ( path ) => path === '/orders', view: ordersView } );
+			routes.push( { test: ( path ) => /^\/orders\/[1-9]\d*$/.test( path ), view: orderDetailView } );
 		}
 
 		return routes;

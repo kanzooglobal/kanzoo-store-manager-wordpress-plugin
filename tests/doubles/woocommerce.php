@@ -61,6 +61,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $attribute_ids = array();
 
 	/**
+	 * Orders by id.
+	 *
+	 * @var array<int, WC_Order>
+	 */
+	public static array $orders = array();
+
+	/**
 	 * Post meta, as `[post id => [key => value]]`.
 	 *
 	 * @var array<int, array<string, mixed>>
@@ -91,6 +98,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$skus        = array();
 		self::$attachments   = array();
 		self::$attribute_ids = array();
+		self::$orders        = array();
 		self::$meta          = array();
 		self::$next_id     = 1000;
 		self::$options    = array(
@@ -1064,5 +1072,179 @@ if ( ! function_exists( 'is_wp_error' ) ) {
 	 */
 	function is_wp_error( $thing ): bool {
 		return $thing instanceof WP_Error;
+	}
+}
+
+if ( ! function_exists( 'wc_get_order_statuses' ) ) {
+	/**
+	 * The statuses WooCommerce ships with, keyed as it keys them.
+	 *
+	 * @return array<string, string>
+	 */
+	function wc_get_order_statuses(): array {
+		return array(
+			'wc-pending'    => 'Pending payment',
+			'wc-processing' => 'Processing',
+			'wc-on-hold'    => 'On hold',
+			'wc-completed'  => 'Completed',
+			'wc-cancelled'  => 'Cancelled',
+			'wc-refunded'   => 'Refunded',
+			'wc-failed'     => 'Failed',
+		);
+	}
+}
+
+if ( ! class_exists( 'WC_Order' ) ) {
+	/**
+	 * An order.
+	 *
+	 * Only the surface the portal touches. update_status() records that it was
+	 * called rather than firing WooCommerce's transition, because the whole
+	 * point of the portal calling it is that WooCommerce does the rest.
+	 */
+	class WC_Order { // phpcs:ignore
+
+		/**
+		 * Order id.
+		 *
+		 * @var int
+		 */
+		private int $id;
+
+		/**
+		 * Order properties.
+		 *
+		 * @var array<string, mixed>
+		 */
+		private array $props;
+
+		/**
+		 * Status changes this order was asked to make.
+		 *
+		 * @var array<int, array<string, mixed>>
+		 */
+		public array $transitions = array();
+
+		/**
+		 * Notes added to this order.
+		 *
+		 * @var array<int, array<string, mixed>>
+		 */
+		public array $added_notes = array();
+
+		/**
+		 * Constructor.
+		 *
+		 * @param int                  $id    Order id.
+		 * @param array<string, mixed> $props Property overrides.
+		 */
+		public function __construct( int $id = 0, array $props = array() ) {
+			$this->id    = $id;
+			$this->props = array_merge(
+				array(
+					'status'        => 'processing',
+					'type'          => 'shop_order',
+					'total'         => '25.00',
+					'date_modified' => new WC_DateTime( '@1700000000' ),
+				),
+				$props
+			);
+		}
+
+		/**
+		 * Order id.
+		 */
+		public function get_id(): int {
+			return $this->id;
+		}
+
+		/**
+		 * Order status, without the prefix.
+		 */
+		public function get_status(): string {
+			return (string) $this->props['status'];
+		}
+
+		/**
+		 * Order type.
+		 */
+		public function get_type(): string {
+			return (string) $this->props['type'];
+		}
+
+		/**
+		 * Order total.
+		 */
+		public function get_total(): string {
+			return (string) $this->props['total'];
+		}
+
+		/**
+		 * When the order last changed.
+		 *
+		 * @return WC_DateTime|null
+		 */
+		public function get_date_modified() {
+			return $this->props['date_modified'];
+		}
+
+		/**
+		 * Seed a property without recording a change.
+		 *
+		 * @param string $prop  Property.
+		 * @param mixed  $value Value.
+		 */
+		public function seed( string $prop, $value ): void {
+			$this->props[ $prop ] = $value;
+		}
+
+		/**
+		 * Move the order, as WooCommerce's own transition does.
+		 *
+		 * @param string $status   New status.
+		 * @param string $note     Note recorded with the change.
+		 * @param bool   $manual   Whether a person asked for it.
+		 */
+		public function update_status( $status, $note = '', $manual = false ): bool {
+			$this->transitions[]           = array(
+				'status' => $status,
+				'note'   => $note,
+				'manual' => $manual,
+			);
+			$this->props['status']         = (string) $status;
+			$this->props['date_modified']  = new WC_DateTime( '@1700000100' );
+
+			return true;
+		}
+
+		/**
+		 * Record a note.
+		 *
+		 * @param string $note     Note text.
+		 * @param int    $customer Whether the customer is emailed.
+		 * @param bool   $manual   Whether a person wrote it.
+		 */
+		public function add_order_note( $note, $customer = 0, $manual = false ): int {
+			$this->added_notes[] = array(
+				'note'     => $note,
+				'customer' => $customer,
+				'manual'   => $manual,
+			);
+
+			return count( $this->added_notes );
+		}
+	}
+}
+
+if ( ! function_exists( 'wc_get_order' ) ) {
+	/**
+	 * Load an order.
+	 *
+	 * @param int $id Order id.
+	 *
+	 * @return WC_Order|false
+	 */
+	function wc_get_order( $id = 0 ) {
+		return WC_Test_State::$orders[ (int) $id ] ?? false;
 	}
 }

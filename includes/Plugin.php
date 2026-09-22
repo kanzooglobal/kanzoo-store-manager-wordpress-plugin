@@ -17,6 +17,7 @@ use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Modules\Account\AccountModule;
 use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
 use Kanzoo\StoreManager\Modules\Inventory\InventoryModule;
+use Kanzoo\StoreManager\Modules\Orders\OrdersModule;
 use Kanzoo\StoreManager\Modules\Products\ProductsModule;
 use Kanzoo\StoreManager\Modules\ModuleInterface;
 use Kanzoo\StoreManager\Modules\ModuleRegistry;
@@ -182,6 +183,7 @@ final class Plugin {
 			new DashboardModule(),
 			new ProductsModule(),
 			new InventoryModule(),
+			new OrdersModule(),
 			new AccountModule(),
 		);
 	}

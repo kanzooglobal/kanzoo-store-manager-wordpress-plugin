@@ -1,0 +1,434 @@
+/**
+ * One order.
+ *
+ * The screen shows what was bought, what it cost and where it is going, and
+ * lets somebody move the order along or write a note on it. It cannot change
+ * what was bought or what it cost, because an order is a record of a
+ * transaction that already happened.
+ *
+ * Changing a status is not a label change and the screen says so before the
+ * press rather than after: moving to processing, on-hold or completed reduces
+ * stock, moving to cancelled or pending puts it back, and any of them may send
+ * the customer an email.
+ */
+
+import { el, icon, replaceChildren } from '../core/dom.js';
+import { sprintf } from '../core/format.js';
+import { ApiError } from '../core/api.js';
+import {
+	alert,
+	badge,
+	button,
+	card,
+	checkbox,
+	field,
+	section,
+	select,
+	setBusy,
+	table,
+	textarea,
+	thumbnail,
+} from '../ui/components.js';
+import { confirmDialog } from '../ui/modal.js';
+
+/**
+ * The order id in a path like `/orders/12`.
+ *
+ * @param {string} path Current path.
+ *
+ * @return {number} Order id, or 0.
+ */
+function orderIdFrom( path ) {
+	const match = /^\/orders\/([1-9]\d*)$/.exec( path );
+
+	return match ? Number( match[ 1 ] ) : 0;
+}
+
+export default {
+	/**
+	 * The page title.
+	 *
+	 * @param {Object} strings Translated text.
+	 *
+	 * @return {string} Title.
+	 */
+	title( strings ) {
+		return strings.orderTitle;
+	},
+
+	/**
+	 * Build the page.
+	 *
+	 * @param {Object} context View context.
+	 *
+	 * @return {Promise<Node>} Page content.
+	 */
+	async render( context ) {
+		const { api, strings, router, shell, toasts, formatter, signal } = context;
+		const orderId = orderIdFrom( context.path );
+
+		let order = await api.get( `orders/${ orderId }`, {}, { signal } );
+
+		shell.setTitle( sprintf( strings.orderNumber, order.number ) );
+
+		const noticeSlot = el( 'div' );
+		const statusSlot = el( 'div' );
+		const notesSlot = el( 'div' );
+
+		/**
+		 * Adopt a fresh copy of the order and redraw what depends on it.
+		 *
+		 * @param {Object} fresh Order record.
+		 */
+		const adopt = ( fresh ) => {
+			order = fresh;
+			shell.setTitle( sprintf( strings.orderNumber, order.number ) );
+			drawStatus();
+			drawNotes();
+		};
+
+		/**
+		 * The status control and what pressing it will do.
+		 */
+		const drawStatus = () => {
+			const settable = ( order.transitions || [] ).filter( ( entry ) => ! entry.current );
+			const chooser = select( {
+				id: 'kzsm-order-status',
+				value: '',
+				choices: [ { value: '', label: strings.chooseNewStatus } ].concat(
+					settable.map( ( entry ) => ( { value: entry.value, label: entry.label } ) )
+				),
+			} );
+
+			const consequence = el( 'p', { class: 'kzsm-help' }, strings.statusConsequenceNone );
+
+			/**
+			 * Say what the chosen status will do, before it is applied.
+			 */
+			const describe = () => {
+				const chosen = settable.find( ( entry ) => entry.value === chooser.value );
+
+				if ( ! chosen ) {
+					consequence.textContent = strings.statusConsequenceNone;
+
+					return;
+				}
+
+				const parts = [ strings.statusMayEmail ];
+
+				if ( chosen.reducesStock ) {
+					parts.push( strings.statusReducesStock );
+				}
+
+				if ( chosen.restoresStock ) {
+					parts.push( strings.statusRestoresStock );
+				}
+
+				consequence.textContent = parts.join( ' ' );
+			};
+
+			chooser.addEventListener( 'change', describe );
+
+			const applyButton = button( {
+				label: strings.updateStatus,
+				variant: 'primary',
+				onClick: () => apply( chooser, applyButton ),
+			} );
+
+			replaceChildren(
+				statusSlot,
+				card( {
+					body: el(
+						'div',
+						{ class: 'kzsm-fieldset' },
+						el(
+							'p',
+							{ class: 'kzsm-help' },
+							sprintf( strings.currentStatusIs, order.statusLabel )
+						),
+						field( { id: 'kzsm-order-status', label: strings.changeStatusTo, control: chooser } ),
+						consequence,
+						applyButton
+					),
+				} )
+			);
+		};
+
+		/**
+		 * Apply the chosen status, after confirming what it will do.
+		 *
+		 * @param {HTMLElement} chooser     The status select.
+		 * @param {HTMLElement} applyButton The button that was pressed.
+		 */
+		const apply = async ( chooser, applyButton ) => {
+			const chosen = ( order.transitions || [] ).find( ( entry ) => entry.value === chooser.value );
+
+			if ( ! chosen ) {
+				return;
+			}
+
+			const effects = [ strings.statusMayEmail ];
+
+			if ( chosen.reducesStock ) {
+				effects.push( strings.statusReducesStock );
+			}
+
+			if ( chosen.restoresStock ) {
+				effects.push( strings.statusRestoresStock );
+			}
+
+			const confirmed = await confirmDialog( {
+				title: sprintf( strings.confirmStatusTitle, chosen.label ),
+				text: effects.join( ' ' ),
+				confirmLabel: sprintf( strings.confirmStatusAction, chosen.label ),
+				cancelLabel: strings.cancel,
+				destructive: chosen.restoresStock,
+			} );
+
+			if ( ! confirmed ) {
+				return;
+			}
+
+			setBusy( applyButton, true );
+			replaceChildren( noticeSlot );
+
+			try {
+				adopt( await api.patch( `orders/${ orderId }`, { status: chosen.value, version: order.version } ) );
+				toasts.success( strings.orderUpdated );
+			} catch ( error ) {
+				replaceChildren(
+					noticeSlot,
+					alert( {
+						tone: 'warning',
+						title: error instanceof ApiError && error.status === 409 ? strings.conflictTitle : strings.couldNotSave,
+						text: error.message || strings.genericError,
+					} )
+				);
+			} finally {
+				setBusy( applyButton, false );
+			}
+		};
+
+		/**
+		 * The order's history, and the box for adding to it.
+		 */
+		const drawNotes = () => {
+			const noteBox = textarea( { id: 'kzsm-order-note', rows: 3, placeholder: strings.notePlaceholder } );
+			const forCustomer = checkbox( {
+				id: 'kzsm-order-note-customer',
+				label: strings.sendNoteToCustomer,
+				description: strings.sendNoteToCustomerHelp,
+			} );
+
+			const addButton = button( {
+				label: strings.addNote,
+				variant: 'secondary',
+				onClick: async () => {
+					const text = noteBox.value.trim();
+
+					if ( ! text ) {
+						return;
+					}
+
+					setBusy( addButton, true );
+
+					try {
+						adopt( await api.post( `orders/${ orderId }/notes`, {
+							note: text,
+							customer: forCustomer.querySelector( 'input' ).checked,
+						} ) );
+						toasts.success( strings.noteAdded );
+					} catch ( error ) {
+						toasts.error( error.message || strings.genericError );
+					} finally {
+						setBusy( addButton, false );
+					}
+				},
+			} );
+
+			replaceChildren(
+				notesSlot,
+				card( {
+					body: el(
+						'div',
+						{ class: 'kzsm-fieldset' },
+						field( { id: 'kzsm-order-note', label: strings.addNote, control: noteBox } ),
+						forCustomer,
+						addButton,
+						( order.notes || [] ).length === 0
+							? el( 'p', { class: 'kzsm-help' }, strings.noNotesYet )
+							: el(
+								'ul',
+								{ class: 'kzsm-notes' },
+								( order.notes || [] ).map( ( note ) =>
+									el(
+										'li',
+										{ class: `kzsm-note${ note.customer ? ' kzsm-note--customer' : '' }` },
+										el( 'p', {}, note.content ),
+										el(
+											'p',
+											{ class: 'kzsm-table__meta' },
+											[ note.author, formatter.dateTime( note.createdAt ), note.customer ? strings.sentToCustomer : '' ]
+												.filter( Boolean )
+												.join( ' · ' )
+										)
+									)
+								)
+							)
+					),
+				} )
+			);
+		};
+
+		drawStatus();
+		drawNotes();
+
+		const backlink = el(
+			'a',
+			{ class: 'kzsm-backlink', href: router.href( '/orders' ), dataset: { path: '/orders' } },
+			icon( 'chevron-left', 'kzsm-icon--sm' ),
+			strings.backToOrders
+		);
+
+		return el(
+			'div',
+			{ class: 'kzsm-page' },
+			backlink,
+			noticeSlot,
+			el(
+				'div',
+				{ class: 'kzsm-columns' },
+				el(
+					'div',
+					{ class: 'kzsm-editor__main' },
+					section( { title: strings.whatWasBought, body: itemsCard( context, order ) } ),
+					section( { title: strings.orderNotesTitle, body: notesSlot } )
+				),
+				el(
+					'div',
+					{ class: 'kzsm-editor__side' },
+					section( { title: strings.orderStatusTitle, body: statusSlot } ),
+					section( { title: strings.customerTitle, body: customerCard( context, order ) } )
+				)
+			)
+		);
+	},
+};
+
+/**
+ * The lines and the money.
+ *
+ * @param {Object} context View context.
+ * @param {Object} order   Order record.
+ *
+ * @return {Node} Card.
+ */
+function itemsCard( context, order ) {
+	const { strings, formatter } = context;
+
+	const totals = [
+		[ strings.subtotal, order.totals.subtotal ],
+		[ strings.discount, -order.totals.discount ],
+		[ strings.shipping, order.totals.shipping ],
+		[ strings.tax, order.totals.tax ],
+	].filter( ( [ , value ] ) => value !== 0 );
+
+	return card( {
+		flush: true,
+		body: el(
+			'div',
+			{},
+			table( {
+				caption: strings.whatWasBought,
+				columns: [
+					{
+						key: 'name',
+						label: strings.columnProduct,
+						wide: true,
+						render: ( item ) =>
+							el(
+								'div',
+								{ class: 'kzsm-stock__product' },
+								thumbnail( item.image ? item.image.url : '', item.image ? item.image.alt : '' ),
+								el(
+									'div',
+									{},
+									el( 'p', { class: 'kzsm-table__primary' }, item.name ),
+									item.sku ? el( 'p', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ item.sku }` ) : null
+								)
+							),
+					},
+					{
+						key: 'quantity',
+						label: strings.columnQuantity,
+						nowrap: true,
+						render: ( item ) => el( 'span', { class: 'kzsm-table__numeric' }, String( item.quantity ) ),
+					},
+					{
+						key: 'total',
+						label: strings.columnTotal,
+						nowrap: true,
+						render: ( item ) => el( 'span', { class: 'kzsm-table__numeric' }, formatter.money( item.total ) ),
+					},
+				],
+				rows: order.items,
+			} ),
+			el(
+				'div',
+				{ class: 'kzsm-totals' },
+				totals.map( ( [ label, value ] ) =>
+					el( 'p', { class: 'kzsm-totals__line' }, el( 'span', {}, label ), el( 'span', {}, formatter.money( value ) ) )
+				),
+				el(
+					'p',
+					{ class: 'kzsm-totals__line kzsm-totals__line--grand' },
+					el( 'span', {}, strings.columnTotal ),
+					el( 'span', {}, formatter.money( order.totals.total ) )
+				),
+				order.totals.refunded > 0
+					? el(
+						'p',
+						{ class: 'kzsm-totals__line' },
+						el( 'span', {}, strings.refunded ),
+						el( 'span', {}, formatter.money( -order.totals.refunded ) )
+					)
+					: null
+			)
+		),
+	} );
+}
+
+/**
+ * Who the order is for and where it is going.
+ *
+ * @param {Object} context View context.
+ * @param {Object} order   Order record.
+ *
+ * @return {Node} Card.
+ */
+function customerCard( context, order ) {
+	const { strings, formatter } = context;
+
+	const block = ( label, value ) =>
+		value
+			? el( 'div', { class: 'kzsm-field' }, el( 'span', { class: 'kzsm-label' }, label ), el( 'p', { class: 'kzsm-address' }, value ) )
+			: null;
+
+	return card( {
+		body: el(
+			'div',
+			{ class: 'kzsm-fieldset' },
+			el(
+				'p',
+				{ class: 'kzsm-help' },
+				`${ formatter.dateTime( order.createdAt ) } · ${ order.paymentMethod || strings.noPaymentMethod }`
+			),
+			order.isPaid ? badge( strings.paid, 'success', true ) : badge( strings.awaitingPayment, 'warning', true ),
+			block( strings.billingAddress, order.billing.formatted ),
+			block( strings.shippingAddress, order.shipping.formatted ),
+			block( strings.emailAddress, order.email ),
+			block( strings.phone, order.phone ),
+			order.customerNote ? block( strings.customerNote, order.customerNote ) : null
+		),
+	} );
+}

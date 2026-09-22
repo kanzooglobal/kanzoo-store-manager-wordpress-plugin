@@ -101,6 +101,7 @@ modules/                   Kanzoo\StoreManager\Modules\
   ModuleRegistry.php       Navigation, routing and availability
   Dashboard/               Dashboard module, service, controller
   Inventory/               Stock module, query, writer, controller
+  Orders/                  Orders module, query, writer, controller
   Products/                Products module, query, writer, presenter, options
   Account/                 Account module, service, controller
 
@@ -349,6 +350,63 @@ that wrote three fields and then failed on the fourth would leave the product in
 a state the person never asked for and cannot see from the screen that reported
 the error.
 
+### Orders, and the two storage engines
+
+This is the phase where WooCommerce's storage genuinely differs. With
+High-Performance Order Storage on, an order is a row in its own table and
+`wp_posts` holds nothing for it; with it off, an order is a post. Anything that
+reaches for `post__in`, `meta_query` or `WP_Query` works perfectly on one engine
+and silently returns nothing on the other — the worst possible failure, because
+the screen looks fine and the store looks empty.
+
+`OrderQuery` therefore uses two paths and nothing else, both guaranteed on both
+engines:
+
+- Without a search, `wc_get_orders( [ 'paginate' => true ] )`. Both data stores
+  implement `query()` and return the same `{orders, total}` shape.
+- With a search, `search_orders()` on the order data store. It is declared in
+  `WC_Order_Data_Store_Interface` and implemented by `OrdersTableDataStore` as
+  well as the CPT store. It returns ids and nothing else, so filtering, ordering
+  and paging happen in PHP — which is why searching is capped at
+  `OrderQuery::MAX_SEARCH_RESULTS` and the response says when it hit the cap
+  rather than serving a count that quietly stops there.
+
+`WC_Order_Query` has no `search` argument, the same trap `wc_get_products()`
+has. Passing one does nothing and returns everything.
+
+Authorisation uses the plural, non-meta capability on purpose. Under HPOS,
+`map_meta_cap()` on `edit_shop_order` with an id can resolve to `do_not_allow`
+on some WooCommerce versions, so an object-level check would refuse somebody who
+plainly has permission — and only on the engine that is harder to test.
+`edit_shop_orders` behaves identically under both. Object validity is enforced
+separately: the order must load and be of type `shop_order`, which also stops an
+id reaching a refund.
+
+### What the portal will not do to an order
+
+`OrderWriter::STATUSES` offers five of WooCommerce's seven.
+
+`refunded` is withheld because the portal cannot refund money. Setting that
+status marks an order refunded without anything being returned, which is a lie
+told to whoever reads the order next and, on a store with accounting
+integrations, to the books.
+
+`failed` is withheld because it describes a payment gateway's conclusion, not a
+person's decision. An order somebody wants to stop is cancelled.
+
+The five that remain all do more than change a label, confirmed from
+`wc-stock-functions.php`: `processing`, `on-hold` and `completed` are hooked to
+`wc_maybe_reduce_stock_levels`, `cancelled` and `pending` to
+`wc_maybe_increase_stock_levels`, and any of them may email the customer. The
+screen states each consequence when the status is chosen and repeats it in the
+confirmation, rather than letting somebody find out afterwards.
+
+The change goes through `update_status()` rather than `set_status()` plus
+`save()`. Only the former fires the transition, and the transition is what moves
+the stock, sends the email and writes the order's own history; setting the
+property quietly would change the label and nothing else, which looks like it
+worked.
+
 ### Stock
 
 `modules/Inventory/` pages over **products**, not over products and variations
@@ -558,7 +616,13 @@ nothing else. Both halves are enforced independently.
   exactly as it is, rather than risking a rich text editor rewriting somebody's
   hand-written HTML. A `richtext` custom field is likewise a text area whose
   contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
-- **Phase 5 scope.** Orders, coupons and reports are not implemented yet. Their sections are not registered, so they are absent from navigation
+- **Phase 6 scope.** Coupons and reports are not implemented yet.
+- **Refunds are not offered.** The portal shows an amount already refunded and
+  will not create one, because issuing a refund means talking to the payment
+  gateway. A refund button that only marked an order would be worse than none.
+- **An order's contents cannot be edited.** Lines, prices, addresses and the
+  customer are shown and not changed. An order is a record of a transaction that
+  already happened. Their sections are not registered, so they are absent from navigation
   rather than present and empty.
 - **No bulk edits across variations.** Setting one price on every variation at
   once is not offered. It is the obvious next thing to want and the obvious

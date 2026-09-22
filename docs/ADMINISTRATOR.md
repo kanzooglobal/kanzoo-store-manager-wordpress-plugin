@@ -117,6 +117,29 @@ and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
 
+**Orders.** The list shows who ordered, when, how much and where it has got to,
+with search and filters by status and date. Opening one shows what was bought,
+both addresses, the payment method and the order's history, and lets your team
+move it along or write a note on it.
+
+Your team cannot change what was bought or what it cost. An order is a record of
+something that already happened, and the portal treats it that way.
+
+Two statuses are deliberately missing. **Refunded** is not offered because the
+portal cannot actually refund money — marking an order refunded without paying
+anyone back would mislead whoever reads it next, and your accounts. **Failed**
+is not offered because it describes what a payment gateway concluded, not a
+decision somebody makes. Both are still done in wp-admin, where the payment
+gateway is.
+
+The five statuses that are offered all do more than change a label: three of
+them take stock off your shelves, two put it back, and any of them may email the
+customer. The portal says which, both when your team picks a status and again
+when it asks them to confirm.
+
+This screen works the same whether or not you have switched on WooCommerce's
+High-Performance Order Storage.
+
 **Inventory.** A screen built for counting rather than browsing: search, filter
 by what is running low or sold out, and correct a number in place. A product
 that comes in several variations shows them underneath, because that is where

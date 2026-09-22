@@ -202,7 +202,89 @@ function variationRecord(id, parentId, attributes, summary, price) {
   };
 }
 
+const ORDER_STATUSES = [
+  { value: 'pending', label: 'Pending payment' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'on-hold', label: 'On hold' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'refunded', label: 'Refunded' },
+  { value: 'failed', label: 'Failed' },
+];
+
+// The five the portal will set. Refunded and failed are filtered out on the
+// server, so the fixture has to agree or the screen would offer them.
+const SETTABLE = ['pending', 'processing', 'on-hold', 'completed', 'cancelled'];
+const REDUCES_STOCK = ['processing', 'on-hold', 'completed'];
+const RESTORES_STOCK = ['pending', 'cancelled'];
+
+const CUSTOMERS = [
+  ['Aisha Rahman', 'aisha@example.com'], ['Tom Okafor', 'tom@example.com'],
+  ['Marta Silva', 'marta@example.com'], ['Jae-won Park', 'jaewon@example.com'],
+  ['Elena Rossi', 'elena@example.com'], ['Samuel Adeyemi', 'samuel@example.com'],
+];
+
+function buildOrders() {
+  return Array.from({ length: 14 }, (_, index) => {
+    const id = 5000 + index;
+    const [customer, email] = CUSTOMERS[index % CUSTOMERS.length];
+    const status = ['processing', 'completed', 'pending', 'on-hold', 'completed', 'cancelled'][index % 6];
+    const total = 24.5 + index * 7.25;
+    const day = String(1 + (index % 26)).padStart(2, '0');
+
+    return {
+      id,
+      number: String(id),
+      status,
+      statusLabel: (ORDER_STATUSES.find(s => s.value === status) || {}).label,
+      customer,
+      email,
+      phone: '+44 7700 900' + String(100 + index),
+      createdAt: `2026-09-${day}T11:${String(index * 3 % 60).padStart(2, '0')}:00+00:00`,
+      paidAt: status === 'pending' ? '' : `2026-09-${day}T11:05:00+00:00`,
+      total,
+      currency: 'GBP',
+      itemCount: 1 + (index % 3),
+      isPaid: status !== 'pending',
+      needsPayment: status === 'pending',
+      paymentMethod: index % 3 === 0 ? 'Card' : 'Bank transfer',
+      customerNote: index % 5 === 0 ? 'Please leave with a neighbour.' : '',
+      version: `170000${id}:${status}`,
+      editUrl: '',
+      billing: { name: customer, formatted: `${customer}\n12 Mill Lane\nBristol\nBS1 4ST\nUnited Kingdom` },
+      shipping: { name: customer, formatted: `${customer}\n12 Mill Lane\nBristol\nBS1 4ST\nUnited Kingdom` },
+      items: Array.from({ length: 1 + (index % 3) }, (_, line) => ({
+        id: id * 10 + line,
+        name: NAMES[(index + line) % NAMES.length],
+        quantity: 1 + (line % 2),
+        total: 12.5 + line * 6,
+        sku: `WS-${String(100 + index + line).padStart(4, '0')}`,
+        productId: 100 + ((index + line) % 25),
+        image: null,
+      })),
+      totals: { subtotal: total - 4.95, discount: index % 7 === 0 ? 5 : 0, shipping: 4.95, tax: 0, total, refunded: 0 },
+      notes: index % 4 === 0
+        ? [{ id: id * 100, author: 'Sarah', content: 'Packed and ready to go.', customer: false, createdAt: `2026-09-${day}T12:00:00+00:00` }]
+        : [],
+    };
+  });
+}
+
+function withTransitions(order) {
+  return {
+    ...order,
+    transitions: SETTABLE.map(value => ({
+      value,
+      label: (ORDER_STATUSES.find(s => s.value === value) || {}).label,
+      current: order.status === value,
+      reducesStock: REDUCES_STOCK.includes(value),
+      restoresStock: RESTORES_STOCK.includes(value),
+    })),
+  };
+}
+
 let products = buildProducts();
+let orders = buildOrders();
 let attributes = buildAttributes();
 let variations = buildVariations();
 let nextVariationId = 9100;
@@ -621,6 +703,101 @@ function handle(method, path, query, body) {
     }
   }
 
+  if (path === 'orders/options' && method === 'GET') {
+    return { status: 200, payload: { data: { statuses: ORDER_STATUSES, settable: SETTABLE } } };
+  }
+
+  if (path === 'orders' && method === 'GET') {
+    const search = String(query.get('search') || '').toLowerCase();
+    const status = String(query.get('status') || '');
+    const from = String(query.get('from') || '');
+    const to = String(query.get('to') || '');
+    const orderby = String(query.get('orderby') || 'date');
+    const dir = String(query.get('order') || 'desc') === 'asc' ? 1 : -1;
+
+    let rows = orders.slice();
+
+    if (search) {
+      rows = rows.filter(o => o.number.includes(search)
+        || o.customer.toLowerCase().includes(search)
+        || o.email.toLowerCase().includes(search));
+    }
+    if (status) rows = rows.filter(o => o.status === status);
+    if (from) rows = rows.filter(o => o.createdAt.slice(0, 10) >= from);
+    if (to) rows = rows.filter(o => o.createdAt.slice(0, 10) <= to);
+
+    rows.sort((a, b) => {
+      if (orderby === 'total') return (a.total - b.total) * dir;
+      if (orderby === 'status') return a.status.localeCompare(b.status) * dir;
+      return a.createdAt.localeCompare(b.createdAt) * dir;
+    });
+
+    const perPage = Number(query.get('per_page') || 20);
+    let page = Number(query.get('page') || 1);
+    let slice = rows.slice((page - 1) * perPage, page * perPage);
+
+    if (slice.length === 0 && page > 1) { page = 1; slice = rows.slice(0, perPage); }
+
+    return { status: 200, payload: {
+      data: slice.map(o => ({
+        id: o.id, number: o.number, status: o.status, statusLabel: o.statusLabel,
+        customer: o.customer, createdAt: o.createdAt, total: o.total,
+        currency: o.currency, itemCount: o.itemCount, isPaid: o.isPaid,
+      })),
+      meta: { pagination: { page, perPage, total: rows.length }, truncated: false, searchCap: 500 },
+    } };
+  }
+
+  const noteRoute = path.match(/^orders\/(\d+)\/notes$/);
+
+  if (noteRoute && method === 'POST') {
+    const order = orders.find(o => o.id === Number(noteRoute[1]));
+    if (!order) return { status: 404, payload: { code: 'kzsm_order_not_found', message: 'We could not find that order.', data: { status: 404 } } };
+
+    const text = String(body.note || '').trim();
+    if (!text) {
+      return { status: 400, payload: { code: 'kzsm_empty_note', message: 'Please write something before adding a note.', data: { status: 400 } } };
+    }
+
+    order.notes.unshift({
+      id: Date.now(), author: 'Sarah', content: text,
+      customer: Boolean(body.customer), createdAt: '2026-09-22T13:00:00+00:00',
+    });
+
+    return { status: 201, payload: { data: withTransitions(order) } };
+  }
+
+  const orderRoute = path.match(/^orders\/(\d+)$/);
+
+  if (orderRoute) {
+    const order = orders.find(o => o.id === Number(orderRoute[1]));
+    if (!order) return { status: 404, payload: { code: 'kzsm_order_not_found', message: 'We could not find that order.', data: { status: 404 } } };
+
+    if (method === 'GET') return { status: 200, payload: { data: withTransitions(order) } };
+
+    if (method === 'PATCH' || method === 'PUT') {
+      if (body.version && body.version !== order.version) {
+        return { status: 409, payload: { code: 'kzsm_order_conflict',
+          message: 'This order changed while you were looking at it. Reload to see where it is now.',
+          data: { status: 409 } } };
+      }
+
+      const next = String(body.status || '');
+
+      // Mirrors OrderWriter: refunded and failed are not the portal's to set.
+      if (!SETTABLE.includes(next)) {
+        return { status: 400, payload: { code: 'kzsm_invalid_order_status',
+          message: 'That is not a status this portal can set.', data: { status: 400 } } };
+      }
+
+      order.status = next;
+      order.statusLabel = (ORDER_STATUSES.find(s => s.value === next) || {}).label;
+      order.version = `${Number(order.version.split(':')[0]) + 1}:${next}`;
+
+      return { status: 200, payload: { data: withTransitions(order) } };
+    }
+  }
+
   if (path === 'inventory/options' && method === 'GET') {
     return { status: 200, payload: { data: {
       stockStatuses: STOCK_STATUSES,
@@ -748,6 +925,7 @@ function handle(method, path, query, body) {
 
 function reset() {
   products = buildProducts();
+  orders = buildOrders();
   photos = buildPhotos();
   attributes = buildAttributes();
   variations = buildVariations();

@@ -286,6 +286,70 @@ final class Strings {
 			'stockForItem'                => __( 'Quantity in stock for %s', 'kanzoo-store-manager' ),
 			/* translators: %s: the product or variation name. */
 			'availabilityForItem'         => __( 'Availability for %s', 'kanzoo-store-manager' ),
+
+			// Orders.
+			'ordersTitle'                 => __( 'Orders', 'kanzoo-store-manager' ),
+			'orderTitle'                  => __( 'Order', 'kanzoo-store-manager' ),
+			/* translators: %s: the order number. */
+			'orderNumber'                 => __( 'Order #%s', 'kanzoo-store-manager' ),
+			'backToOrders'                => __( 'Back to orders', 'kanzoo-store-manager' ),
+			'searchOrders'                => __( 'Search orders', 'kanzoo-store-manager' ),
+			'searchOrdersPlaceholder'     => __( 'Order number, name or email', 'kanzoo-store-manager' ),
+			'ordersFrom'                  => __( 'Placed on or after', 'kanzoo-store-manager' ),
+			'ordersTo'                    => __( 'Placed on or before', 'kanzoo-store-manager' ),
+			'noOrdersMatchTitle'          => __( 'No orders match', 'kanzoo-store-manager' ),
+			'noOrdersMatchText'           => __( 'Try a different search, or clear the filters to see everything.', 'kanzoo-store-manager' ),
+			'tooManyMatchesTitle'         => __( 'Showing the first matches only', 'kanzoo-store-manager' ),
+			/* translators: %s: the largest number of matches shown. */
+			'tooManyMatchesText'          => __( 'That search found more than %s orders. Search for something more specific to see them all.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many items are on the order. */
+			'itemCount'                   => __( '%s items', 'kanzoo-store-manager' ),
+			'columnQuantity'              => __( 'Quantity', 'kanzoo-store-manager' ),
+			'whatWasBought'               => __( 'What was bought', 'kanzoo-store-manager' ),
+			'subtotal'                    => __( 'Items', 'kanzoo-store-manager' ),
+			'discount'                    => __( 'Discount', 'kanzoo-store-manager' ),
+			'shipping'                    => __( 'Delivery', 'kanzoo-store-manager' ),
+			'tax'                         => __( 'Tax', 'kanzoo-store-manager' ),
+			'refunded'                    => __( 'Refunded', 'kanzoo-store-manager' ),
+			'customerTitle'               => __( 'Customer', 'kanzoo-store-manager' ),
+			'billingAddress'              => __( 'Billing address', 'kanzoo-store-manager' ),
+			'shippingAddress'             => __( 'Delivery address', 'kanzoo-store-manager' ),
+			'phone'                       => __( 'Phone', 'kanzoo-store-manager' ),
+			'customerNote'                => __( 'Note from the customer', 'kanzoo-store-manager' ),
+			'noPaymentMethod'             => __( 'No payment method recorded', 'kanzoo-store-manager' ),
+			'paid'                        => __( 'Paid', 'kanzoo-store-manager' ),
+			'awaitingPayment'             => __( 'Awaiting payment', 'kanzoo-store-manager' ),
+
+			/*
+			 * Status changes. The wording says what actually happens, because
+			 * a status change moves stock and emails the customer, and finding
+			 * that out afterwards is finding out too late.
+			 */
+			'orderStatusTitle'            => __( 'Where this order is', 'kanzoo-store-manager' ),
+			/* translators: %s: the order's current status. */
+			'currentStatusIs'             => __( 'This order is currently %s.', 'kanzoo-store-manager' ),
+			'changeStatusTo'              => __( 'Move it to', 'kanzoo-store-manager' ),
+			'chooseNewStatus'             => __( 'Choose a status…', 'kanzoo-store-manager' ),
+			'updateStatus'                => __( 'Update status', 'kanzoo-store-manager' ),
+			'orderUpdated'                => __( 'Order updated.', 'kanzoo-store-manager' ),
+			'statusConsequenceNone'       => __( 'Choose a status to see what it will do.', 'kanzoo-store-manager' ),
+			'statusMayEmail'              => __( 'The customer may be emailed about this.', 'kanzoo-store-manager' ),
+			'statusReducesStock'          => __( 'Stock for the items on this order will be taken off your shelves, if it has not been already.', 'kanzoo-store-manager' ),
+			'statusRestoresStock'         => __( 'Stock for the items on this order will be put back, if it was taken off.', 'kanzoo-store-manager' ),
+			/* translators: %s: the status being moved to. */
+			'confirmStatusTitle'          => __( 'Move this order to %s?', 'kanzoo-store-manager' ),
+			/* translators: %s: the status being moved to. */
+			'confirmStatusAction'         => __( 'Move to %s', 'kanzoo-store-manager' ),
+
+			// Order notes.
+			'orderNotesTitle'             => __( 'History and notes', 'kanzoo-store-manager' ),
+			'addNote'                     => __( 'Add a note', 'kanzoo-store-manager' ),
+			'notePlaceholder'             => __( 'Anything worth recording about this order…', 'kanzoo-store-manager' ),
+			'noteAdded'                   => __( 'Note added.', 'kanzoo-store-manager' ),
+			'noNotesYet'                  => __( 'Nothing has been recorded on this order yet.', 'kanzoo-store-manager' ),
+			'sendNoteToCustomer'          => __( 'Email this note to the customer', 'kanzoo-store-manager' ),
+			'sendNoteToCustomerHelp'      => __( 'Leave this off to keep the note for your team only.', 'kanzoo-store-manager' ),
+			'sentToCustomer'              => __( 'Sent to the customer', 'kanzoo-store-manager' ),
 			'sectionPublishing'           => __( 'Publishing', 'kanzoo-store-manager' ),
 			'productName'                 => __( 'Product name', 'kanzoo-store-manager' ),
 			'productNamePlaceholder'      => __( 'For example, Hand-thrown ceramic mug', 'kanzoo-store-manager' ),

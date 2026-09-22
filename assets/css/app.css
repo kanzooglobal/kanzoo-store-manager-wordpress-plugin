@@ -2339,6 +2339,64 @@
 	}
 }
 
+
+/* ---------------------------------------------------------------------------
+   Orders
+   --------------------------------------------------------------------------- */
+
+.kzsm-totals {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-2);
+	padding: var(--kzsm-space-4) var(--kzsm-space-5);
+	border-top: 1px solid var(--kzsm-border);
+}
+
+.kzsm-totals__line {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--kzsm-space-4);
+	font-size: var(--kzsm-text-base);
+	font-variant-numeric: tabular-nums;
+}
+
+.kzsm-totals__line--grand {
+	padding-top: var(--kzsm-space-2);
+	border-top: 1px solid var(--kzsm-border);
+	font-weight: 600;
+}
+
+/*
+ * An address is written the way its own country writes it, line breaks and
+ * all, so the markup preserves them rather than collapsing them into a run-on.
+ */
+.kzsm-address {
+	white-space: pre-line;
+	color: var(--kzsm-text);
+	font-size: var(--kzsm-text-base);
+}
+
+.kzsm-notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--kzsm-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.kzsm-note {
+	padding: var(--kzsm-space-3);
+	background: var(--kzsm-surface-sunken);
+	border-radius: var(--kzsm-radius);
+	font-size: var(--kzsm-text-sm);
+}
+
+/* A note the customer was emailed is marked, because it left the building. */
+.kzsm-note--customer {
+	border-inline-start: 3px solid var(--kzsm-accent);
+}
+
 @media (forced-colors: active) {
 	.kzsm-button,
 	.kzsm-card,

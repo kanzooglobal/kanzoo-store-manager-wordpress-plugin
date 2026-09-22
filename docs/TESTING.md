@@ -126,6 +126,33 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
 
+### Orders
+
+Run this section **twice**: once with High-Performance Order Storage off and
+once with it on (WooCommerce → Settings → Advanced → Features). That is the
+whole point of the section. A query that reaches past WooCommerce's own surface
+works on one engine and returns nothing on the other, and nothing on screen says
+which is happening.
+
+| Case | Expected |
+| --- | --- |
+| Open Orders with HPOS off, then on | The same orders, the same order, the same counts |
+| Search an order number | Finds it under both engines |
+| Search a customer's surname or email | Finds their orders under both engines |
+| Search a word that matches hundreds of orders | Says it is showing the first matches only, and gives the cap |
+| Filter by status, then by a date range | Narrows correctly under both engines |
+| Open an order | Lines, totals, both addresses and the payment method, matching wp-admin |
+| A product renamed since it was sold | The order still shows the name it was sold under |
+| Move an order to Completed | Stock comes off the shelves; the customer is emailed; the order's history records it |
+| Move an order to Cancelled | Stock goes back on; check a product's quantity before and after |
+| Move an order to the status it is already in | Nothing happens, and no email is sent |
+| Try to set Refunded or Failed | Not offered in the list, and the endpoint refuses one sent by hand |
+| Change an order in wp-admin, then change it from an already-open portal screen | Refused with "changed while you were looking at it" |
+| Add a note for the team | Appears in the history; the customer is not emailed |
+| Add a note marked for the customer | Appears marked as sent, and the customer receives it |
+| Paste markup into a note | Stored and shown as plain text |
+| Open a refund's id at `/manage/orders/{refund id}/` | Not found, rather than a half-rendered order |
+
 ### Stock
 
 The stock filters are SQL against `wc_product_meta_lookup` and the posts table.
