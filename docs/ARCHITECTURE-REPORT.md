@@ -4,6 +4,16 @@
 **Date:** 2026-09-22
 **Author:** Engineering
 
+> **This document is a record of what was decided before the code existed, and
+> it has deliberately not been rewritten to match what was built.** Its value is
+> as the reasoning at the time; edited into agreement with the finished plugin it
+> would only ever confirm itself.
+>
+> Where it predicted something that turned out differently, the difference is
+> recorded in [§23](#23-what-actually-happened) rather than quietly corrected
+> above. Read the risk tables in §19–21 as forecasts; read §23 for what the
+> forecast got wrong. `docs/DEVELOPER.md` describes the plugin as it is.
+
 ---
 
 ## 0. Inspection preamble — what could and could not be inspected
@@ -377,3 +387,88 @@ diagnostics screen, and the administrator settings page.
 Explicitly **not** in Phase 1, and not stubbed: products, inventory, orders,
 coupons and reports screens; sales/revenue metrics and date-range charts
 (Phase 8); custom field editing UI (Phase 3).
+
+---
+
+## 23. What actually happened
+
+Written after Phase 10, checked against the code rather than against memory.
+Most of §19–21 held. Five predictions did not, and they are here because a
+reader would otherwise take them as descriptions of the finished plugin.
+
+### Predictions that held
+
+Rewrite fallback on plain permalinks, slug collision detection, the provider
+allow-list, read-only handling of unknown product types, `DONOTCACHEPAGE` and
+`Cache-Control: no-store` on portal responses, the requirements gate, CSRF via
+`X-WP-Nonce`, no `innerHTML` anywhere, object-level meta-capability checks,
+explicit field allow-lists, the reserved-key guard, the role's withheld
+capabilities, image-only upload sniffing, `wp_safe_redirect()`, the error
+translator, administrator-only diagnostics, portal-only asset loading, cache
+priming on list reads, the 100-row server-side page cap, and never caching
+inventory.
+
+### Predictions that did not hold
+
+**The client does not refresh the nonce.** §20 says it "refreshes it on 403
+`rest_cookie_invalid_nonce`". It does not. It recognises that code as an expired
+session and asks the person to sign in again, which is what a rejected nonce
+nearly always means; the one place `setNonce()` is called is after a password
+change, which rotates the session on purpose. The shipped behaviour is the
+better one, but it is not what was predicted.
+
+**There is no 60-second dashboard transient.** §21 says slow-changing aggregates
+use one "and stock writes invalidate them". Nothing of the sort was built:
+`DashboardService` caches nothing at all, because a stock alert a minute out of
+date is a stock alert acted on wrongly, and the invalidation the prediction
+relied on is exactly the kind of thing that is wrong in one code path and nobody
+notices. The portal's only cache is the five-minute reporting import check,
+which costs a count over every order and answers a question that changes over
+minutes.
+
+**SKU search is one query, not two.** §21 describes an indexed data-store lookup
+"before falling back to a bounded `LIKE`". There is one path: a `LIKE` against
+the indexed `sku` column of `wc_product_meta_lookup`, alongside the title. A
+leading wildcard cannot use that index, so the risk the row describes is real
+and unmitigated. It has not bitten because the search is bounded by the page
+size and the lookup table is narrow, and the honest statement is that this is
+the first thing to revisit on a very large catalogue.
+
+**The JavaScript was four times the size predicted, and the mitigation was
+wrong.** §21 estimated "~60 KB of source" and offered an "HTTP/2-friendly module
+graph" as the answer. The source reached 283 KB across 26 modules, and because
+every view was imported at the top of `app.js`, all 273 KB of it was fetched to
+draw any one screen — the risk this row claimed to have mitigated, in full.
+HTTP/2 made it 26 cheap requests instead of 26 expensive ones; it did not make
+them unnecessary. What fixed it, in Phase 10, was fetching a screen when it is
+opened: 11 modules and 87 KB for the dashboard, with the rest warmed on idle.
+
+**`NativeMetaFieldProvider` is called `MetaFieldProvider`.** The class was
+renamed during Phase 3 and the report was not.
+
+### A promise that was not kept until now
+
+§19 mitigates "a security plugin blocks `?kzsm_route=` or REST" with
+"documented in the administrator guide". It was not, for ten phases. It is now,
+under *Restoring access if something goes wrong*.
+
+### What the report did not think of
+
+Three of the defects that cost the most to find were not on any risk list, and
+all three were invisible rather than broken:
+
+- **A reset rule out-specifying every component.** `.kzsm-body button` carries a
+  class and a type, so it beat every single-class component rule: the label on
+  every primary button rendered at 2.3:1 on its own background, and every button
+  rendered at the wrong weight. It looked like a design choice.
+- **Branding that could make the portal unreadable.** The accent colour was used
+  as both a fill and as text, which need different amounts of contrast. The
+  shipped default measured 2.2:1 in dark mode.
+- **A calendar date read as an instant.** A coupon expiring on the 30th showed
+  as the 29th to any store west of UTC.
+
+The pattern is that none of them would ever have produced a bug report. The risk
+tables above are all about things that fail loudly. What this build actually
+needed, and eventually got, was measurement: contrast ratios read off the
+rendered page, module counts read off the network, and dates rendered in three
+timezones.

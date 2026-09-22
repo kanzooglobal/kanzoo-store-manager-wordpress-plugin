@@ -14,6 +14,14 @@ what each writer will and will not save, how a named reporting period resolves
 in the store's timezone, and whether every string the interface reads is
 actually defined on the server.
 
+One of those unit tests checks the documentation rather than the code:
+`DocumentedApiTest` reads every route out of the controllers and every route out
+of the endpoint table in `docs/DEVELOPER.md`, and fails if either names one the
+other does not. Documentation is the one part of a codebase that can be wrong
+for years without anything failing, and that table had already gone stale once —
+it described products and the account and nothing else, four phases after
+inventory, orders and coupons had shipped.
+
 `tests/browser/` drives the real portal in a real browser against a mock server.
 It asserts that the interface behaves correctly given a correct server; the
 server being correct is asserted by the unit tests and by the checklist below.

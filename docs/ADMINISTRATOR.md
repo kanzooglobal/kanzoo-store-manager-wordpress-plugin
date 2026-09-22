@@ -308,6 +308,34 @@ needed if an administrator account has somehow lost `manage_options`.
 stops the portal and changes nothing else. Your shop keeps working exactly as
 before.
 
+### If a security plugin is in the way
+
+The portal loads a page, then talks to your own site to fetch and save
+everything. Security and firewall plugins sometimes block that second part, and
+the symptom is distinctive: **the portal opens, the navigation is there, and
+every screen says it could not load.** Nothing is broken; a request is being
+refused before it reaches WooCommerce.
+
+Three settings cause it. All three live in the security plugin, not here:
+
+- **"Disable the REST API" or "REST API for logged-in users only".** The portal
+  is built on WordPress's own REST API under
+  `/wp-json/kanzoo-store-manager/v1/`. Your store manager is signed in, so
+  logged-in-only settings are fine, but a blanket block is not. Allow that
+  address.
+- **"Restrict the REST API to administrators."** Your store manager is
+  deliberately not an administrator, so this locks them out of their own
+  portal. Allow the address above for their role.
+- **Query-string filtering.** Only on sites using **plain permalinks**, where
+  the portal runs from `?kzsm_route=`. Some firewalls treat an unfamiliar query
+  parameter as an attack. Choosing any other permalink setting under
+  **Settings → Permalinks** removes the query string and the problem with it,
+  and is worth doing anyway.
+
+To tell a security plugin apart from a genuine fault, sign in as an
+administrator and open the portal. If it works for you and not for your store
+manager, it is a permission or a role rule, and one of the three above.
+
 ## What the plugin does to your data
 
 **On activation** it creates the Store Manager role, writes its own settings and
