@@ -99,6 +99,15 @@ final class ProductQuery {
 			'paginate' => true,
 			'return'   => 'objects',
 			'order'    => 'asc' === strtolower( (string) ( $args['order'] ?? 'desc' ) ) ? 'ASC' : 'DESC',
+
+			/*
+			 * Passed through to WP_Query, which restricts drafts, pending and
+			 * private products to their own author for anyone without
+			 * edit_others_products. The shipped Store Manager role holds that
+			 * capability so nothing changes for it; a narrower role an
+			 * administrator builds stops seeing work that is not theirs.
+			 */
+			'perm'     => 'editable',
 		);
 
 		if ( '' !== (string) ( $args['type'] ?? '' ) ) {

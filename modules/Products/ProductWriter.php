@@ -157,6 +157,12 @@ final class ProductWriter {
 	 * @return true|\WP_Error
 	 */
 	public function trash( \WC_Product $product ) {
+		$type_error = $this->assert_type_is_intact( $product );
+
+		if ( null !== $type_error ) {
+			return $type_error;
+		}
+
 		$result = $product->delete( false );
 
 		if ( ! $result ) {
@@ -204,6 +210,15 @@ final class ProductWriter {
 		$copy->set_description( $product->get_description() );
 		$copy->set_regular_price( $product->get_regular_price() );
 		$copy->set_sale_price( $product->get_sale_price() );
+
+		/*
+		 * The schedule travels with the price. Copying one without the other
+		 * would put the copy on sale permanently: an expired sale still has its
+		 * sale price stored until the daily cron clears it, and a copy that
+		 * kept the price but lost the end date would never come off.
+		 */
+		$copy->set_date_on_sale_from( $product->get_date_on_sale_from() );
+		$copy->set_date_on_sale_to( $product->get_date_on_sale_to() );
 		$copy->set_manage_stock( $product->get_manage_stock() );
 		$copy->set_stock_quantity( $product->get_stock_quantity() );
 		$copy->set_stock_status( $product->get_stock_status() );
@@ -373,6 +388,7 @@ final class ProductWriter {
 		$this->validate_choice( $validator, $fields, 'backorders', 'wc_get_product_backorder_options', __( 'Please choose one of the listed options.', 'kanzoo-store-manager' ) );
 
 		$this->validate_sku( $validator, $fields, $product );
+		$this->validate_term_permissions( $validator, $fields );
 		$this->validate_categories( $validator, $fields );
 	}
 
@@ -477,6 +493,14 @@ final class ProductWriter {
 	}
 
 	/**
+	 * Most terms of one kind a single product may be given.
+	 *
+	 * Matches the cap in Validator::to_ids(), which is what makes exceeding it
+	 * an error here rather than a silent trim there.
+	 */
+	private const MAX_TERMS = 100;
+
+	/**
 	 * Check every submitted category is a real product category.
 	 *
 	 * Without this a crafted payload could attach a product to a term in some
@@ -496,6 +520,24 @@ final class ProductWriter {
 			return;
 		}
 
+		/*
+		 * Refuse rather than truncate. The id list is capped downstream, so a
+		 * longer one would otherwise be quietly cut and the merchant would find
+		 * categories missing from a product they thought they had just saved.
+		 */
+		if ( count( $fields['categories'] ) > self::MAX_TERMS ) {
+			$validator->add_error(
+				'categories',
+				sprintf(
+					/* translators: %s: the largest number of categories allowed. */
+					__( 'A product can be in at most %s categories.', 'kanzoo-store-manager' ),
+					number_format_i18n( self::MAX_TERMS )
+				)
+			);
+
+			return;
+		}
+
 		foreach ( Validator::to_ids( $fields['categories'] ) as $id ) {
 			$term = get_term( $id, 'product_cat' );
 
@@ -503,6 +545,43 @@ final class ProductWriter {
 				$validator->add_error( 'categories', __( 'One of those categories no longer exists. Please choose again.', 'kanzoo-store-manager' ) );
 
 				return;
+			}
+		}
+	}
+
+	/**
+	 * Check the user may file products under categories and tags at all.
+	 *
+	 * WooCommerce governs this with its own capability, which a site owner can
+	 * withhold from a role while still letting it edit products. Nothing else
+	 * in the save path consults it.
+	 *
+	 * @param Validator            $validator Error collector.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 */
+	private function validate_term_permissions( Validator $validator, array $fields ): void {
+		$taxonomies = array(
+			'categories' => 'product_cat',
+			'tags'       => 'product_tag',
+		);
+
+		foreach ( $taxonomies as $field => $taxonomy ) {
+			if ( ! array_key_exists( $field, $fields ) ) {
+				continue;
+			}
+
+			$object     = get_taxonomy( $taxonomy );
+			$capability = is_object( $object ) && isset( $object->cap->assign_terms )
+				? (string) $object->cap->assign_terms
+				: 'assign_product_terms';
+
+			if ( ! current_user_can( $capability ) ) {
+				$validator->add_error(
+					$field,
+					'categories' === $field
+						? __( 'You do not have permission to change which categories a product is in.', 'kanzoo-store-manager' )
+						: __( 'You do not have permission to change a product\'s tags.', 'kanzoo-store-manager' )
+				);
 			}
 		}
 	}
@@ -585,7 +664,11 @@ final class ProductWriter {
 		 * WooCommerce derives the status from the quantity during save and
 		 * would overwrite anything set here.
 		 */
-		if ( array_key_exists( 'stockStatus', $fields ) && ! $product->get_manage_stock() ) {
+		if (
+			array_key_exists( 'stockStatus', $fields )
+			&& ! $product->get_manage_stock()
+			&& ! in_array( $product->get_type(), array( 'variable', 'grouped' ), true )
+		) {
 			$product->set_stock_status( sanitize_key( (string) $fields['stockStatus'] ) );
 		}
 

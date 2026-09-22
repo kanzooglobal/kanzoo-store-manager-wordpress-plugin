@@ -421,9 +421,17 @@ final class ProductsController extends AbstractController {
 	/**
 	 * Load a product, or produce the error the client should see.
 	 *
-	 * A missing product and a post of some other type produce the same answer
-	 * on purpose: the portal should not confirm that an id exists but is
-	 * something else.
+	 * A missing product, a post of some other type and a variation all produce
+	 * the same answer on purpose: the portal should not confirm that an id
+	 * exists but is something else.
+	 *
+	 * The variation case is the one that matters. A variation is a
+	 * `product_variation` post, `WC_Product_Variation` extends `WC_Product`,
+	 * and WooCommerce registers that post type with `capability_type` set to
+	 * `product`. So a variation id passes both the instance check and the
+	 * capability check, and without this guard a DELETE against one would trash
+	 * a single option out of its parent product — leaving the merchant a
+	 * variable product quietly missing a size, with nothing to explain it.
 	 *
 	 * @param int $id Product id.
 	 *
@@ -432,7 +440,11 @@ final class ProductsController extends AbstractController {
 	private function resolve_product( int $id ) {
 		$product = $id > 0 ? wc_get_product( $id ) : false;
 
-		if ( ! $product instanceof \WC_Product ) {
+		$is_product = $product instanceof \WC_Product
+			&& ! $product->is_type( 'variation' )
+			&& 'product' === get_post_type( $product->get_id() );
+
+		if ( ! $is_product ) {
 			return $this->error(
 				'kzsm_product_not_found',
 				__( 'We could not find that product.', 'kanzoo-store-manager' ),

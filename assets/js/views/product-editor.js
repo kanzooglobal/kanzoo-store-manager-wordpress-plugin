@@ -384,8 +384,10 @@ export default {
 			} )
 		);
 
+		const offersStockStatus = baseline.supports.stockStatus !== false;
+
 		trackedGroup.hidden = ! draft.manageStock;
-		untrackedGroup.hidden = Boolean( draft.manageStock );
+		untrackedGroup.hidden = Boolean( draft.manageStock ) || ! offersStockStatus;
 
 		const inventoryCard = card( {
 			body: el(
@@ -406,7 +408,7 @@ export default {
 					checked: Boolean( draft.manageStock ),
 					onChange: ( on ) => {
 						trackedGroup.hidden = ! on;
-						untrackedGroup.hidden = on;
+						untrackedGroup.hidden = on || ! offersStockStatus;
 						change( 'manageStock', on );
 					},
 				} ),

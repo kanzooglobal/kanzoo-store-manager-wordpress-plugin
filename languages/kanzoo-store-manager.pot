@@ -7,12 +7,12 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-22 18:21+0000\n"
+"POT-Creation-Date: 2026-09-22 18:32+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
 #. translators: %s: the name of the product being copied.
-#: modules/Products/ProductWriter.php:198
+#: modules/Products/ProductWriter.php:204
 msgid "%s (copy)"
 msgstr ""
 
@@ -49,6 +49,11 @@ msgstr ""
 
 #: includes/Strings.php:51
 msgid "A live look at your store right now."
+msgstr ""
+
+#. translators: %s: the largest number of categories allowed.
+#: modules/Products/ProductWriter.php:533
+msgid "A product can be in at most %s categories."
 msgstr ""
 
 #: includes/Admin/SettingsPage.php:273
@@ -130,12 +135,12 @@ msgstr ""
 msgid "Another part of your store looks after how this product is priced and sold. You can still edit its name, description and categories here."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:275
+#: modules/Products/ProductWriter.php:290
 msgid "Another part of your store looks after this product, and it is not available at the moment. Please try again shortly."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:475
-#: modules/Products/ProductWriter.php:569
+#: modules/Products/ProductWriter.php:491
+#: modules/Products/ProductWriter.php:648
 msgid "Another product already uses that reference code."
 msgstr ""
 
@@ -522,7 +527,7 @@ msgstr ""
 msgid "Once you add a product it will appear here, ready to sell."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:503
+#: modules/Products/ProductWriter.php:545
 msgid "One of those categories no longer exists. Please choose again."
 msgstr ""
 
@@ -577,7 +582,7 @@ msgstr ""
 #: modules/Account/AccountService.php:112
 #: modules/Account/AccountService.php:161
 #: modules/Account/AccountService.php:184
-#: modules/Products/ProductWriter.php:760
+#: modules/Products/ProductWriter.php:843
 msgid "Please check the highlighted fields and try again."
 msgstr ""
 
@@ -589,23 +594,23 @@ msgstr ""
 msgid "Please choose a password you have not used here before."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:434
+#: modules/Products/ProductWriter.php:450
 msgid "Please choose a valid date."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:494
+#: modules/Products/ProductWriter.php:518
 msgid "Please choose categories from the list."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:372
+#: modules/Products/ProductWriter.php:387
 msgid "Please choose one of the listed availability options."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:373
+#: modules/Products/ProductWriter.php:388
 msgid "Please choose one of the listed options."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:341
+#: modules/Products/ProductWriter.php:356
 msgid "Please choose one of the listed statuses."
 msgstr ""
 
@@ -613,11 +618,11 @@ msgstr ""
 msgid "Please enter a display name."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:354
+#: modules/Products/ProductWriter.php:369
 msgid "Please enter a price as a number, or leave it empty."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:355
+#: modules/Products/ProductWriter.php:370
 msgid "Please enter a sale price as a number, or leave it empty."
 msgstr ""
 
@@ -625,15 +630,15 @@ msgstr ""
 msgid "Please enter a valid email address."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:369
+#: modules/Products/ProductWriter.php:384
 msgid "Please enter a whole number, or leave it empty."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:629
+#: modules/Products/ProductWriter.php:712
 msgid "Please enter tags one at a time."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:365
+#: modules/Products/ProductWriter.php:380
 msgid "Please enter the quantity as a whole number."
 msgstr ""
 
@@ -641,8 +646,8 @@ msgstr ""
 msgid "Please enter your current password to change your email address."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:332
-#: modules/Products/ProductWriter.php:336
+#: modules/Products/ProductWriter.php:347
+#: modules/Products/ProductWriter.php:351
 msgid "Please give this product a name."
 msgstr ""
 
@@ -650,7 +655,7 @@ msgstr ""
 msgid "Please sign in to continue."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:469
+#: modules/Products/ProductWriter.php:485
 msgid "Please use a shorter reference code."
 msgstr ""
 
@@ -974,11 +979,11 @@ msgstr ""
 msgid "The product to copy."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:446
+#: modules/Products/ProductWriter.php:462
 msgid "The sale cannot end before it starts."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:429
+#: modules/Products/ProductWriter.php:445
 msgid "The sale price needs to be lower than the regular price."
 msgstr ""
 
@@ -1006,7 +1011,7 @@ msgstr ""
 msgid "This product has options"
 msgstr ""
 
-#: modules/Products/ProductWriter.php:317
+#: modules/Products/ProductWriter.php:332
 msgid "This product was changed somewhere else while you were editing it."
 msgstr ""
 
@@ -1103,7 +1108,7 @@ msgstr ""
 msgid "We could not find that product"
 msgstr ""
 
-#: modules/Products/ProductsController.php:438
+#: modules/Products/ProductsController.php:450
 msgid "We could not find that product."
 msgstr ""
 
@@ -1115,11 +1120,11 @@ msgstr ""
 msgid "We could not reach your store. Please check your connection and try again."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:165
+#: modules/Products/ProductWriter.php:171
 msgid "We could not remove that product. Please try again."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:717
+#: modules/Products/ProductWriter.php:800
 msgid "We could not save this product. Please try again."
 msgstr ""
 
@@ -1171,6 +1176,14 @@ msgstr ""
 msgid "You do not have access to this area"
 msgstr ""
 
+#: modules/Products/ProductWriter.php:583
+msgid "You do not have permission to change a product's tags."
+msgstr ""
+
+#: modules/Products/ProductWriter.php:582
+msgid "You do not have permission to change which categories a product is in."
+msgstr ""
+
 #: includes/Rest/AbstractController.php:114
 msgid "You do not have permission to do that."
 msgstr ""
@@ -1179,7 +1192,7 @@ msgstr ""
 msgid "You do not have permission to manage these settings."
 msgstr ""
 
-#: modules/Products/ProductWriter.php:349
+#: modules/Products/ProductWriter.php:364
 msgid "You do not have permission to publish products. Save it as a draft instead."
 msgstr ""
 
@@ -1217,6 +1230,6 @@ msgid "Your password has been changed."
 msgstr ""
 
 #. translators: %s: the tag the person typed.
-#: modules/Products/ProductWriter.php:662
+#: modules/Products/ProductWriter.php:745
 msgid "“%s” is not an existing tag, and you do not have permission to create new ones."
 msgstr ""

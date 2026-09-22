@@ -74,7 +74,7 @@ final class WC_Test_State { // phpcs:ignore
 			'woocommerce_notify_no_stock_amount'  => 0,
 		);
 
-		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms' );
+		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms', 'assign_product_terms' );
 	}
 
 	/**
@@ -385,6 +385,21 @@ if ( ! class_exists( 'WC_Product_Simple' ) ) {
 	 * A simple product.
 	 */
 	class WC_Product_Simple extends WC_Product {} // phpcs:ignore
+}
+
+if ( ! class_exists( 'WC_Product_Variation' ) ) {
+	/**
+	 * A single variation of a variable product.
+	 */
+	class WC_Product_Variation extends WC_Product { // phpcs:ignore
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'variation';
+		}
+	}
 }
 
 if ( ! class_exists( 'WC_Product_Variable' ) ) {
@@ -738,6 +753,58 @@ if ( ! function_exists( 'wp_get_attachment_image_src' ) ) {
 	 */
 	function wp_get_attachment_image_src( $id, $size = 'thumbnail' ) {
 		return $id > 0 ? array( 'https://example.test/image-' . (int) $id . '.jpg', 150, 150 ) : false;
+	}
+}
+
+if ( ! function_exists( 'get_taxonomy' ) ) {
+	/**
+	 * A taxonomy object carrying its capability map.
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 *
+	 * @return object|false
+	 */
+	function get_taxonomy( $taxonomy ) {
+		if ( ! in_array( $taxonomy, array( 'product_cat', 'product_tag' ), true ) ) {
+			return false;
+		}
+
+		$object            = new stdClass();
+		$object->cap       = new stdClass();
+		$object->cap->assign_terms = 'assign_product_terms';
+
+		return $object;
+	}
+}
+
+if ( ! function_exists( 'number_format_i18n' ) ) {
+	/**
+	 * Format a number.
+	 *
+	 * @param float|int $number   Number.
+	 * @param int       $decimals Decimal places.
+	 */
+	function number_format_i18n( $number, $decimals = 0 ): string {
+		return number_format( (float) $number, (int) $decimals );
+	}
+}
+
+if ( ! function_exists( 'get_post_type' ) ) {
+	/**
+	 * The post type of an object.
+	 *
+	 * @param int $id Post id.
+	 *
+	 * @return string|false
+	 */
+	function get_post_type( $id = 0 ) {
+		$product = WC_Test_State::$products[ (int) $id ] ?? null;
+
+		if ( ! $product ) {
+			return false;
+		}
+
+		return 'variation' === $product->get_type() ? 'product_variation' : 'product';
 	}
 }
 

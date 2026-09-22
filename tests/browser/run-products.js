@@ -252,6 +252,10 @@ const pass = (m) => results.push(['ok  ', m]);
   const nameEditable = await page.isEnabled('#kzsm-name');
   nameEditable ? pass('variable product still allows editing what is safe') : fail('name not editable on a variable product');
 
+  const stockStatusOffered = await page.$('#kzsm-stockStatus');
+  const stockStatusVisible = stockStatusOffered ? await page.isVisible('#kzsm-stockStatus') : false;
+  !stockStatusVisible ? pass('variable product hides the availability control WooCommerce would discard') : fail('availability control offered on a variable product');
+
   // ---- Responsive ----
   for (const width of [1440, 1280, 1024, 768, 430, 390, 375]) {
     await page.setViewportSize({ width, height: 900 });

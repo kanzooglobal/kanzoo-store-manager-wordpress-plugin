@@ -168,6 +168,18 @@ final class ProductPresenterTest extends TestCase {
 	}
 
 	/**
+	 * A variable product's availability is worked out from its variations, so
+	 * the control that sets it on the parent is not offered.
+	 */
+	public function test_a_variable_product_does_not_offer_a_stock_status_control(): void {
+		$variable = $this->presenter->detail( new WC_Product_Variable( 55 ) );
+		$simple   = $this->presenter->detail( new WC_Product_Simple( 7 ) );
+
+		$this->assertFalse( $variable['supports']['stockStatus'], 'Setting it on the parent would be discarded on save.' );
+		$this->assertTrue( $simple['supports']['stockStatus'] );
+	}
+
+	/**
 	 * Low stock follows the store's own rule, including the out-of-stock floor.
 	 *
 	 * @dataProvider provide_stock_situations

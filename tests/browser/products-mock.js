@@ -41,7 +41,7 @@ const BLANK = {
   sku: '', manageStock: false, stockQuantity: '', stockStatus: 'instock', backorders: 'no',
   lowStockAmount: '', soldIndividually: false, categories: [], tags: [],
   statusLabel: 'Draft', isOnSale: false, image: null, permalink: '', version: '', updatedAt: '',
-  supports: { pricing: true, inventory: true },
+  supports: { pricing: true, inventory: true, stockStatus: true },
   capabilities: { canEdit: true, canDelete: false }, notice: '',
 };
 
@@ -95,7 +95,7 @@ function buildProducts() {
       version: String(1700000000 + index) + ':' + (managed ? String(quantity) : 'n'),
       priceOutOfDate: index === 1,
       updatedAt: `2026-09-${String(1 + (index % 22)).padStart(2, '0')}T10:00:00+00:00`,
-      supports: { pricing: type !== 'variable' && type !== 'grouped', inventory: type !== 'grouped' },
+      supports: { pricing: type !== 'variable' && type !== 'grouped', inventory: type !== 'grouped', stockStatus: type !== 'variable' && type !== 'grouped' },
       capabilities: { canEdit: true, canDelete: index !== 0 },
       notice: type === 'variable' ? 'hasOptions' : type === 'simple' ? '' : 'otherType',
     };

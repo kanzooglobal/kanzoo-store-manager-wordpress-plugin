@@ -42,6 +42,17 @@ final class ProductPresenter {
 	private const UNSTOCKABLE_TYPES = array( 'grouped' );
 
 	/**
+	 * Product types whose stock status WooCommerce works out for itself.
+	 *
+	 * A variable product's availability is synced from its variations, so a
+	 * value set on the parent is discarded on save. Offering the control would
+	 * show a merchant a choice that silently does nothing.
+	 *
+	 * @var array<int, string>
+	 */
+	private const DERIVED_STOCK_STATUS_TYPES = array( 'variable', 'grouped' );
+
+	/**
 	 * A row for the products table.
 	 *
 	 * @param \WC_Product $product Product.
@@ -130,8 +141,9 @@ final class ProductPresenter {
 			'version'          => self::version_token( $product ),
 			'updatedAt'        => $modified ? $modified->date( 'c' ) : '',
 			'supports'         => array(
-				'pricing'   => ! in_array( $type, self::UNPRICEABLE_TYPES, true ),
-				'inventory' => ! in_array( $type, self::UNSTOCKABLE_TYPES, true ),
+				'pricing'     => ! in_array( $type, self::UNPRICEABLE_TYPES, true ),
+				'inventory'   => ! in_array( $type, self::UNSTOCKABLE_TYPES, true ),
+				'stockStatus' => ! in_array( $type, self::DERIVED_STOCK_STATUS_TYPES, true ),
 			),
 			'capabilities'     => array(
 				'canEdit'   => Permissions::can( 'products.edit', $product->get_id() ),
@@ -188,8 +200,9 @@ final class ProductPresenter {
 			'version'          => '',
 			'updatedAt'        => '',
 			'supports'         => array(
-				'pricing'   => true,
-				'inventory' => true,
+				'pricing'     => true,
+				'inventory'   => true,
+				'stockStatus' => true,
 			),
 			'capabilities'     => array(
 				'canEdit'   => Permissions::can( 'products.create' ),
@@ -264,8 +277,15 @@ final class ProductPresenter {
 		$max = $min;
 
 		if ( $product instanceof \WC_Product_Variable ) {
-			$min = $product->get_variation_price( 'min', true );
-			$max = $product->get_variation_price( 'max', true );
+			/*
+			 * The second argument is `for_display`, which runs the price
+			 * through the store's tax display setting. get_price() above does
+			 * not, so passing true here would put tax-inclusive prices for
+			 * variable products in the same column as tax-exclusive ones for
+			 * everything else.
+			 */
+			$min = $product->get_variation_price( 'min', false );
+			$max = $product->get_variation_price( 'max', false );
 		}
 
 		return array(

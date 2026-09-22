@@ -417,6 +417,100 @@ final class ProductWriterTest extends TestCase {
 	}
 
 	/**
+	 * A variation is not a product this editor may act on.
+	 *
+	 * A variation is a `product_variation` post, `WC_Product_Variation` extends
+	 * `WC_Product`, and WooCommerce registers that post type with
+	 * `capability_type` set to `product` — so a variation id passes both the
+	 * instance check and the capability check. Without a guard, trashing one
+	 * would remove a single option from its parent and leave a variable product
+	 * quietly missing a size.
+	 */
+	public function test_a_variation_cannot_be_trashed_through_the_product_writer(): void {
+		$variation = new \WC_Product_Variation( 101 );
+
+		WC_Test_State::$products[101] = $variation;
+
+		$result = $this->writer->trash( $variation );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_type_unavailable', $result->get_error_code() );
+		$this->assertArrayHasKey( 101, WC_Test_State::$products, 'The variation must still exist.' );
+	}
+
+	/**
+	 * A copy keeps the sale schedule alongside the sale price.
+	 *
+	 * An expired sale still has its price stored until WooCommerce's daily cron
+	 * clears it. A copy that kept the price and lost the dates would never come
+	 * off sale.
+	 */
+	public function test_a_copy_keeps_the_sale_schedule_with_the_sale_price(): void {
+		$product = $this->existing_product(
+			array(
+				'sale_price'        => '15.00',
+				'date_on_sale_from' => '2025-11-24 00:00:00',
+				'date_on_sale_to'   => '2025-11-30 23:59:59',
+			)
+		);
+
+		$copy = $this->writer->duplicate( $product );
+
+		$this->assertSame( '15.00', $copy->get( 'sale_price' ) );
+		$this->assertSame( '2025-11-24 00:00:00', $copy->get( 'date_on_sale_from' ) );
+		$this->assertSame( '2025-11-30 23:59:59', $copy->get( 'date_on_sale_to' ), 'Without the end date the copy would be on sale forever.' );
+	}
+
+	/**
+	 * More categories than the writer will store is refused, not trimmed.
+	 *
+	 * Truncating would leave the merchant looking at a product they had just
+	 * saved with categories silently missing from it.
+	 */
+	public function test_too_many_categories_is_refused_rather_than_trimmed(): void {
+		$product = $this->existing_product();
+
+		$result = $this->writer->update( $product, array( 'categories' => range( 1, 120 ) ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'categories', $result->get_error_data()['fields'] );
+		$this->assertSame( array( 11 ), $product->get( 'category_ids' ), 'Nothing may be written.' );
+	}
+
+	/**
+	 * Filing a product under categories is a capability of its own, which a
+	 * site owner can withhold from a role that may still edit products.
+	 *
+	 * @dataProvider provide_term_fields
+	 *
+	 * @param string $field Field name.
+	 * @param mixed  $value Submitted value.
+	 */
+	public function test_assigning_terms_requires_the_capability( string $field, $value ): void {
+		$product = $this->existing_product();
+
+		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms' );
+
+		$result = $this->writer->update( $product, array( $field => $value ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( $field, $result->get_error_data()['fields'] );
+		$this->assertSame( array(), $product->get_changes() );
+	}
+
+	/**
+	 * Term fields.
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	public function provide_term_fields(): array {
+		return array(
+			'categories' => array( 'categories', array( 12 ) ),
+			'tags'       => array( 'tags', array( 'linen' ) ),
+		);
+	}
+
+	/**
 	 * A copy is a draft without a SKU, so it cannot go on sale by accident or
 	 * collide with the original.
 	 */
