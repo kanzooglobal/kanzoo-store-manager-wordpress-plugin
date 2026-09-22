@@ -84,15 +84,17 @@ final class Assets {
 		);
 		// phpcs:enable WordPress.WP.EnqueuedResources.NonEnqueuedStylesheet
 
-		$declarations = array();
-
-		foreach ( $branding->css_variables() as $property => $value ) {
-			$declarations[] = sprintf( '%s:%s;', $property, $value );
-		}
-
+		/*
+		 * The dark variant is printed here rather than left to the stylesheet's
+		 * own dark block. This element comes after the stylesheet, so anything
+		 * it sets on :root wins over a later media query in an earlier sheet;
+		 * a dark override written in app.css would simply never apply. Keeping
+		 * both in the same element makes the order irrelevant.
+		 */
 		printf(
-			'<style id="kzsm-brand">:root{%s}</style>' . "\n",
-			esc_html( implode( '', $declarations ) )
+			'<style id="kzsm-brand">:root{%1$s}@media (prefers-color-scheme:dark){:root{%2$s}}</style>' . "\n",
+			esc_html( self::declarations( $branding->css_variables() ) ),
+			esc_html( self::declarations( $branding->dark_css_variables() ) )
 		);
 
 		/**
@@ -101,6 +103,21 @@ final class Assets {
 		 * @param Branding $branding Branding service.
 		 */
 		do_action( 'kanzoo_store_manager_head', $branding );
+	}
+
+	/**
+	 * Flatten custom properties into a declaration block.
+	 *
+	 * @param array<string, string> $variables Custom properties.
+	 */
+	private static function declarations( array $variables ): string {
+		$declarations = array();
+
+		foreach ( $variables as $property => $value ) {
+			$declarations[] = sprintf( '%s:%s;', $property, $value );
+		}
+
+		return implode( '', $declarations );
 	}
 
 	/**

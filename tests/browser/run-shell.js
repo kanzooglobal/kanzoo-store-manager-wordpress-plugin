@@ -187,6 +187,98 @@ const pass = (m) => { results.push(['ok  ', m]); };
   const current = await page.$$eval('[aria-current="page"]', (n) => n.length);
   current === 1 ? pass('current navigation item marked with aria-current') : fail('aria-current count is ' + current);
 
+  // --- Where the client goes for help ---
+  await page.click('[data-kzsm-account-trigger]');
+  const help = await page.$$eval('[data-kzsm-account-menu] .kzsm-menu__item', (n) => n.map((x) => ({ text: x.textContent.trim(), href: x.getAttribute('href') })));
+  const helpItem = help.find((item) => item.text === 'Ask Willow & Stone');
+  helpItem && helpItem.href === 'https://example.test/support'
+    ? pass('the account menu offers the store\'s own help link')
+    : fail('account menu was ' + JSON.stringify(help));
+  await page.keyboard.press('Escape');
+
+  // The browser tab icon is not the logo: a wide logo shrunk into a tab is a
+  // smudge, so the portal uses a square icon or none at all.
+  const icons = await page.$$eval('link[rel="icon"]', (n) => n.map((x) => x.getAttribute('href')));
+  icons.length === 0 ? pass('no tab icon is claimed when the store has not set one') : fail('tab icons were ' + JSON.stringify(icons));
+
+  // --- Branding cannot make the portal unreadable ---
+  // The accent colour is the one setting that can quietly break legibility
+  // everywhere at once, and the shipped default failed this in dark mode.
+  for (const [name, accent] of [['the default', '#4338ca'], ['pale yellow', '#ffd400'], ['near black', '#050608']]) {
+    for (const scheme of ['light', 'dark']) {
+      const themed = await browser.newContext({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
+      const themedPage = await themed.newPage();
+
+      await themedPage.goto(BASE + '/manage/?accent=' + encodeURIComponent(accent), { waitUntil: 'networkidle' });
+      await themedPage.waitForTimeout(300);
+
+      const measured = await themedPage.evaluate(() => {
+        const parse = (c) => { const n = c.match(/[\d.]+/g).map(Number); return { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1 }; };
+        const over = (top, bottom) => ({
+          r: top.r * top.a + bottom.r * (1 - top.a),
+          g: top.g * top.a + bottom.g * (1 - top.a),
+          b: top.b * top.a + bottom.b * (1 - top.a),
+          a: 1,
+        });
+
+        // Composite every translucent layer onto the first opaque one: the
+        // current-section pill is a tint of the brand colour over the sidebar,
+        // and reading its background alone would flatter it.
+        const behind = (node) => {
+          const layers = [];
+          let el = node;
+          while (el) {
+            const c = parse(getComputedStyle(el).backgroundColor);
+            if (c.a > 0) { layers.push(c); if (c.a === 1) break; }
+            el = el.parentElement;
+          }
+          let base = layers.pop() || { r: 255, g: 255, b: 255, a: 1 };
+          while (layers.length) base = over(layers.pop(), base);
+          return [base.r, base.g, base.b];
+        };
+
+        const lum = ([r, g, b]) => {
+          const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        };
+        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+        const out = {};
+        const text = (key, node) => { if (node) { const fg = parse(getComputedStyle(node).color); out[key] = { need: 4.5, got: ratio([fg.r, fg.g, fg.b], behind(node)) }; } };
+
+        text('link', document.querySelector('.kzsm-table a[data-path]') || document.querySelector('.kzsm-page a'));
+        text('current section', document.querySelector('.kzsm-nav__link.is-active'));
+
+        const button = document.querySelector('.kzsm-button--primary');
+        if (button) {
+          const cs = getComputedStyle(button);
+          const label = parse(cs.color);
+          const fill = parse(cs.backgroundColor);
+          const edge = parse(cs.borderTopColor);
+          out['button label'] = { need: 4.5, got: ratio([label.r, label.g, label.b], [fill.r, fill.g, fill.b]) };
+          out['button edge'] = { need: 3, got: ratio([edge.r, edge.g, edge.b], behind(button.parentElement)) };
+        }
+
+        const bar = document.querySelector('.kzsm-chart__fill');
+        if (bar) {
+          const f = parse(getComputedStyle(bar).backgroundColor);
+          out['chart bar'] = { need: 3, got: ratio([f.r, f.g, f.b], behind(bar.parentElement.parentElement.parentElement)) };
+        }
+
+        return out;
+      });
+
+      const short = Object.entries(measured).filter(([, v]) => v.got < v.need);
+      const counted = Object.keys(measured).length;
+
+      counted >= 5 && short.length === 0
+        ? pass(`${name} stays readable in ${scheme} mode (${counted} things measured)`)
+        : fail(`${name} in ${scheme}: ` + (counted < 5 ? `only ${counted} things measured` : short.map(([k, v]) => `${k} ${v.got.toFixed(2)}:1 needs ${v.need}`).join(', ')));
+
+      await themed.close();
+    }
+  }
+
   // --- Dark mode renders ---
   const dark = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1280, height: 800 } });
   const darkPage = await dark.newPage();

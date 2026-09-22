@@ -287,6 +287,14 @@ class App {
 				onClick: () => this.show( path ),
 			} );
 
+		/*
+		 * Trying again is the first thing to do and rarely the last. Where the
+		 * store has somewhere to go for help, this is the screen that should
+		 * offer it: a person who has pressed Try again twice needs a person,
+		 * not a third press.
+		 */
+		const support = this.bootstrap.branding && this.bootstrap.branding.support;
+
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
@@ -296,7 +304,19 @@ class App {
 					iconName: 'alert',
 					title: this.strings.couldNotLoad,
 					text: message,
-					action,
+					action: support
+						? el(
+							'div',
+							{ class: 'kzsm-row' },
+							action,
+							button( {
+								label: support.label,
+								variant: 'secondary',
+								iconName: 'help',
+								href: support.url,
+							} )
+						)
+						: action,
 				} ),
 			} )
 		);

@@ -196,16 +196,32 @@ if ( ! function_exists( 'is_email' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_parse_url' ) ) {
+	/**
+	 * Stub URL parsing.
+	 *
+	 * @param string $url       URL.
+	 * @param int    $component Component to return.
+	 *
+	 * @return mixed
+	 */
+	function wp_parse_url( string $url, int $component = -1 ) {
+		return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+	}
+}
+
 if ( ! function_exists( 'esc_url_raw' ) ) {
 	/**
-	 * Keep only an http or https address.
+	 * Keep only an address using one of the allowed schemes.
 	 *
-	 * @param string $value Raw value.
+	 * @param string             $value     Raw value.
+	 * @param array<int, string> $protocols Allowed schemes.
 	 */
-	function esc_url_raw( string $value ): string {
-		$value = trim( $value );
+	function esc_url_raw( string $value, array $protocols = array( 'http', 'https' ) ): string {
+		$value  = trim( $value );
+		$scheme = strtolower( (string) wp_parse_url( $value, PHP_URL_SCHEME ) );
 
-		if ( ! preg_match( '#^https?://#i', $value ) ) {
+		if ( '' === $scheme || ! in_array( $scheme, $protocols, true ) ) {
 			return '';
 		}
 

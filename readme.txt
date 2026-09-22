@@ -112,6 +112,14 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
   breakdown behind the sales figure, and product performance. Read from
   WooCommerce's own sales records, so the figures agree with WooCommerce's, and
   reported as incomplete while WooCommerce is still building them.
+* Branding: portal and store names, a logo and a separate logo for dark mode, a
+  browser tab icon, and one accent colour from which the rest is derived. The
+  derivation guarantees readable text and findable controls whatever colour is
+  chosen, in light mode and dark, and the settings screen reports what it
+  measured.
+* A support link of your own — a web address or an email — shown to the client
+  in their account menu, on a page that failed to load, and on the screen
+  somebody sees if they are signed in without access.
 * Protection against the ways a save can destroy data: a product whose type
   plugin is inactive is refused rather than converted, an object changed
   elsewhere is refused rather than overwritten, and stock sold through the

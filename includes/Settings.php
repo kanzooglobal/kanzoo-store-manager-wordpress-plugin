@@ -53,7 +53,11 @@ final class Settings {
 			'portal_title'   => __( 'Store Manager', 'kanzoo-store-manager' ),
 			'store_name'     => '',
 			'logo_id'        => 0,
+			'logo_dark_id'   => 0,
+			'icon_id'        => 0,
 			'accent_color'   => '#4338ca',
+			'support_label'  => '',
+			'support_link'   => '',
 			'modules'        => array(),
 			'custom_fields'  => array(),
 		);
@@ -143,8 +147,18 @@ final class Settings {
 			$clean['store_name'] = sanitize_text_field( (string) $values['store_name'] );
 		}
 
-		if ( array_key_exists( 'logo_id', $values ) ) {
-			$clean['logo_id'] = max( 0, (int) $values['logo_id'] );
+		foreach ( array( 'logo_id', 'logo_dark_id', 'icon_id' ) as $attachment ) {
+			if ( array_key_exists( $attachment, $values ) ) {
+				$clean[ $attachment ] = max( 0, (int) $values[ $attachment ] );
+			}
+		}
+
+		if ( array_key_exists( 'support_label', $values ) ) {
+			$clean['support_label'] = sanitize_text_field( (string) $values['support_label'] );
+		}
+
+		if ( array_key_exists( 'support_link', $values ) ) {
+			$clean['support_link'] = self::sanitize_support_link( (string) $values['support_link'] );
 		}
 
 		if ( array_key_exists( 'accent_color', $values ) ) {
@@ -224,6 +238,41 @@ final class Settings {
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * Normalise where the client goes for help.
+	 *
+	 * An administrator may type a web address or an email address, because both
+	 * are reasonable answers to "where do they get help", and neither is
+	 * obviously the one the field wants. An email becomes a `mailto:` link;
+	 * anything else has to survive URL sanitisation and use a scheme a link can
+	 * safely carry, which rules out `javascript:` and `data:`.
+	 *
+	 * @param string $value Raw value.
+	 */
+	public static function sanitize_support_link( string $value ): string {
+		$value = trim( $value );
+
+		if ( '' === $value ) {
+			return '';
+		}
+
+		if ( is_email( $value ) ) {
+			return 'mailto:' . sanitize_email( $value );
+		}
+
+		if ( 0 === strpos( strtolower( $value ), 'mailto:' ) ) {
+			$address = sanitize_email( substr( $value, 7 ) );
+
+			return is_email( $address ) ? 'mailto:' . $address : '';
+		}
+
+		if ( false === strpos( $value, '//' ) && false === strpos( $value, ':' ) ) {
+			$value = 'https://' . $value;
+		}
+
+		return (string) esc_url_raw( $value, array( 'http', 'https' ) );
 	}
 
 	/**

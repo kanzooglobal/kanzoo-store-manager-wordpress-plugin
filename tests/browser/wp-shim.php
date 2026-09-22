@@ -15,6 +15,19 @@ define( 'KZSM_PLUGIN_FILE', KZSM_PLUGIN_DIR . 'kanzoo-store-manager.php' );
 
 $GLOBALS['options'] = array(
 	'permalink_structure' => '/%postname%/',
+	/*
+	 * Lets a suite render the portal under a chosen brand colour, so the
+	 * promise that branding cannot make the portal unreadable is checked
+	 * against the colours most likely to break it rather than only the
+	 * default.
+	 */
+	'kzsm_settings'       => array_filter(
+		array(
+			'accent_color'  => getenv( 'KZSM_TEST_ACCENT' ) ?: null,
+			'support_label' => 'Ask Willow & Stone',
+			'support_link'  => 'https://example.test/support',
+		)
+	),
 	'blogname'            => 'Willow & Stone',
 	'date_format'         => 'F j, Y',
 	'time_format'         => 'g:i a',
@@ -26,7 +39,7 @@ function _x( $t, $c, $d = '' ) { return $t; }
 function esc_html( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8' ); }
 function esc_attr( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8' ); }
 function esc_url( $t ) { return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8' ); }
-function esc_url_raw( $t ) { return $t; }
+function esc_url_raw( $t, $p = array( 'http', 'https' ) ) { $s = strtolower( (string) parse_url( (string) $t, PHP_URL_SCHEME ) ); return in_array( $s, (array) $p, true ) ? $t : ''; }
 function esc_textarea( $t ) { return esc_html( $t ); }
 function esc_html__( $t, $d = '' ) { return esc_html( $t ); }
 function esc_attr__( $t, $d = '' ) { return esc_attr( $t ); }
@@ -77,6 +90,10 @@ function wp_get_attachment_image_src( $id, $s ) { return false; }
 function wc_get_low_stock_amount() { return 2; }
 function size_format( $b ) { return '2 MB'; }
 function get_locale() { return 'en_GB'; }
+function get_site_icon_url( $s = 512 ) { return ''; }
+function is_email( $v ) { return (bool) filter_var( trim( (string) $v ), FILTER_VALIDATE_EMAIL ); }
+function sanitize_email( $v ) { return is_email( $v ) ? trim( (string) $v ) : ''; }
+function get_users( $a = array() ) { return array(); }
 
 require KZSM_PLUGIN_DIR . 'includes/Autoloader.php';
 Kanzoo\StoreManager\Autoloader::register();

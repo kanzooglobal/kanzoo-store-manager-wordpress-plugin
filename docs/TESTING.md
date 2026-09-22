@@ -45,6 +45,33 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Portal switched off in settings | `/manage/` returns the theme's 404 page |
 | `define( 'KZSM_DISABLE_ADMIN_BLOCK', true )` set | Store Manager reaches wp-admin again |
 
+### Branding
+
+The accent colour is the one setting that can make the whole portal hard to read
+at once, and its worst cases are colours nobody would think to try.
+
+| Case | Expected |
+| --- | --- |
+| Set the accent to a pale yellow, then open the portal | Buttons and highlights are that yellow; links and the current section are a darker version of it and are readable; the settings screen said this would happen |
+| The same, with the browser set to dark mode | Everything still readable, and the colour is lifted rather than left to vanish into the canvas |
+| Set the accent to near-black, in dark mode | The primary button is findable against the canvas, not a black rectangle on black |
+| Set a colour that is already readable | The settings screen says so, and the portal uses exactly that colour everywhere |
+| Check the chart on the dashboard under each of those | Bars can be told apart from the card behind them |
+| Set a logo drawn in dark ink, and view in dark mode | Unreadable, until a dark-mode logo is set — then it swaps on its own |
+| Set a dark-mode logo, then switch the browser between light and dark | The right one each time, with no reload |
+| Remove the dark-mode logo | The main logo is used for both again |
+| Set a square browser tab icon | It appears in the tab |
+| Remove it, with a site icon set under Settings → General | The site icon appears |
+| Remove both | No icon, rather than a squashed logo |
+| Set the support link to an email address | The account menu link opens a mail window |
+| Set it to a web address with no scheme | Saved as `https://`, and opens in a new tab |
+| Set it to `javascript:alert(1)` | Refused; the field saves empty |
+| Clear it | The link disappears from the account menu, the error screen and the no-access screen |
+| Sign in as somebody with no portal access, with a support link set | The no-access screen offers it, and still says nothing about what is missing |
+| Open Access with a role on the list that nobody holds | Says nobody but an administrator can open the portal |
+| Add a user to an allowed role | They appear in the list underneath |
+| Take the portal capability off that role | They disappear from the list, without the role list changing |
+
 ### Routing
 
 | Case | Expected |

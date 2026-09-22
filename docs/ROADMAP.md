@@ -13,7 +13,7 @@ not registered, so it is absent from the portal rather than present and empty.
 | 6 | Orders: list, search, filters, order detail, status updates, HPOS verification | **Complete** |
 | 7 | Coupons: list, creation, editing, usage restrictions, usage limits, deletion, checkout verification | **Complete** |
 | 8 | Analytics: dashboard revenue metrics, reports screen, date ranges, sales over time, product performance | **Complete** |
-| 9 | Branding and settings: remaining branding controls, module and access settings refinements | Partly delivered in Phase 1 |
+| 9 | Branding and settings: remaining branding controls, module and access settings refinements | **Complete** |
 | 10 | Polish: responsive, accessibility, security, performance, UX, error and empty state review, browser and regression testing | Not started |
 
 ## Deliberately deferred

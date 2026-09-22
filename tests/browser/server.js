@@ -84,7 +84,14 @@ http.createServer(async (req, res) => {
     const portalPath = p.replace(/^\/manage/, '') || '/';
     let html;
     try {
-      html = execFileSync('php', [path.join(SCRATCH, 'wp-shim.php'), portalPath], { encoding: 'utf8' });
+      // ?accent= renders the portal under a chosen brand colour, so a suite can
+      // check the promise that branding cannot make the portal unreadable
+      // against the colours most likely to break it.
+      const accent = /^#[0-9a-fA-F]{3,6}$/.test(url.searchParams.get('accent') || '') ? url.searchParams.get('accent') : '';
+      html = execFileSync('php', [path.join(SCRATCH, 'wp-shim.php'), portalPath], {
+        encoding: 'utf8',
+        env: { ...process.env, KZSM_TEST_ACCENT: accent },
+      });
     } catch (e) {
       res.writeHead(500); return res.end(String(e));
     }

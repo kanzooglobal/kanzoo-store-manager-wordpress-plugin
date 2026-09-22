@@ -21,14 +21,17 @@ use Kanzoo\StoreManager\Router;
 
 defined( 'ABSPATH' ) || exit;
 
-$kzsm_nav      = isset( $bootstrap['navigation'] ) && is_array( $bootstrap['navigation'] ) ? $bootstrap['navigation'] : array();
-$kzsm_user     = isset( $bootstrap['user'] ) && is_array( $bootstrap['user'] ) ? $bootstrap['user'] : array();
-$kzsm_current  = '/' . ltrim( Router::normalize_path( (string) $path ), '/' );
-$kzsm_title    = (string) ( $branding['portalTitle'] ?? __( 'Store Manager', 'kanzoo-store-manager' ) );
-$kzsm_store    = (string) ( $branding['storeName'] ?? '' );
-$kzsm_logo     = (string) ( $branding['logoUrl'] ?? '' );
-$kzsm_monogram = (string) ( $branding['monogram'] ?? 'S' );
-$kzsm_branding = Plugin::instance()->branding();
+$kzsm_nav       = isset( $bootstrap['navigation'] ) && is_array( $bootstrap['navigation'] ) ? $bootstrap['navigation'] : array();
+$kzsm_user      = isset( $bootstrap['user'] ) && is_array( $bootstrap['user'] ) ? $bootstrap['user'] : array();
+$kzsm_current   = '/' . ltrim( Router::normalize_path( (string) $path ), '/' );
+$kzsm_title     = (string) ( $branding['portalTitle'] ?? __( 'Store Manager', 'kanzoo-store-manager' ) );
+$kzsm_store     = (string) ( $branding['storeName'] ?? '' );
+$kzsm_logo      = (string) ( $branding['logoUrl'] ?? '' );
+$kzsm_dark_logo = (string) ( $branding['darkLogoUrl'] ?? '' );
+$kzsm_icon      = (string) ( $branding['iconUrl'] ?? '' );
+$kzsm_monogram  = (string) ( $branding['monogram'] ?? 'S' );
+$kzsm_support   = isset( $branding['support'] ) && is_array( $branding['support'] ) ? $branding['support'] : null;
+$kzsm_branding  = Plugin::instance()->branding();
 ?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?> class="kzsm-html">
@@ -38,8 +41,8 @@ $kzsm_branding = Plugin::instance()->branding();
 	<meta name="robots" content="noindex, nofollow">
 	<meta name="color-scheme" content="light dark">
 	<title><?php echo esc_html( $kzsm_title . ' — ' . $kzsm_store ); ?></title>
-	<?php if ( '' !== $kzsm_logo ) : ?>
-		<link rel="icon" href="<?php echo esc_url( $kzsm_logo ); ?>">
+	<?php if ( '' !== $kzsm_icon ) : ?>
+		<link rel="icon" href="<?php echo esc_url( $kzsm_icon ); ?>">
 	<?php endif; ?>
 	<?php Assets::print_head( $kzsm_branding ); ?>
 </head>
@@ -56,7 +59,11 @@ $kzsm_branding = Plugin::instance()->branding();
 			<div class="kzsm-sidebar__brand">
 				<a class="kzsm-brand" href="<?php echo esc_url( Router::portal_url( '/' ) ); ?>" data-kzsm-link>
 					<?php if ( '' !== $kzsm_logo ) : ?>
-						<img class="kzsm-brand__logo" src="<?php echo esc_url( $kzsm_logo ); ?>" alt="<?php echo esc_attr( $kzsm_store ); ?>">
+						<img class="kzsm-brand__logo<?php echo '' !== $kzsm_dark_logo ? ' kzsm-brand__logo--light' : ''; ?>" src="<?php echo esc_url( $kzsm_logo ); ?>" alt="<?php echo esc_attr( $kzsm_store ); ?>">
+						<?php if ( '' !== $kzsm_dark_logo ) : ?>
+							<?php /* Both are in the document and the stylesheet shows one. A logo drawn for a light background disappears on a dark one, and which background a person is on is not known until the browser says. */ ?>
+							<img class="kzsm-brand__logo kzsm-brand__logo--dark" src="<?php echo esc_url( $kzsm_dark_logo ); ?>" alt="" aria-hidden="true">
+						<?php endif; ?>
 					<?php else : ?>
 						<span class="kzsm-brand__mark" aria-hidden="true"><?php echo esc_html( $kzsm_monogram ); ?></span>
 					<?php endif; ?>
@@ -140,6 +147,12 @@ $kzsm_branding = Plugin::instance()->branding();
 							<a class="kzsm-menu__item" role="menuitem" href="<?php echo esc_url( (string) $kzsm_user['adminUrl'] ); ?>">
 								<svg class="kzsm-icon kzsm-icon--sm" aria-hidden="true" focusable="false"><use href="#kzsm-icon-settings"></use></svg>
 								<?php esc_html_e( 'WordPress admin', 'kanzoo-store-manager' ); ?>
+							</a>
+						<?php endif; ?>
+						<?php if ( null !== $kzsm_support ) : ?>
+							<a class="kzsm-menu__item" role="menuitem" href="<?php echo esc_url( (string) $kzsm_support['url'] ); ?>"<?php echo 0 === strpos( (string) $kzsm_support['url'], 'mailto:' ) ? '' : ' target="_blank" rel="noopener"'; ?>>
+								<svg class="kzsm-icon kzsm-icon--sm" aria-hidden="true" focusable="false"><use href="#kzsm-icon-help"></use></svg>
+								<?php echo esc_html( (string) $kzsm_support['label'] ); ?>
 							</a>
 						<?php endif; ?>
 						<div class="kzsm-menu__separator" role="separator"></div>

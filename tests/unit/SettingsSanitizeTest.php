@@ -121,11 +121,76 @@ final class SettingsSanitizeTest extends TestCase {
 	}
 
 	/**
-	 * A logo id is always a non-negative integer.
+	 * Every image id is a non-negative integer.
+	 *
+	 * @dataProvider provide_image_keys
+	 *
+	 * @param string $key Setting key.
 	 */
-	public function test_logo_id_is_a_positive_integer(): void {
-		$this->assertSame( 42, Settings::sanitize( array( 'logo_id' => '42' ) )['logo_id'] );
-		$this->assertSame( 0, Settings::sanitize( array( 'logo_id' => '-7' ) )['logo_id'] );
-		$this->assertSame( 0, Settings::sanitize( array( 'logo_id' => 'abc' ) )['logo_id'] );
+	public function test_image_ids_are_positive_integers( string $key ): void {
+		$this->assertSame( 42, Settings::sanitize( array( $key => '42' ) )[ $key ] );
+		$this->assertSame( 0, Settings::sanitize( array( $key => '-7' ) )[ $key ] );
+		$this->assertSame( 0, Settings::sanitize( array( $key => 'abc' ) )[ $key ] );
+	}
+
+	/**
+	 * The settings that hold an attachment id.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public function provide_image_keys(): array {
+		return array(
+			'logo'      => array( 'logo_id' ),
+			'dark logo' => array( 'logo_dark_id' ),
+			'icon'      => array( 'icon_id' ),
+		);
+	}
+
+	/**
+	 * The support link becomes something a link can safely carry, or nothing.
+	 *
+	 * This value ends up as the href of a link in the client's browser, so the
+	 * schemes that can run code have to be gone before it is stored. An
+	 * administrator typing either a web address or an email address is
+	 * expected: both are reasonable answers to "where do they get help".
+	 *
+	 * @dataProvider provide_support_links
+	 *
+	 * @param string $input    Raw value.
+	 * @param string $expected Sanitised value.
+	 */
+	public function test_sanitize_support_link( string $input, string $expected ): void {
+		$this->assertSame( $expected, Settings::sanitize_support_link( $input ) );
+	}
+
+	/**
+	 * Support link cases.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public function provide_support_links(): array {
+		return array(
+			'an email address'         => array( 'help@agency.test', 'mailto:help@agency.test' ),
+			'an explicit mailto'       => array( 'mailto:help@agency.test', 'mailto:help@agency.test' ),
+			'a full address'           => array( 'https://agency.test/support', 'https://agency.test/support' ),
+			'a bare domain'            => array( 'agency.test/support', 'https://agency.test/support' ),
+			'surrounding space'        => array( '  https://agency.test/support  ', 'https://agency.test/support' ),
+			'script'                   => array( 'javascript:alert(1)', '' ),
+			'data'                     => array( 'data:text/html,<script>alert(1)</script>', '' ),
+			'a protocol-relative'      => array( '//evil.test', '' ),
+			'a mailto with no address' => array( 'mailto:not-an-address', '' ),
+			'prose'                    => array( 'ring us on 0800 123', '' ),
+			'nothing'                  => array( '', '' ),
+		);
+	}
+
+	/**
+	 * The link text is plain text.
+	 */
+	public function test_support_label_is_plain_text(): void {
+		$this->assertSame(
+			'Ask us',
+			Settings::sanitize( array( 'support_label' => '<b>Ask us</b>' ) )['support_label']
+		);
 	}
 }

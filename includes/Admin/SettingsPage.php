@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Admin;
 
 use Kanzoo\StoreManager\Capabilities;
 use Kanzoo\StoreManager\Diagnostics\SiteInspector;
+use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Router;
 use Kanzoo\StoreManager\Settings;
@@ -35,6 +36,11 @@ final class SettingsPage {
 	 * Settings API group.
 	 */
 	private const GROUP = 'kzsm_settings_group';
+
+	/**
+	 * How many people the access summary names before it stops counting.
+	 */
+	private const MAX_LISTED_USERS = 20;
 
 	/**
 	 * Plugin container.
@@ -295,8 +301,6 @@ final class SettingsPage {
 	 */
 	private function render_branding_tab(): void {
 		$settings = Settings::all();
-		$logo_id  = (int) $settings['logo_id'];
-		$logo_url = $logo_id ? wp_get_attachment_image_url( $logo_id, 'medium' ) : '';
 
 		echo '<table class="form-table" role="presentation"><tbody>';
 
@@ -318,38 +322,135 @@ final class SettingsPage {
 			)
 		);
 
-		printf(
-			'<tr><th scope="row">%s</th><td>
-				<div id="kzsm-logo-preview" style="margin-bottom:8px;">%s</div>
-				<input type="hidden" id="kzsm-logo-id" name="%s[logo_id]" value="%s">
-				<button type="button" class="button" id="kzsm-logo-choose">%s</button>
-				<button type="button" class="button-link" id="kzsm-logo-remove"%s>%s</button>
-				<p class="description">%s</p>
-			</td></tr>',
-			esc_html__( 'Logo', 'kanzoo-store-manager' ),
-			$logo_url
-				? sprintf( '<img src="%s" alt="" style="max-height:56px;width:auto;">', esc_url( $logo_url ) )
-				: '<em>' . esc_html__( 'No logo set. The portal shows the store initials instead.', 'kanzoo-store-manager' ) . '</em>',
-			esc_attr( Settings::OPTION ),
-			esc_attr( (string) $logo_id ),
-			esc_html__( 'Choose logo', 'kanzoo-store-manager' ),
-			$logo_id ? '' : ' hidden',
-			esc_html__( 'Remove', 'kanzoo-store-manager' ),
-			esc_html__( 'A wide logo around 240 by 56 pixels works best.', 'kanzoo-store-manager' )
+		$this->image_row(
+			'logo_id',
+			__( 'Logo', 'kanzoo-store-manager' ),
+			(int) $settings['logo_id'],
+			__( 'A wide logo around 240 by 56 pixels works best.', 'kanzoo-store-manager' ),
+			__( 'No logo set. The portal shows the store initials instead.', 'kanzoo-store-manager' )
 		);
 
+		$this->image_row(
+			'logo_dark_id',
+			__( 'Logo for dark mode', 'kanzoo-store-manager' ),
+			(int) $settings['logo_dark_id'],
+			__( 'Optional. The portal follows the reader\'s light or dark setting, and a logo drawn in dark ink disappears on a dark background. Leave this empty if your logo reads on both.', 'kanzoo-store-manager' ),
+			__( 'Not set. The main logo is used on dark backgrounds too.', 'kanzoo-store-manager' )
+		);
+
+		$this->image_row(
+			'icon_id',
+			__( 'Browser tab icon', 'kanzoo-store-manager' ),
+			(int) $settings['icon_id'],
+			__( 'Optional, and square: a wide logo shrunk into a browser tab is a smudge. Without one the portal uses the site icon from Settings → General.', 'kanzoo-store-manager' ),
+			__( 'Not set. The portal uses the site icon.', 'kanzoo-store-manager' )
+		);
+
+		$this->render_accent_row( (string) $settings['accent_color'] );
+
+		echo '</tbody></table>';
+
+		echo '<h2>' . esc_html__( 'Where your client goes for help', 'kanzoo-store-manager' ) . '</h2>';
 		printf(
-			'<tr><th scope="row"><label for="kzsm-accent">%s</label></th><td>
-				<input type="color" id="kzsm-accent" name="%s[accent_color]" value="%s">
-				<p class="description">%s</p>
-			</td></tr>',
-			esc_html__( 'Accent colour', 'kanzoo-store-manager' ),
-			esc_attr( Settings::OPTION ),
-			esc_attr( (string) $settings['accent_color'] ),
-			esc_html__( 'Used for buttons, links and highlights. Hover and text colours are derived from it automatically so the result stays readable.', 'kanzoo-store-manager' )
+			'<p class="description" style="max-width:40em;">%s</p>',
+			esc_html__( 'A portal you built for somebody else needs somewhere for them to go when something is wrong, and it is not the plugin author. Fill this in and a link appears in their account menu, on the page they see if something fails to load, and on the screen somebody sees if they are signed in without access. Leave it empty and none of those appear.', 'kanzoo-store-manager' )
+		);
+
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		$this->text_row(
+			'support_label',
+			__( 'Link text', 'kanzoo-store-manager' ),
+			(string) $settings['support_label'],
+			__( 'What the link says, for example "Get help" or your company name. Defaults to "Get help".', 'kanzoo-store-manager' )
+		);
+
+		$this->text_row(
+			'support_link',
+			__( 'Where it goes', 'kanzoo-store-manager' ),
+			(string) $settings['support_link'],
+			__( 'A web address or an email address. An email address becomes a link that opens their mail program.', 'kanzoo-store-manager' )
 		);
 
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * The accent colour control, with what the choice actually produces.
+	 *
+	 * A colour picker on its own cannot say whether the colour will be legible
+	 * once it is a link on a white panel, and that is exactly what somebody
+	 * choosing a brand colour cannot see and will not find out until a client
+	 * complains. So the screen measures it and says.
+	 *
+	 * @param string $accent Chosen colour.
+	 */
+	private function render_accent_row( string $accent ): void {
+		$branding = $this->plugin->branding();
+		$contrast = $branding->accent_text_contrast();
+		$adapted  = $branding->accent_was_adapted_for_text();
+
+		printf(
+			'<tr><th scope="row"><label for="kzsm-accent">%1$s</label></th><td>
+				<span style="display:inline-flex;align-items:center;gap:10px;">
+					<input type="color" id="kzsm-accent" name="%2$s[accent_color]" value="%3$s">
+					<span id="kzsm-accent-swatch" style="display:inline-block;width:40px;height:24px;border-radius:4px;border:1px solid #c3c4c7;background:%3$s;"></span>
+				</span>
+				<p class="description">%4$s</p>
+				<p class="description">%5$s</p>
+			</td></tr>',
+			esc_html__( 'Accent colour', 'kanzoo-store-manager' ),
+			esc_attr( Settings::OPTION ),
+			esc_attr( $accent ),
+			esc_html__( 'Used for buttons, links and highlights. Hover, edge and text colours are derived from it so the result stays readable whichever colour you choose.', 'kanzoo-store-manager' ),
+			$adapted
+				? sprintf(
+					/* translators: 1: contrast ratio, 2: the colour links are drawn in. */
+					esc_html__( 'As text this colour measures %1$s against the page, under the 4.5 that body text needs, so links and the current section are drawn in %2$s instead — the same colour, darkened until it can be read. Buttons and highlights still use exactly the colour you chose.', 'kanzoo-store-manager' ),
+					esc_html( number_format_i18n( $contrast, 1 ) . ':1' ),
+					'<code>' . esc_html( $branding->accent_text_color() ) . '</code>'
+				)
+				: sprintf(
+					/* translators: %s: contrast ratio. */
+					esc_html__( 'As text this colour measures %s against the page, which clears what body text needs, so it is used exactly as chosen throughout.', 'kanzoo-store-manager' ),
+					esc_html( number_format_i18n( $contrast, 1 ) . ':1' )
+				)
+		);
+	}
+
+	/**
+	 * An image picker row.
+	 *
+	 * @param string $key      Setting key.
+	 * @param string $label    Field label.
+	 * @param int    $image_id Current attachment id.
+	 * @param string $help     Help text.
+	 * @param string $nothing    What to say when nothing is chosen.
+	 */
+	private function image_row( string $key, string $label, int $image_id, string $help, string $nothing ): void {
+		$url = $image_id ? wp_get_attachment_image_url( $image_id, 'medium' ) : '';
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td data-kzsm-image-picker>
+				<div data-kzsm-preview="%2$s" style="margin-bottom:8px;">%3$s</div>
+				<input type="hidden" name="%4$s[%5$s]" value="%6$s">
+				<button type="button" class="button" data-kzsm-choose="%7$s">%7$s</button>
+				<button type="button" class="button-link" data-kzsm-remove%8$s>%9$s</button>
+				<p class="description">%10$s</p>
+			</td></tr>',
+			esc_html( $label ),
+			esc_attr( $nothing ),
+			$url
+				? sprintf( '<img src="%s" alt="" style="max-height:56px;width:auto;">', esc_url( $url ) )
+				: '<em>' . esc_html( $nothing ) . '</em>',
+			esc_attr( Settings::OPTION ),
+			esc_attr( $key ),
+			esc_attr( (string) $image_id ),
+			esc_attr( sprintf( /* translators: %s: field label, e.g. "Logo". */ __( 'Choose %s', 'kanzoo-store-manager' ), strtolower( $label ) ) ),
+			$image_id ? '' : ' hidden',
+			esc_html__( 'Remove', 'kanzoo-store-manager' ),
+			esc_html( $help )
+		);
 	}
 
 	/**
@@ -406,11 +507,102 @@ final class SettingsPage {
 
 		echo '</tbody></table>';
 
+		$this->render_access_holders();
+
 		printf(
 			'<div class="notice notice-info inline"><p><strong>%s</strong> %s <code>%s</code></p></div>',
 			esc_html__( 'Locked out?', 'kanzoo-store-manager' ),
 			esc_html__( 'Add this line to wp-config.php to restore admin access for everyone, whatever these settings say:', 'kanzoo-store-manager' ),
 			"define( 'KZSM_DISABLE_ADMIN_BLOCK', true );"
+		);
+	}
+
+	/**
+	 * Who can actually open the portal right now.
+	 *
+	 * Access is two conditions that have to hold together — a role on the list
+	 * and the portal capability — and reading a settings screen is not the same
+	 * as knowing who that adds up to. Administrators are left out because they
+	 * can always open it and listing every one of them would bury the answer.
+	 */
+	private function render_access_holders(): void {
+		$roles = array_values( array_filter( (array) Settings::get( 'allowed_roles', array() ), 'is_string' ) );
+
+		if ( array() === $roles ) {
+			printf(
+				'<div class="notice notice-warning inline"><p>%s</p></div>',
+				esc_html__( 'No roles are on the list, so nobody but an administrator can open the portal.', 'kanzoo-store-manager' )
+			);
+
+			return;
+		}
+
+		/*
+		 * `all` rather than a field list, because the check below asks
+		 * WordPress about each user and the query primes the user cache for
+		 * exactly these ids when it returns whole users. A field list would
+		 * make every check its own query.
+		 */
+		$users = get_users(
+			array(
+				'role__in' => $roles,
+				'number'   => self::MAX_LISTED_USERS + 1,
+				'fields'   => 'all',
+				'orderby'  => 'display_name',
+			)
+		);
+
+		/*
+		 * Whether the list was cut short is decided by what was fetched, not by
+		 * what survived the filtering below. Administrators are dropped from the
+		 * list, so counting survivors would let the screen say it had shown
+		 * everybody when it had not.
+		 */
+		$capped  = count( $users ) > self::MAX_LISTED_USERS;
+		$holders = array();
+
+		foreach ( $users as $user ) {
+			if ( user_can( (int) $user->ID, 'manage_options' ) ) {
+				continue;
+			}
+
+			if ( Permissions::can_access_portal( (int) $user->ID ) ) {
+				$holders[] = $user;
+			}
+		}
+
+		if ( array() === $holders ) {
+			printf(
+				'<div class="notice notice-warning inline"><p>%s</p></div>',
+				esc_html__( 'Nobody outside the administrators can open the portal yet. Give somebody one of the roles above, and check that role has the portal access capability.', 'kanzoo-store-manager' )
+			);
+
+			return;
+		}
+
+		$holders = array_slice( $holders, 0, self::MAX_LISTED_USERS );
+		$names   = array();
+
+		foreach ( $holders as $user ) {
+			$names[] = sprintf(
+				'<li>%s <span class="description">%s</span></li>',
+				esc_html( (string) $user->display_name ),
+				esc_html( (string) $user->user_email )
+			);
+		}
+
+		printf(
+			'<h2>%s</h2><p class="description">%s</p><ul style="margin-top:8px;">%s</ul>%s',
+			esc_html__( 'Who can open the portal', 'kanzoo-store-manager' ),
+			esc_html__( 'Administrators can always open it and are not listed.', 'kanzoo-store-manager' ),
+			implode( '', $names ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each item is escaped above.
+			$capped
+				? '<p class="description">' . sprintf(
+					/* translators: %s: how many people are listed. */
+					esc_html__( 'Showing the first %s.', 'kanzoo-store-manager' ),
+					esc_html( number_format_i18n( self::MAX_LISTED_USERS ) )
+				) . '</p>'
+				: ''
 		);
 	}
 
@@ -440,11 +632,12 @@ final class SettingsPage {
 
 			printf(
 				'<input type="hidden" name="%1$s[modules][%2$s]" value="0">
-				<label style="display:block;margin-bottom:6px;"><input type="checkbox" name="%1$s[modules][%2$s]" value="1"%3$s> %4$s</label>',
+				<label style="display:block;margin-bottom:6px;"><input type="checkbox" name="%1$s[modules][%2$s]" value="1"%3$s> %4$s <span class="description">%5$s</span></label>',
 				esc_attr( Settings::OPTION ),
 				esc_attr( $module->id() ),
 				checked( $registry->is_enabled( $module ), true, false ),
-				esc_html( $module->label() )
+				esc_html( $module->label() ),
+				esc_html( Router::portal_url( $module->nav_path() ) )
 			);
 		}
 

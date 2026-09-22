@@ -45,16 +45,39 @@ The portal is white-label. "Kanzoo" never appears in it.
 - **Store name** — leave empty to use the site title.
 - **Logo** — a wide image around 240 × 56 pixels works best. With no logo the
   portal shows the store's initials.
-- **Accent colour** — used for buttons, links and highlights. Hover, active and
-  text colours are derived from it automatically, so a light accent still gets
-  readable text on top of it.
+- **Logo for dark mode** — optional. The portal follows each person's light or
+  dark setting, and a logo drawn in dark ink disappears on a dark background.
+  Leave this empty if your logo reads on both.
+- **Browser tab icon** — optional, and square. A wide logo shrunk into a browser
+  tab is a smudge, so the portal asks for a square image and otherwise uses the
+  site icon from **Settings → General** rather than making one.
+- **Accent colour** — used for buttons, links and highlights.
+
+The accent colour is the one setting that can quietly make the whole portal hard
+to read, so the screen measures it and tells you what it found. Your colour is
+always used exactly as chosen for buttons and highlights. If it is too pale or
+too dark to read *as text*, links and the current section are drawn in the same
+colour darkened or lightened until they can be read, and the screen says so.
+Dark mode gets its own version of the colour, for the same reason.
+
+### Where your client goes for help
+
+A portal you built for somebody else needs somewhere for them to go when
+something is wrong, and it is not the plugin author. Give it a name and either a
+web address or an email address, and a link appears in three places: their
+account menu, the page they see if something fails to load, and the screen
+somebody sees if they are signed in without access. Leave it empty and none of
+those appear.
 
 ### Access
 
 - **Roles with portal access.** A user needs *both* a role on this list *and*
   the portal access capability, which the Store Manager role has by default.
   Administrators can always open the portal, whatever this list says, so
-  misconfiguring it cannot lock you out.
+  misconfiguring it cannot lock you out. Underneath the list, the screen names
+  the people who can actually open the portal right now: two conditions that
+  have to hold together is not the same as knowing who that adds up to.
+  Administrators are left out, because listing them would bury the answer.
 - **WordPress admin.** When on, a portal user who opens `/wp-admin/` is sent
   back to the portal. Administrators are never affected.
 - **Toolbar.** Hides the WordPress toolbar for portal users on the public site.
@@ -62,10 +85,10 @@ The portal is white-label. "Kanzoo" never appears in it.
 
 ### Modules
 
-Switch portal sections on or off. Switching one off hides it from the navigation
-and makes its endpoints refuse access. It never changes or removes store data.
-
-Sections that are not built yet are not listed. They appear here as they ship.
+Switch portal sections on or off. Each is listed with the address it lives at,
+so you can see what switching it off takes away. Switching one off hides it from
+the navigation and makes its endpoints refuse access. It never changes or
+removes store data.
 
 ### Extra fields
 
@@ -234,6 +257,10 @@ Some things follow from that and are worth knowing before you see them:
 - **If two people edit the same product**, the second one to save is told rather
   than silently overwriting the first. The same protection covers stock sold
   through your storefront while somebody had the product open.
+
+**Help.** If you have filled in the support link, it appears in their account
+menu, on the page they see if something fails to load, and on the screen
+somebody sees if they are signed in without access.
 
 **Account.** Their own name, email address and password.
 

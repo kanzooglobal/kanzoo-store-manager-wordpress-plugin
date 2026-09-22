@@ -26,6 +26,15 @@
 	--kzsm-accent-ring: rgb(67 56 202 / 0.35);
 	--kzsm-accent-contrast: #ffffff;
 
+	/*
+	 * The accent as text. A brand colour has to be seen as a fill and read as
+	 * text, and those need different amounts of contrast, so the two are
+	 * separate tokens. The server derives this one from the chosen colour and
+	 * overrides the value below, for light and dark separately.
+	 */
+	--kzsm-accent-text: #4338ca;
+	--kzsm-accent-edge: #4338ca;
+
 	/* Neutrals. */
 	--kzsm-canvas: #f6f7f9;
 	--kzsm-surface: #ffffff;
@@ -134,6 +143,15 @@
 		--kzsm-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
 		--kzsm-shadow-md: 0 6px 16px rgb(0 0 0 / 0.45);
 		--kzsm-shadow-lg: 0 20px 48px rgb(0 0 0 / 0.55);
+
+		/*
+		 * The default accent is too dark to read as text on this canvas: it
+		 * measures 2.2:1 against the surface, well under the 4.5:1 body text
+		 * needs. The server overrides this from the store's own colour; the
+		 * value here is the same derivation applied to the default.
+		 */
+		--kzsm-accent-text: #867fdd;
+		--kzsm-accent-edge: #5c53d1;
 	}
 }
 
@@ -186,7 +204,7 @@
  * colour. Components must always win over the base.
  */
 :where(.kzsm-body a) {
-	color: var(--kzsm-accent);
+	color: var(--kzsm-accent-text);
 	text-decoration: none;
 }
 
@@ -324,6 +342,25 @@
 	object-fit: contain;
 }
 
+/*
+ * A store with two logos has both in the document and the browser shows the
+ * one that suits the background it is drawing. A store with one has only that
+ * one, and neither rule applies to it.
+ */
+.kzsm-brand__logo--dark {
+	display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+	.kzsm-brand__logo--light {
+		display: none;
+	}
+
+	.kzsm-brand__logo--dark {
+		display: block;
+	}
+}
+
 .kzsm-brand__mark {
 	display: grid;
 	place-items: center;
@@ -396,7 +433,7 @@
 
 .kzsm-nav__link.is-active {
 	background: var(--kzsm-accent-soft);
-	color: var(--kzsm-accent);
+	color: var(--kzsm-accent-text);
 	font-weight: 600;
 }
 
@@ -637,16 +674,21 @@
 	cursor: not-allowed;
 }
 
+/*
+ * The border carries its own colour rather than matching the fill. A brand
+ * colour pale enough to disappear into the card behind it would otherwise
+ * leave a button with no findable edge; when the fill already stands apart,
+ * the two colours are the same and nothing shows.
+ */
 .kzsm-button--primary {
 	background: var(--kzsm-accent);
-	border-color: var(--kzsm-accent);
+	border-color: var(--kzsm-accent-edge);
 	color: var(--kzsm-accent-contrast);
 	box-shadow: var(--kzsm-shadow-sm);
 }
 
 .kzsm-button--primary:not([disabled]):hover {
 	background: var(--kzsm-accent-hover);
-	border-color: var(--kzsm-accent-hover);
 }
 
 .kzsm-button--primary:not([disabled]):active {
@@ -2627,18 +2669,19 @@
 	background: var(--kzsm-accent-softer);
 }
 
+/*
+ * A bar is the figure, not a swatch: it has to be told apart from the card
+ * behind it before it can be compared with its neighbours. So it takes the
+ * readable derivation of the brand colour rather than the colour itself, which
+ * for most brands is the same colour and for a pale one is the difference
+ * between a chart and a blank card.
+ */
 .kzsm-chart__fill {
 	display: block;
 	width: 100%;
 	max-width: 44px;
-	background: var(--kzsm-accent);
+	background: var(--kzsm-accent-edge);
 	border-radius: 3px 3px 0 0;
-	opacity: 0.85;
-	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-chart__bar.is-active .kzsm-chart__fill {
-	opacity: 1;
 }
 
 .kzsm-chart__readout {
@@ -2763,12 +2806,6 @@
 
 	.kzsm-chart__plot {
 		height: 200px;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.kzsm-chart__fill {
-		transition: none;
 	}
 }
 

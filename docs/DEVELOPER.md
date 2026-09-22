@@ -556,6 +556,51 @@ There is no delete endpoint: the library is shared with the rest of the site, so
 an image a store manager has finished with may still be the photo on somebody
 else's page. Removing a photo from a product is a product edit.
 
+### The brand colour
+
+An administrator picks one colour. The portal derives everything else from it,
+and the derivation has one rule: **branding must not be able to make the portal
+unreadable.**
+
+That rule is not free. A colour has two jobs and they need different amounts of
+contrast — as a fill it has to be seen, as text it has to be read — so the two
+are separate tokens rather than one:
+
+| Token | What it is | Guaranteed against |
+| --- | --- | --- |
+| `--kzsm-accent` | The colour as chosen, for fills | nothing; it is the answer given |
+| `--kzsm-accent-contrast` | Text drawn on that fill | ≥ 4.5:1 on the fill |
+| `--kzsm-accent-text` | Links, and the section the person is in | ≥ 4.5:1 on the page and on the tinted pill |
+| `--kzsm-accent-edge` | The outline of a filled control, and chart bars | ≥ 3:1 on the page |
+
+`--kzsm-accent-text` and `--kzsm-accent-edge` are found by bisecting lightness
+in HSL until the ratio is met. Only lightness moves: hue and saturation are what
+make a colour the shop's colour, and a brand colour that has been hue-shifted to
+pass a contrast check is no longer the brand colour. A darkened teal is still
+recognisably teal. When the chosen colour already clears the threshold — which
+most do — the derived token is that colour exactly and nothing changes.
+
+Dark mode gets its own pass, because it is not a filter over the light
+interface: a colour that works on white can vanish on near-black. There the
+fill is lifted too, so a shop branded near-black still has a findable button,
+and hover lightens rather than darkens. In light mode the fill is never
+adjusted — the administrator chose it looking at a light screen, and repainting
+it there would be answering a question they did not ask. The settings screen
+reports the measured ratio and says when text uses a derived colour instead.
+
+Both sets are printed in one `<style id="kzsm-brand">` element, the dark one
+inside a media query. That element comes after the stylesheet, so anything it
+sets on `:root` wins over a later media query in an earlier sheet; a dark
+override written in `app.css` would simply never apply.
+
+What this caught: the plugin's own default measured **2.2:1 against the dark
+canvas**, under half of what body text needs, and any pale brand colour measured
+about 1.4:1 in light mode — links the colour of the page they were on. Both had
+shipped. `tests/unit/BrandingColorTest.php` fixes the guarantee for eight brand
+colours including black and white; `tests/browser/run-shell.js` measures the
+rendered page under three of them in both schemes, compositing the translucent
+layers so a tinted pill cannot flatter itself.
+
 ### Reporting
 
 `modules/Reports/` is four small pieces and no arithmetic of its own.
@@ -783,6 +828,13 @@ nothing else. Both halves are enforced independently.
   which combination a variation covers is done on that variation. Re-keying a
   whole product's grid of combinations is a larger operation with its own
   failure modes, and nothing needs it yet.
+- **Branding is four settings and no theming.** A portal name, a store name, up
+  to three images and one colour. There is no CSS field, no font control and no
+  layout choice, because each is a way for a portal to end up broken in a way
+  the plugin cannot see and cannot test. What is offered is what can be
+  guaranteed.
+- **One support link, not a support system.** An address or an email, shown in
+  three places. No ticketing, no in-portal messaging, no knowledge base.
 - **Reports read WooCommerce's figures; they never recompute them.** Every
   number comes from the order statistics WooCommerce maintains, through
   `Revenue\Query` and `Products\Query`, which is the same source WooCommerce

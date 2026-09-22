@@ -19,7 +19,8 @@ use Kanzoo\StoreManager\Plugin;
 
 defined( 'ABSPATH' ) || exit;
 
-$kzsm_title = (string) ( $branding['portalTitle'] ?? __( 'Store Manager', 'kanzoo-store-manager' ) );
+$kzsm_title   = (string) ( $branding['portalTitle'] ?? __( 'Store Manager', 'kanzoo-store-manager' ) );
+$kzsm_support = isset( $branding['support'] ) && is_array( $branding['support'] ) ? $branding['support'] : null;
 ?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?> class="kzsm-html">
@@ -56,6 +57,13 @@ $kzsm_title = (string) ( $branding['portalTitle'] ?? __( 'Store Manager', 'kanzo
 					<?php esc_html_e( 'Sign out', 'kanzoo-store-manager' ); ?>
 				</a>
 			</div>
+
+			<?php if ( null !== $kzsm_support ) : ?>
+				<?php /* Somewhere to go from a dead end. It still says nothing about what is missing. */ ?>
+				<p class="kzsm-standalone__help">
+					<a href="<?php echo esc_url( (string) $kzsm_support['url'] ); ?>"><?php echo esc_html( (string) $kzsm_support['label'] ); ?></a>
+				</p>
+			<?php endif; ?>
 		</div>
 	</main>
 </body>
