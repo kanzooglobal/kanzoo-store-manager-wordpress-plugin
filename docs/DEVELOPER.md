@@ -101,6 +101,7 @@ modules/                   Kanzoo\StoreManager\Modules\
   ModuleRegistry.php       Navigation, routing and availability
   Dashboard/               Dashboard module, service, controller
   Inventory/               Stock module, query, writer, controller
+  Coupons/                 Coupons module, query, writer, controller
   Orders/                  Orders module, query, writer, controller
   Products/                Products module, query, writer, presenter, options
   Account/                 Account module, service, controller
@@ -349,6 +350,32 @@ Validation runs over every submitted field before any of them is stored. A save
 that wrote three fields and then failed on the fourth would leave the product in
 a state the person never asked for and cannot see from the screen that reported
 the error.
+
+### Coupons, and the code that is not unique
+
+WooCommerce does not enforce unique coupon codes. Two coupons may share one, and
+`WC_Coupon_Data_Store_CPT::get_coupon_id_from_code()` resolves the clash with
+`ORDER BY post_date DESC`: the newer coupon silently wins and the older one stops
+working, with nothing anywhere to say so. A shopkeeper who makes a second
+SUMMER20 has not made a second coupon; they have broken the first.
+`CouponWriter` refuses the duplicate and names the problem.
+
+Codes are also lowercased on the way in — core hooks `html_entity_decode`,
+`wc_sanitize_coupon_code` and `wc_strtolower` onto the `woocommerce_coupon_code`
+filter, and `WC_Coupon::set_code()` runs it. That is not something to work
+around: a customer's input passes through the same filter, so the codes still
+match. But the editor has to show the code that was stored rather than the one
+that was typed, and say why, which it does.
+
+Two smaller cases the setters make easy to get wrong. A percentage above a
+hundred is stored happily and then takes the whole order off, so it is refused.
+And `limit_usage_to_x_items` distinguishes null from zero — WooCommerce checks
+for null to mean "no limit" — so a blank box clears the value rather than
+storing a nought that would read as a limit of none.
+
+Object-level capability checks are safe here, unlike orders: a coupon is a post
+under both storage engines, and `shop_coupon` is registered with `map_meta_cap`,
+so `edit_post` with an id answers the right question.
 
 ### Orders, and the two storage engines
 
@@ -616,7 +643,11 @@ nothing else. Both halves are enforced independently.
   exactly as it is, rather than risking a rich text editor rewriting somebody's
   hand-written HTML. A `richtext` custom field is likewise a text area whose
   contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
-- **Phase 6 scope.** Coupons and reports are not implemented yet.
+- **Phase 7 scope.** Reports are not implemented yet.
+- **A coupon's product and category restrictions are stored but not edited.**
+  The editor writes every other restriction; naming individual products needs a
+  product picker, and the fields round-trip untouched until it exists rather
+  than being cleared by a save that cannot show them.
 - **Refunds are not offered.** The portal shows an amount already refunded and
   will not create one, because issuing a refund means talking to the payment
   gateway. A refund button that only marked an order would be worse than none.

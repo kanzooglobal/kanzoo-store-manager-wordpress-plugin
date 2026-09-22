@@ -1025,6 +1025,16 @@
 .kzsm-table-wrap {
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
+
+	/*
+	 * A containing block for the absolutely-positioned descendants a table
+	 * carries -- the visually-hidden labels on the image and actions columns.
+	 * Without it their containing block is the page itself, so a table wider
+	 * than the screen places them past its edge and the whole document gains a
+	 * horizontal scrollbar, even though the table's own overflow is contained.
+	 * On a phone that put the products list 260px out.
+	 */
+	position: relative;
 }
 
 .kzsm-table {
@@ -2395,6 +2405,17 @@
 /* A note the customer was emailed is marked, because it left the building. */
 .kzsm-note--customer {
 	border-inline-start: 3px solid var(--kzsm-accent);
+}
+
+
+/*
+ * A coupon code is typed by a customer character by character, so it is shown
+ * in a face where an l and a 1 cannot be confused for each other.
+ */
+.kzsm-code {
+	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 0.95em;
+	letter-spacing: 0.01em;
 }
 
 @media (forced-colors: active) {

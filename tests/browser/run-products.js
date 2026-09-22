@@ -673,6 +673,28 @@ const pass = (m) => results.push(['ok  ', m]);
   const stockStatusVisible = stockStatusOffered ? await page.isVisible('#kzsm-stockStatus') : false;
   !stockStatusVisible ? pass('variable product hides the availability control WooCommerce would discard') : fail('availability control offered on a variable product');
 
+  // The list itself must not push the page sideways. A table wider than the
+  // screen is meant to scroll inside its own wrapper; when an absolutely
+  // positioned descendant escapes that wrapper, the whole document scrolls
+  // instead and the navigation slides off. That shipped unnoticed.
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-table tbody tr', { timeout: 6000 });
+
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    const scrolled = await page.evaluate(() => {
+      window.scrollTo(9999, 0);
+      const x = window.scrollX;
+      window.scrollTo(0, 0);
+      return x;
+    });
+    scrolled === 0
+      ? pass(`the products list does not scroll the page sideways at ${width}px`)
+      : fail(`the products list scrolled the page ${scrolled}px at ${width}px`);
+  }
+
   // ---- Responsive ----
   for (const width of [1440, 1280, 1024, 768, 430, 390, 375]) {
     await page.setViewportSize({ width, height: 900 });

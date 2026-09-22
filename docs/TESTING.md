@@ -126,6 +126,28 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
 
+### Coupons
+
+The last row is the one that matters: a coupon is only correct if it actually
+works at checkout, and nothing in the portal can tell you that.
+
+| Case | Expected |
+| --- | --- |
+| Create a coupon with the code SUMMER20 | Stored as summer20, and the editor shows it that way |
+| Create a second coupon with the code summer20 | Refused, naming the clash — not silently created |
+| Create one with the code SUMMER20 while summer20 exists | Refused the same way |
+| Set a percentage discount of 150 | Refused |
+| Set a fixed discount of 150 | Accepted — a fixed amount has no ceiling |
+| Set a largest order smaller than the smallest | Refused |
+| Clear the item limit and save, then check `limit_usage_to_x_items` in wp-admin | The value is gone, not zero |
+| Add an email restriction with a typo | Refused, naming the address |
+| Add `*@example.com` | Accepted — WooCommerce's own wildcard |
+| Edit a coupon in wp-admin, then save from an already-open portal screen | Refused with "changed while you were editing it" |
+| Use a coupon at checkout, then save from an already-open portal screen | Refused the same way — the usage count is part of the check |
+| Set product or category restrictions in wp-admin, then save from the portal | The restrictions are untouched |
+| Remove a coupon that has been used | Goes to the trash; the orders that used it are unchanged |
+| **Put each coupon through a real checkout** | The discount, the minimum, the expiry and the per-customer limit all behave as the editor said they would |
+
 ### Orders
 
 Run this section **twice**: once with High-Performance Order Storage off and

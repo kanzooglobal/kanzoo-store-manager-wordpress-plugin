@@ -68,6 +68,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $orders = array();
 
 	/**
+	 * Coupon ids by code, as WooCommerce's own lookup would resolve them.
+	 *
+	 * @var array<string, int>
+	 */
+	public static array $coupon_codes = array();
+
+	/**
 	 * Post meta, as `[post id => [key => value]]`.
 	 *
 	 * @var array<int, array<string, mixed>>
@@ -99,6 +106,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$attachments   = array();
 		self::$attribute_ids = array();
 		self::$orders        = array();
+		self::$coupon_codes  = array();
 		self::$meta          = array();
 		self::$next_id     = 1000;
 		self::$options    = array(
@@ -1246,5 +1254,206 @@ if ( ! function_exists( 'wc_get_order' ) ) {
 	 */
 	function wc_get_order( $id = 0 ) {
 		return WC_Test_State::$orders[ (int) $id ] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wc_get_coupon_types' ) ) {
+	/**
+	 * The discount types WooCommerce ships with.
+	 *
+	 * @return array<string, string>
+	 */
+	function wc_get_coupon_types(): array {
+		return array(
+			'percent'       => 'Percentage discount',
+			'fixed_cart'    => 'Fixed cart discount',
+			'fixed_product' => 'Fixed product discount',
+		);
+	}
+}
+
+if ( ! function_exists( 'wc_format_coupon_code' ) ) {
+	/**
+	 * Format a coupon code as WooCommerce does: trimmed and lowercased.
+	 *
+	 * Core hooks html_entity_decode, wc_sanitize_coupon_code and wc_strtolower
+	 * onto the woocommerce_coupon_code filter, and the lowercasing is the part
+	 * that matters to the portal.
+	 *
+	 * @param string $value Raw code.
+	 */
+	function wc_format_coupon_code( $value ): string {
+		return strtolower( trim( (string) $value ) );
+	}
+}
+
+if ( ! function_exists( 'wc_get_coupon_id_by_code' ) ) {
+	/**
+	 * The id of the coupon holding a code, or zero.
+	 *
+	 * @param string $code Coupon code.
+	 */
+	function wc_get_coupon_id_by_code( $code ): int {
+		return WC_Test_State::$coupon_codes[ wc_format_coupon_code( $code ) ] ?? 0;
+	}
+}
+
+if ( ! class_exists( 'WC_Coupon' ) ) {
+	/**
+	 * A coupon.
+	 *
+	 * Only the surface the portal touches, with WooCommerce's own lowercasing
+	 * of the code, which is the behaviour the editor has to account for.
+	 */
+	class WC_Coupon { // phpcs:ignore
+
+		/**
+		 * Coupon id.
+		 *
+		 * @var int
+		 */
+		private int $id;
+
+		/**
+		 * Coupon properties.
+		 *
+		 * @var array<string, mixed>
+		 */
+		private array $props;
+
+		/**
+		 * Properties changed since load.
+		 *
+		 * @var array<string, mixed>
+		 */
+		private array $changes = array();
+
+		/**
+		 * Constructor.
+		 *
+		 * @param int $id Coupon id.
+		 */
+		public function __construct( int $id = 0 ) {
+			$this->id    = $id;
+			$this->props = array(
+				'code'                   => '',
+				'description'            => '',
+				'discount_type'          => 'fixed_cart',
+				'amount'                 => '0',
+				'date_expires'           => null,
+				'date_modified'          => new WC_DateTime( '@1700000000' ),
+				'usage_count'            => 0,
+				'usage_limit'            => 0,
+				'usage_limit_per_user'   => 0,
+				'limit_usage_to_x_items' => null,
+				'free_shipping'          => false,
+				'individual_use'         => false,
+				'exclude_sale_items'     => false,
+				'minimum_amount'         => '',
+				'maximum_amount'         => '',
+				'product_ids'            => array(),
+				'excluded_product_ids'   => array(),
+				'product_categories'     => array(),
+				'excluded_product_categories' => array(),
+				'email_restrictions'     => array(),
+			);
+		}
+
+		/**
+		 * Coupon id.
+		 */
+		public function get_id(): int {
+			return $this->id;
+		}
+
+		/**
+		 * Properties changed since load.
+		 *
+		 * @return array<string, mixed>
+		 */
+		public function get_changes(): array {
+			return $this->changes;
+		}
+
+		/**
+		 * Seed a property without recording a change.
+		 *
+		 * @param string $prop  Property.
+		 * @param mixed  $value Value.
+		 */
+		public function seed( string $prop, $value ): void {
+			$this->props[ $prop ] = $value;
+		}
+
+		/**
+		 * Read a property.
+		 *
+		 * @param string $prop Property.
+		 *
+		 * @return mixed
+		 */
+		public function get( string $prop ) {
+			return $this->props[ $prop ] ?? null;
+		}
+
+		/**
+		 * Store the coupon, taking an id if it is new.
+		 */
+		public function save(): int {
+			if ( 0 === $this->id ) {
+				$this->id = ++WC_Test_State::$next_id;
+			}
+
+			WC_Test_State::$coupon_codes[ (string) $this->props['code'] ] = $this->id;
+
+			return $this->id;
+		}
+
+		/**
+		 * Remove the coupon.
+		 *
+		 * @param bool $force Whether to bypass the trash.
+		 */
+		public function delete( bool $force = false ): bool {
+			unset( WC_Test_State::$coupon_codes[ (string) $this->props['code'] ] );
+
+			return true;
+		}
+
+		/**
+		 * Magic accessor covering the getter and setter pairs.
+		 *
+		 * @param string            $method    Method name.
+		 * @param array<int, mixed> $arguments Arguments.
+		 *
+		 * @return mixed
+		 *
+		 * @throws BadMethodCallException When the method is not a known accessor.
+		 */
+		public function __call( string $method, array $arguments ) {
+			if ( 0 === strpos( $method, 'get_' ) ) {
+				return $this->props[ substr( $method, 4 ) ] ?? null;
+			}
+
+			if ( 0 === strpos( $method, 'set_' ) ) {
+				$prop  = substr( $method, 4 );
+				$value = $arguments[0];
+
+				// WooCommerce lowercases every code on the way into the setter.
+				if ( 'code' === $prop ) {
+					$value = wc_format_coupon_code( (string) $value );
+				}
+
+				if ( ( $this->props[ $prop ] ?? null ) !== $value ) {
+					$this->changes[ $prop ] = $value;
+				}
+
+				$this->props[ $prop ] = $value;
+
+				return null;
+			}
+
+			throw new BadMethodCallException( $method );
+		}
 	}
 }

@@ -117,6 +117,20 @@ and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
 
+**Coupons.** Your team can create discount codes, edit them, and take them out
+of use. The list says at a glance whether each code still works, and
+distinguishes the two reasons one stops: past its date, or used as many times as
+it is allowed.
+
+Two things about codes are worth knowing. WooCommerce stores every code in lower
+case, so SUMMER20 becomes summer20 — customers can still type it either way, and
+the editor shows what was actually stored. And two coupons cannot share a code:
+WooCommerce would keep only the newer one working and say nothing, so the portal
+refuses the duplicate instead.
+
+Product and category restrictions are set in wp-admin. The portal shows
+everything else and leaves those exactly as they were.
+
 **Orders.** The list shows who ordered, when, how much and where it has got to,
 with search and filters by status and date. Opening one shows what was bought,
 both addresses, the payment method and the order's history, and lets your team

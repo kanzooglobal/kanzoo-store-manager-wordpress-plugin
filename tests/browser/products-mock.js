@@ -202,6 +202,52 @@ function variationRecord(id, parentId, attributes, summary, price) {
   };
 }
 
+const DISCOUNT_TYPES = [
+  { value: 'percent', label: 'Percentage discount' },
+  { value: 'fixed_cart', label: 'Fixed cart discount' },
+  { value: 'fixed_product', label: 'Fixed product discount' },
+];
+
+const COUPON_BLANK = {
+  id: 0, code: '', description: '', discountType: 'percent', amount: '', expiresOn: '',
+  freeShipping: false, individualUse: false, excludeSaleItems: false,
+  minimumAmount: '', maximumAmount: '', usageLimit: 0, usageLimitPerUser: 0,
+  limitUsageToXItems: '', products: [], excludedProducts: [], categories: [],
+  excludedCategories: [], emailRestrictions: [], typeLabel: 'Percentage discount',
+  usageCount: 0, isExpired: false, isUsedUp: false, version: '',
+  productNames: [], excludedProductNames: [],
+  capabilities: { canEdit: true, canDelete: false },
+};
+
+function buildCoupons() {
+  const rows = [
+    ['summer20', 'percent', '20', '', 12, 0],
+    ['welcome5', 'fixed_cart', '5.00', '', 3, 10],
+    ['spring10', 'percent', '10', '2026-03-31', 40, 0],
+    ['vip', 'fixed_cart', '25.00', '', 5, 5],
+    ['freeship', 'percent', '0', '', 0, 0],
+  ];
+
+  return rows.map(([code, discountType, amount, expiresOn, usageCount, usageLimit], index) => ({
+    ...COUPON_BLANK,
+    id: 7000 + index,
+    code,
+    discountType,
+    typeLabel: (DISCOUNT_TYPES.find(t => t.value === discountType) || {}).label,
+    amount,
+    expiresOn,
+    usageCount,
+    usageLimit,
+    // Mirrors CouponPresenter: two different reasons a code stops working.
+    isExpired: Boolean(expiresOn) && expiresOn < '2026-09-22',
+    isUsedUp: usageLimit > 0 && usageCount >= usageLimit,
+    freeShipping: code === 'freeship',
+    description: index === 0 ? 'Summer sale, ends when stock runs out.' : '',
+    version: `170000${7000 + index}:${usageCount}`,
+    capabilities: { canEdit: true, canDelete: index !== 0 },
+  }));
+}
+
 const ORDER_STATUSES = [
   { value: 'pending', label: 'Pending payment' },
   { value: 'processing', label: 'Processing' },
@@ -285,6 +331,8 @@ function withTransitions(order) {
 
 let products = buildProducts();
 let orders = buildOrders();
+let coupons = buildCoupons();
+let nextCouponId = 7100;
 let attributes = buildAttributes();
 let variations = buildVariations();
 let nextVariationId = 9100;
@@ -357,6 +405,33 @@ function matchesStockFilter(entry, filter) {
   if (filter === 'lowstock') return entry.stock.isLow;
   if (filter === 'untracked') return entry.stock.quantity === '';
   return entry.stock.status === filter;
+}
+
+// Mirrors CouponWriter: a duplicate code is refused, because WooCommerce
+// resolves a clash by date and the older coupon silently stops working.
+function validateCoupon(body, ownId) {
+  const errors = {};
+  const code = String(body.code ?? '').trim().toLowerCase();
+
+  if ('code' in body || !ownId) {
+    if (!code) {
+      errors.code = 'Please give this coupon a code for customers to type.';
+    } else if (coupons.some(c => c.code === code && c.id !== ownId)) {
+      errors.code = 'Another coupon already uses that code. Codes have to be unique, or only the newest one works.';
+    }
+  }
+
+  if ('amount' in body) {
+    const amount = String(body.amount ?? '').trim();
+    const type = body.discountType ?? (coupons.find(c => c.id === ownId) || {}).discountType;
+    if (amount === '' || Number.isNaN(Number(amount)) || Number(amount) < 0) {
+      errors.amount = 'Please enter the amount to take off, as a number.';
+    } else if (type === 'percent' && Number(amount) > 100) {
+      errors.amount = 'A percentage cannot be more than 100.';
+    }
+  }
+
+  return errors;
 }
 
 function signatureOf(combination, sets) {
@@ -703,6 +778,98 @@ function handle(method, path, query, body) {
     }
   }
 
+  if (path === 'coupons/options' && method === 'GET') {
+    return { status: 200, payload: { data: {
+      discountTypes: DISCOUNT_TYPES,
+      blank: COUPON_BLANK,
+      limits: { maxList: 100, maxEmails: 50 },
+    } } };
+  }
+
+  if (path === 'coupons' && method === 'GET') {
+    const search = String(query.get('search') || '').toLowerCase();
+    const filter = String(query.get('filter') || 'all');
+    const orderby = String(query.get('orderby') || 'date');
+    const dir = String(query.get('order') || 'desc') === 'asc' ? 1 : -1;
+
+    let rows = coupons.slice();
+
+    if (search) rows = rows.filter(c => c.code.includes(search));
+    if (filter === 'expired') rows = rows.filter(c => c.isExpired);
+    if (filter === 'active') rows = rows.filter(c => !c.isExpired);
+
+    rows.sort((a, b) => {
+      if (orderby === 'code') return a.code.localeCompare(b.code) * dir;
+      if (orderby === 'usage') return (a.usageCount - b.usageCount) * dir;
+      if (orderby === 'expires') return String(a.expiresOn).localeCompare(String(b.expiresOn)) * dir;
+      return (a.id - b.id) * dir;
+    });
+
+    const perPage = Number(query.get('per_page') || 20);
+    let page = Number(query.get('page') || 1);
+    let slice = rows.slice((page - 1) * perPage, page * perPage);
+
+    if (slice.length === 0 && page > 1) { page = 1; slice = rows.slice(0, perPage); }
+
+    return { status: 200, payload: {
+      data: slice,
+      meta: { pagination: { page, perPage, total: rows.length } },
+    } };
+  }
+
+  if (path === 'coupons' && method === 'POST') {
+    const errors = validateCoupon(body, 0);
+    if (Object.keys(errors).length) {
+      return { status: 422, payload: { code: 'kzsm_invalid_coupon', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+    }
+
+    const created = { ...COUPON_BLANK, ...body, id: nextCouponId++, version: '1700009999:0' };
+    // Mirrors WooCommerce: every code is stored in lower case.
+    created.code = String(created.code).toLowerCase();
+    created.typeLabel = (DISCOUNT_TYPES.find(t => t.value === created.discountType) || {}).label;
+    created.capabilities = { canEdit: true, canDelete: true };
+    coupons.unshift(created);
+
+    return { status: 201, payload: { data: created } };
+  }
+
+  const couponRoute = path.match(/^coupons\/(\d+)$/);
+
+  if (couponRoute) {
+    const index = coupons.findIndex(c => c.id === Number(couponRoute[1]));
+    if (index === -1) return { status: 404, payload: { code: 'kzsm_coupon_not_found', message: 'We could not find that coupon.', data: { status: 404 } } };
+
+    if (method === 'GET') return { status: 200, payload: { data: coupons[index] } };
+
+    if (method === 'PATCH' || method === 'PUT') {
+      if (body.version && body.version !== coupons[index].version) {
+        return { status: 409, payload: { code: 'kzsm_coupon_conflict',
+          message: 'This coupon changed while you were editing it. Reload to see the current values.',
+          data: { status: 409 } } };
+      }
+
+      const errors = validateCoupon(body, coupons[index].id);
+      if (Object.keys(errors).length) {
+        return { status: 422, payload: { code: 'kzsm_invalid_coupon', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+      }
+
+      const updated = { ...coupons[index] };
+      Object.keys(body).forEach(key => { if (key !== 'version') updated[key] = body[key]; });
+      if ('code' in body) updated.code = String(body.code).toLowerCase();
+      updated.typeLabel = (DISCOUNT_TYPES.find(t => t.value === updated.discountType) || {}).label;
+      updated.version = `${Number(String(updated.version).split(':')[0]) + 1}:${updated.usageCount}`;
+      coupons[index] = updated;
+
+      return { status: 200, payload: { data: updated } };
+    }
+
+    if (method === 'DELETE') {
+      const id = coupons[index].id;
+      coupons.splice(index, 1);
+      return { status: 200, payload: { data: { id, trashed: true } } };
+    }
+  }
+
   if (path === 'orders/options' && method === 'GET') {
     return { status: 200, payload: { data: { statuses: ORDER_STATUSES, settable: SETTABLE } } };
   }
@@ -926,6 +1093,8 @@ function handle(method, path, query, body) {
 function reset() {
   products = buildProducts();
   orders = buildOrders();
+  coupons = buildCoupons();
+  nextCouponId = 7100;
   photos = buildPhotos();
   attributes = buildAttributes();
   variations = buildVariations();
