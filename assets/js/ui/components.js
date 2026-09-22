@@ -172,7 +172,12 @@ export function badge( label, tone = '', dot = false ) {
  * @return {string} Class attribute value.
  */
 function columnClass( column ) {
-	return [ column.numeric ? 'kzsm-table__numeric' : '', column.nowrap ? 'kzsm-table__nowrap' : '' ]
+	return [
+		column.numeric ? 'kzsm-table__numeric' : '',
+		column.nowrap ? 'kzsm-table__nowrap' : '',
+		column.hideBelow ? `kzsm-col-hide-${ column.hideBelow }` : '',
+		column.wide ? 'kzsm-col-wide' : '',
+	]
 		.filter( Boolean )
 		.join( ' ' );
 }
@@ -180,12 +185,14 @@ function columnClass( column ) {
 /**
  * A data table.
  *
- * A column may set `numeric` to align right, and `nowrap` to keep short values
- * such as dates and totals on one line. Without `nowrap` a narrow screen wraps
- * "21 Sept 2026" onto three lines instead of letting the table scroll.
+ * A column may set `numeric` to align right, `nowrap` to keep short values such
+ * as dates and totals on one line, and `hideBelow` to drop out of the way on a
+ * narrow screen. Without `nowrap` a narrow screen wraps "21 Sept 2026" onto
+ * three lines instead of letting the table scroll; without `hideBelow` a wide
+ * table pushes the columns that matter most off the side of a phone.
  *
- * @param {Object} options `columns` ([{key, label, numeric, nowrap, render}]),
- *                         `rows`, `caption`.
+ * @param {Object} options `columns` ([{key, label, numeric, nowrap, hideBelow,
+ *                         render}]), `rows`, `caption`.
  *
  * @return {HTMLElement} Scrollable table.
  */

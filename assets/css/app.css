@@ -1068,6 +1068,43 @@
 	white-space: nowrap;
 }
 
+/*
+ * Column priority. A table wide enough for a desktop pushes its most useful
+ * columns off the side of a phone, and horizontal scrolling hides them rather
+ * than solving it. Secondary columns step out of the way instead, so price,
+ * stock and status stay on screen where they are needed most.
+ */
+@media (max-width: 1100px) {
+	.kzsm-col-hide-lg {
+		display: none;
+	}
+}
+
+@media (max-width: 900px) {
+	.kzsm-col-hide-md {
+		display: none;
+	}
+}
+
+@media (max-width: 560px) {
+	.kzsm-col-hide-sm {
+		display: none;
+	}
+}
+
+/* The column carrying the row's identity needs room before anything else. */
+.kzsm-col-wide {
+	min-width: 12rem;
+}
+
+/*
+ * A reference code such as WS-0121 must not break at its hyphen, which is
+ * where CSS would otherwise choose to wrap it.
+ */
+.kzsm-table__meta--code {
+	white-space: nowrap;
+}
+
 .kzsm-table__primary {
 	font-weight: 550;
 	color: var(--kzsm-text);

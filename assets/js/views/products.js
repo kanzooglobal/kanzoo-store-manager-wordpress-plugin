@@ -169,7 +169,7 @@ function nameCell( context, row ) {
 		'div',
 		{},
 		label,
-		row.sku ? el( 'span', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ row.sku }` ) : null
+		row.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ row.sku }` ) : null
 	);
 }
 
@@ -377,17 +377,20 @@ function buildTable( context, rows, refresh ) {
 				key: 'image',
 				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnImage ),
 				nowrap: true,
+				hideBelow: 'sm',
 				render: ( row ) => thumbnail( row.image ? row.image.url : '', row.image ? row.image.alt : '' ),
 			},
 			{
 				key: 'name',
 				label: sortable( 'name', strings.columnProduct ),
+				wide: true,
 				render: ( row ) => nameCell( context, row ),
 			},
 			{
 				key: 'type',
 				label: strings.columnType,
 				nowrap: true,
+				hideBelow: 'lg',
 				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, row.typeLabel ),
 			},
 			{
@@ -413,6 +416,7 @@ function buildTable( context, rows, refresh ) {
 				key: 'updatedAt',
 				label: sortable( 'updatedAt', strings.columnUpdated ),
 				nowrap: true,
+				hideBelow: 'md',
 				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, formatter.date( row.updatedAt ) ),
 			},
 			{
