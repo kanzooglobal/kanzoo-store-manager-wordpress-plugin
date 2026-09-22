@@ -1,0 +1,13 @@
+{
+  "name": "kanzoo-store-manager-browser-tests",
+  "private": true,
+  "description": "Browser tests for the Kanzoo Store Manager portal. Not part of the plugin.",
+  "scripts": {
+    "serve": "node server.js",
+    "test:shell": "node run-shell.js",
+    "test:products": "node run-products.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}

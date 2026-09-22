@@ -47,6 +47,18 @@ composer run test         # unit tests
 php bin/make-pot.php      # regenerate languages/kanzoo-store-manager.pot
 ```
 
+Browser tests live in `tests/browser/` and drive the real portal in Chromium.
+They assert what a person would see, and have caught several defects that
+reading the code did not:
+
+```bash
+cd tests/browser && npm install && node server.js &
+node tests/browser/run-shell.js
+node tests/browser/run-products.js
+```
+
+See `tests/browser/README.md` for what they do and do not cover.
+
 After `composer install`, register the standards once if PHPCS reports that
 `WordPress` does not exist:
 

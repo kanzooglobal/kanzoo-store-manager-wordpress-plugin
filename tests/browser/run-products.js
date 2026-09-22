@@ -1,0 +1,295 @@
+const { chromium } = require('playwright');
+
+const BASE = 'http://localhost:8765';
+const results = [];
+const fail = (m) => results.push(['FAIL', m]);
+const pass = (m) => results.push(['ok  ', m]);
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  const page = await context.newPage();
+
+  const consoleErrors = [];
+  const failed = [];
+  // The browser logs every non-2xx fetch. The suite deliberately provokes a
+  // 422 to test validation, so that one line is expected noise rather than a
+  // defect; genuine script errors are still collected strictly.
+  page.on('console', (m) => {
+    const text = m.text();
+    if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(text)) {
+      consoleErrors.push(text);
+    }
+  });
+  page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+  page.on('requestfailed', (r) => failed.push(r.url()));
+
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+
+  // ---- List ----
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-table tbody tr', { timeout: 6000 }).catch(() => {});
+
+  const rowCount = (await page.$$('.kzsm-table tbody tr')).length;
+  rowCount === 20 ? pass('first page shows a full page of products') : fail('row count was ' + rowCount);
+
+  const navActive = await page.$$eval('.kzsm-nav__link.is-active', (n) => n.map((x) => x.dataset.path));
+  navActive.join() === '/products' ? pass('Products is the active navigation item') : fail('active nav was ' + navActive);
+
+  const addButton = await page.textContent('.kzsm-topbar__actions .kzsm-button').catch(() => '');
+  addButton.includes('Add product') ? pass('Add product is the contextual primary action') : fail('top bar action was ' + JSON.stringify(addButton));
+
+  const countText = await page.textContent('.kzsm-toolbar__count[role="status"]');
+  countText.includes('25') ? pass('result count reported (' + countText.trim() + ')') : fail('count text was ' + countText);
+
+  const pager = await page.$('.kzsm-pagination');
+  pager ? pass('pagination rendered for 25 products') : fail('no pagination');
+
+  // ---- Search ----
+  await page.fill('#kzsm-product-search', 'linen');
+  await page.waitForTimeout(600);
+  const searchRows = await page.$$eval('.kzsm-table tbody tr td:nth-child(2)', (n) => n.map((x) => x.textContent));
+  searchRows.length > 0 && searchRows.every((t) => t.toLowerCase().includes('linen'))
+    ? pass(`search narrowed to ${ searchRows.length } matching rows`) : fail('search results were ' + JSON.stringify(searchRows));
+
+  await page.fill('#kzsm-product-search', 'zzzznothing');
+  await page.waitForTimeout(600);
+  const emptyTitle = await page.textContent('.kzsm-empty__title').catch(() => '');
+  emptyTitle.includes('Nothing matches') ? pass('no-results empty state distinguishes itself from an empty store') : fail('empty title was ' + JSON.stringify(emptyTitle));
+
+  await page.click('.kzsm-empty .kzsm-button');
+  await page.waitForTimeout(600);
+  const restored = (await page.$$('.kzsm-table tbody tr')).length;
+  const searchValue = await page.inputValue('#kzsm-product-search');
+  restored === 20 && searchValue === '' ? pass('clear filters resets the search box too') : fail(`after clear: ${restored} rows, search="${searchValue}"`);
+
+  // ---- Filters ----
+  await page.selectOption('#kzsm-filter-status', 'draft');
+  await page.waitForTimeout(600);
+  const statuses = await page.$$eval('.kzsm-table tbody tr td:nth-child(6)', (n) => n.map((x) => x.textContent.trim()));
+  statuses.length > 0 && statuses.every((s) => s === 'Draft') ? pass('status filter applied') : fail('statuses were ' + JSON.stringify(statuses));
+
+  await page.selectOption('#kzsm-filter-status', '');
+  await page.selectOption('#kzsm-filter-stock', 'outofstock');
+  await page.waitForTimeout(600);
+  const stockCells = await page.$$eval('.kzsm-table tbody tr td:nth-child(5)', (n) => n.map((x) => x.textContent.trim()));
+  stockCells.length > 0 && stockCells.every((s) => s === 'Out of stock') ? pass('stock filter applied') : fail('stock cells were ' + JSON.stringify(stockCells));
+  await page.selectOption('#kzsm-filter-stock', '');
+  await page.waitForTimeout(500);
+
+  // ---- Sorting ----
+  await page.click('th:nth-child(2) .kzsm-sort');
+  await page.waitForTimeout(600);
+  const sorted = await page.$$eval('.kzsm-table tbody tr td:nth-child(2) .kzsm-table__primary', (n) => n.map((x) => x.textContent));
+  const ascending = sorted.every((v, i) => i === 0 || sorted[i - 1].localeCompare(v) <= 0);
+  ascending ? pass('sorting by product name works') : fail('sorted names were ' + JSON.stringify(sorted.slice(0, 4)));
+
+  const ariaSort = await page.getAttribute('th:nth-child(2) .kzsm-sort', 'aria-sort');
+  ariaSort === 'ascending' ? pass('sorted column reports aria-sort') : fail('aria-sort was ' + ariaSort);
+
+  // ---- Pagination ----
+  const nextButton = page.locator('.kzsm-pagination__controls .kzsm-button').last();
+  await nextButton.click();
+  await page.waitForTimeout(600);
+  const pageText = await page.textContent('.kzsm-pagination__controls .kzsm-pagination__status');
+  pageText.includes('2') ? pass('next page works (' + pageText.trim() + ')') : fail('page text was ' + pageText);
+
+  // ---- Row actions ----
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-table tbody tr');
+  await page.click('.kzsm-table tbody tr:first-child .kzsm-row-menu button');
+  const menuOpen = await page.isVisible('.kzsm-table tbody tr:first-child .kzsm-menu');
+  menuOpen ? pass('row actions menu opens') : fail('row menu did not open');
+
+  const menuLabels = await page.$$eval('.kzsm-table tbody tr:first-child .kzsm-menu [role="menuitem"]', (n) => n.map((x) => x.textContent.trim()));
+  menuLabels.join('|').includes('Edit') && menuLabels.join('|').includes('Move to trash')
+    ? pass('row menu offers edit and trash (' + menuLabels.join(', ') + ')') : fail('menu items were ' + JSON.stringify(menuLabels));
+
+  await page.keyboard.press('Escape');
+  const menuClosed = await page.isHidden('.kzsm-table tbody tr:first-child .kzsm-menu');
+  menuClosed ? pass('Escape closes the row menu') : fail('Escape did not close the row menu');
+
+  // ---- Editor: existing product ----
+  await page.click('.kzsm-table tbody tr:first-child .kzsm-table__primary');
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});
+  const nameValue = await page.inputValue('#kzsm-name').catch(() => '');
+  nameValue ? pass(`editor loaded the product (“${ nameValue }”)`) : fail('editor did not load a product name');
+
+  const editorTitle = await page.textContent('.kzsm-topbar__title');
+  editorTitle === nameValue ? pass('top bar shows the product name') : fail(`top bar was "${editorTitle}"`);
+
+  const editorNav = await page.$$eval('.kzsm-nav__link.is-active', (n) => n.map((x) => x.dataset.path));
+  editorNav.join() === '/products' ? pass('Products stays highlighted while editing a product') : fail('active nav in editor was ' + JSON.stringify(editorNav));
+
+  const back = await page.textContent('.kzsm-backlink').catch(() => '');
+  back.includes('Back to products') ? pass('editor offers a way back to the list') : fail('back link was ' + JSON.stringify(back));
+
+  const sections = await page.$$eval('.kzsm-section__title', (n) => n.map((x) => x.textContent.trim()));
+  ['Basic information', 'Pricing', 'Inventory', 'Publishing', 'Organization'].every((s) => sections.includes(s))
+    ? pass('editor groups fields into the specified sections') : fail('sections were ' + JSON.stringify(sections));
+
+  const saveState = await page.textContent('.kzsm-savebar__state');
+  saveState.includes('All changes saved') ? pass('save bar starts clean') : fail('save state was ' + JSON.stringify(saveState));
+
+  // Dirty tracking
+  await page.fill('#kzsm-name', nameValue + ' updated');
+  await page.waitForTimeout(150);
+  const dirtyState = await page.textContent('.kzsm-savebar__state');
+  dirtyState.includes('Unsaved changes') ? pass('editing marks the form unsaved') : fail('dirty state was ' + JSON.stringify(dirtyState));
+
+  // Revert restores the clean state, proving it diffs rather than latching.
+  await page.fill('#kzsm-name', nameValue);
+  await page.waitForTimeout(150);
+  const revertedState = await page.textContent('.kzsm-savebar__state');
+  revertedState.includes('All changes saved') ? pass('reverting a field clears the unsaved flag') : fail('after revert: ' + JSON.stringify(revertedState));
+
+  // ---- Unsaved-changes guard ----
+  await page.fill('#kzsm-name', 'Temporarily changed');
+  await page.waitForTimeout(150);
+  await page.click('.kzsm-nav__link[data-path="/products"]');
+  await page.waitForTimeout(400);
+  const dialogOpen = await page.isVisible('.kzsm-modal');
+  dialogOpen ? pass('leaving with unsaved changes asks first') : fail('no confirmation appeared');
+
+  if (dialogOpen) {
+    await page.click('.kzsm-modal__actions .kzsm-button--secondary');
+    await page.waitForTimeout(300);
+    const stillEditing = await page.isVisible('#kzsm-name');
+    stillEditing ? pass('Keep editing stays on the product') : fail('declined navigation still left the editor');
+
+    await page.click('.kzsm-nav__link[data-path="/products"]');
+    await page.waitForTimeout(400);
+    await page.click('.kzsm-modal__actions .kzsm-button--danger');
+    await page.waitForTimeout(700);
+    const leftEditor = await page.isVisible('.kzsm-table');
+    leftEditor ? pass('Leave without saving does leave') : fail('confirming still did not navigate');
+  }
+
+  // ---- Saving ----
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-table tbody tr');
+  await page.click('.kzsm-table tbody tr:first-child .kzsm-table__primary');
+  await page.waitForSelector('#kzsm-name');
+  await page.fill('#kzsm-name', 'Renamed by the portal');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(900);
+  const toast = await page.textContent('.kzsm-toast__body').catch(() => '');
+  toast.includes('saved') ? pass('saving reports success') : fail('toast was ' + JSON.stringify(toast));
+  const afterSave = await page.textContent('.kzsm-savebar__state');
+  afterSave.includes('All changes saved') ? pass('save bar returns to clean after saving') : fail('after save: ' + JSON.stringify(afterSave));
+
+  // ---- Validation ----
+  await page.fill('#kzsm-name', '');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  const nameError = await page.textContent('#kzsm-name-error').catch(() => '');
+  nameError.includes('name') ? pass('server validation shows a field-level error') : fail('name error was ' + JSON.stringify(nameError));
+  const invalidAttr = await page.getAttribute('#kzsm-name', 'aria-invalid');
+  invalidAttr === 'true' ? pass('invalid field is marked aria-invalid') : fail('aria-invalid was ' + invalidAttr);
+
+  // ---- Conflict and stale price ----
+  await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});
+
+  const staleWarning = await page.$$eval('.kzsm-alert--warning', (n) => n.map((x) => x.textContent).join(' '));
+  staleWarning.includes('out of date') ? pass('a price left behind by a sale schedule is explained') : fail('stale price warning was ' + JSON.stringify(staleWarning));
+
+  // Someone else saves the product while this tab has it open.
+  await page.evaluate(async () => {
+    await fetch('/wp-json/kanzoo-store-manager/v1/products/101', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': 'test-nonce' },
+      body: JSON.stringify({ name: 'Changed by somebody else' }),
+    });
+  });
+
+  await page.fill('#kzsm-name', 'My change');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(900);
+
+  const conflict = await page.$$eval('.kzsm-alert--warning', (n) => n.map((x) => x.textContent).join(' '));
+  conflict.includes('changed somewhere else') ? pass('a product changed elsewhere refuses the save and says why') : fail('conflict alert was ' + JSON.stringify(conflict));
+
+  const stillDirty = await page.textContent('.kzsm-savebar__state');
+  stillDirty.includes('Unsaved changes') ? pass('the refused edit is still held, not discarded') : fail('after conflict: ' + JSON.stringify(stillDirty));
+
+  // ---- New product ----
+  await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});
+  const newTitle = await page.textContent('.kzsm-topbar__title');
+  newTitle === 'Add product' ? pass('new product screen titled correctly') : fail('new title was ' + JSON.stringify(newTitle));
+
+  const newButtons = await page.$$eval('.kzsm-savebar .kzsm-button', (n) => n.map((x) => x.textContent.trim()));
+  newButtons.includes('Save draft') && newButtons.includes('Publish')
+    ? pass('new product offers Save draft and Publish') : fail('buttons were ' + JSON.stringify(newButtons));
+
+  await page.fill('#kzsm-name', 'Brand new product');
+  await page.fill('#kzsm-regularPrice', '19.99');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(900);
+  const createdUrl = page.url();
+  /\/manage\/products\/\d+\//.test(createdUrl) ? pass('creating navigates to the saved product') : fail('url after create was ' + createdUrl);
+
+  // ---- Conditional inventory controls ----
+  const trackedHiddenBefore = await page.isHidden('#kzsm-stockQuantity');
+  trackedHiddenBefore ? pass('stock quantity hidden while stock is not counted') : fail('stock quantity visible with tracking off');
+  await page.click('label[for="kzsm-manageStock"]');
+  await page.waitForTimeout(200);
+  const trackedVisible = await page.isVisible('#kzsm-stockQuantity');
+  const statusHidden = await page.isHidden('#kzsm-stockStatus');
+  trackedVisible && statusHidden ? pass('turning on stock counting swaps the controls') : fail(`tracked=${trackedVisible} statusHidden=${statusHidden}`);
+
+  // ---- Variable product is protected ----
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.selectOption('#kzsm-filter-type', 'variable');
+  await page.waitForTimeout(700);
+  await page.click('.kzsm-table tbody tr:first-child .kzsm-table__primary');
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});
+  const notice = await page.textContent('.kzsm-alert').catch(() => '');
+  notice.includes('options') ? pass('variable product explains why pricing is not editable') : fail('notice was ' + JSON.stringify(notice));
+  const pricingShown = await page.$('#kzsm-regularPrice');
+  pricingShown === null ? pass('variable product hides parent pricing fields') : fail('pricing fields shown on a variable product');
+  const nameEditable = await page.isEnabled('#kzsm-name');
+  nameEditable ? pass('variable product still allows editing what is safe') : fail('name not editable on a variable product');
+
+  // ---- Responsive ----
+  for (const width of [1440, 1280, 1024, 768, 430, 390, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    overflow <= 1 ? pass(`editor has no horizontal overflow at ${width}px`) : fail(`overflow of ${overflow}px at ${width}px in the editor`);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-list.png', fullPage: false });
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-editor.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+
+  const mobileHeaders = await page.$$eval('.kzsm-table th', (n) =>
+    n.filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent.trim()).filter(Boolean));
+  const keeps = ['Product', 'Price', 'Stock', 'Status'];
+  keeps.every((h) => mobileHeaders.some((m) => m.startsWith(h)))
+    ? pass('phone keeps the columns that matter (' + mobileHeaders.join(', ') + ')')
+    : fail('phone columns were ' + JSON.stringify(mobileHeaders));
+
+  !mobileHeaders.some((m) => m.startsWith('Type') || m.startsWith('Last updated'))
+    ? pass('phone drops the secondary columns') : fail('secondary columns still shown: ' + JSON.stringify(mobileHeaders));
+
+  await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-mobile.png', fullPage: false });
+
+  consoleErrors.length === 0 ? pass('no console errors') : fail('console errors: ' + JSON.stringify(consoleErrors.slice(0, 4)));
+  failed.length === 0 ? pass('no failed network requests') : fail('failed requests: ' + JSON.stringify(failed.slice(0, 4)));
+
+  await browser.close();
+
+  const failures = results.filter((r) => r[0] === 'FAIL');
+  results.forEach(([s, m]) => console.log(s + ' ' + m));
+  console.log('\n' + (results.length - failures.length) + '/' + results.length + ' checks passed');
+  process.exit(failures.length ? 1 : 0);
+})();

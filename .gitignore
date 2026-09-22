@@ -1,6 +1,9 @@
 # Dependencies
 /vendor/
 /node_modules/
+/tests/browser/node_modules
+/tests/browser/package-lock.json
+/tests/browser/*.png
 
 # Tooling state
 /.phpunit.cache/
