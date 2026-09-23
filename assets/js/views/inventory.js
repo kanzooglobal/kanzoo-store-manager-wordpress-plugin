@@ -40,6 +40,24 @@ import {
 	skeleton,
 	thumbnail,
 } from '../ui/components.js';
+import { confirmDialog } from '../ui/modal.js';
+
+/**
+ * The lines typed into but not yet saved on the screen that is showing, for
+ * the page-unload warning. Module scope, as in the product editor, so the
+ * warning needs no listener registered and removed on every render.
+ */
+let unsaved = null;
+
+window.addEventListener( 'beforeunload', ( event ) => {
+	if ( ! unsaved || unsaved.size === 0 ) {
+		return;
+	}
+
+	// The browser shows its own wording; assigning returnValue is what asks.
+	event.preventDefault();
+	event.returnValue = '';
+} );
 
 /**
  * Screen state, kept in module scope so returning from a product comes back to
@@ -82,10 +100,17 @@ export default {
 
 		/**
 		 * Lines edited but not yet saved, keyed by the id of the thing counted.
-		 * Rebuilt from nothing whenever the rows are, because a row that is no
-		 * longer on screen has no business still being saved.
+		 *
+		 * Kept when the rows are rebuilt for a new search, filter, sort or
+		 * page. A stock take is done by searching for one code after another,
+		 * and emptying this on every search threw away each count as soon as
+		 * the next item was looked up. A line that comes back into view shows
+		 * what was typed into it, and the save bar counts every line waiting,
+		 * shown or not. Only Discard and a completed save empty it.
 		 */
 		const pending = new Map();
+
+		unsaved = pending;
 
 		/**
 		 * Every line on screen that holds stock, keyed by the same id, so a
@@ -94,7 +119,30 @@ export default {
 		 */
 		const lines = new Map();
 
-		const savebar = buildSaveBar( context, pending, lines, () => refresh() );
+		const savebar = buildSaveBar( context, pending, lines, ( settings ) => refresh( settings ) );
+
+		// Leaving the screen asks first while anything is waiting.
+		context.router.setGuard( async () => {
+			if ( pending.size === 0 ) {
+				unsaved = null;
+
+				return true;
+			}
+
+			const leave = await confirmDialog( {
+				title: strings.leaveWithoutSavingTitle,
+				text: strings.leaveWithoutSavingText,
+				confirmLabel: strings.leaveWithoutSaving,
+				cancelLabel: strings.keepEditing,
+				destructive: true,
+			} );
+
+			if ( leave ) {
+				unsaved = null;
+			}
+
+			return leave;
+		} );
 		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region, savebar.element );
 
 		// The newest request wins, as on the products list and for the same
@@ -104,7 +152,8 @@ export default {
 		/**
 		 * Reload the rows.
 		 *
-		 * @param {Object} settings `rebuildToolbar` to re-render the controls.
+		 * @param {Object} settings `rebuildToolbar` to re-render the controls,
+		 *                          `discard` to forget every line waiting.
 		 */
 		async function refresh( settings = {} ) {
 			if ( current ) {
@@ -131,7 +180,10 @@ export default {
 				toolbar = rebuilt;
 			}
 
-			pending.clear();
+			if ( settings.discard ) {
+				pending.clear();
+			}
+
 			lines.clear();
 			savebar.sync();
 
@@ -463,6 +515,20 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 	const field = counted ? quantity : status;
 	let original = counted ? String( draft.quantity ) : String( draft.status );
 
+	/*
+	 * A line typed into before a search or page change took it off screen
+	 * comes back showing what was typed, still waiting. It keeps the version
+	 * it was typed against, so a sale in between still stops the save.
+	 */
+	const waiting = pending.get( record.id );
+	const waitingKey = counted ? 'stockQuantity' : 'stockStatus';
+
+	if ( waiting && record.canEdit && waitingKey in waiting ) {
+		field.value = String( waiting[ waitingKey ] );
+		field.classList.add( 'is-dirty' );
+		waiting.errorSlot = errorSlot;
+	}
+
 	/**
 	 * Show the low-stock badge when the line is running low.
 	 */
@@ -483,7 +549,7 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 		} else {
 			pending.set( record.id, {
 				id: record.id,
-				version: record.version,
+				version: ( pending.get( record.id ) || record ).version,
 				name: record.name || '',
 				errorSlot,
 				...( draft.managed ? { stockQuantity: field.value } : { stockStatus: field.value } ),
@@ -573,7 +639,10 @@ function buildSaveBar( context, pending, lines, refresh ) {
 	const discard = button( {
 		label: strings.discardChanges,
 		variant: 'secondary',
-		onClick: () => refresh(),
+		onClick: () => {
+			replaceChildren( problems );
+			refresh( { discard: true } );
+		},
 	} );
 
 	const save = button( {
@@ -655,6 +724,14 @@ function buildSaveBar( context, pending, lines, refresh ) {
 			} );
 
 			if ( failed.length === 0 ) {
+				// Everything sent is saved. A line typed into again while the
+				// save was on its way keeps waiting with what was typed since.
+				sent.forEach( ( line ) => {
+					if ( pending.get( line.id ) === line ) {
+						pending.delete( line.id );
+					}
+				} );
+
 				toasts.success( saved === 1 ? strings.stockSaved : sprintf( strings.stockLinesSaved, String( saved ) ) );
 				await refresh();
 

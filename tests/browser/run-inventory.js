@@ -283,6 +283,52 @@ const fail = (m) => results.push(['FAIL', m]);
   const restored = (await page.$$('.kzsm-stock')).length;
   restored > 0 ? pass('clear filters brings the list back') : fail('nothing came back after clearing');
 
+  // ---- A stock take: count one item, search for the next ----
+  // Every search used to rebuild the rows and throw away what was typed.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  await page.fill('#kzsm-stock-111', '41');
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+  (await savebar.isVisible()) && (await savebar.textContent() || '').includes('1 line to save')
+    ? pass('a count typed before a search is still waiting after it') : fail('after searching the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  await page.fill('#kzsm-stock-9012', '6');
+  await page.fill('#kzsm-inventory-search', '');
+  await settle();
+  (await page.inputValue('#kzsm-stock-111').catch(() => '')) === '41'
+    ? pass('the line shows what was typed when it comes back into view') : fail('the line came back showing ' + JSON.stringify(await page.inputValue('#kzsm-stock-111').catch(() => '')));
+
+  let takeBody = null;
+  await page.route('**/v1/inventory/batch', async (route) => {
+    if (route.request().method() === 'POST') takeBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await saveAll.click({ timeout: 3000 }).catch(() => fail('there was nothing left to save'));
+  await settle();
+  await page.unroute('**/v1/inventory/batch');
+
+  const takeItems = ((takeBody && takeBody.items) || []).map((item) => `${item.id}:${item.stockQuantity}`).sort();
+  JSON.stringify(takeItems) === JSON.stringify(['111:41', '9012:6'])
+    ? pass('both counts are saved together, including the one no longer on screen') : fail('the save sent ' + JSON.stringify(takeItems));
+
+  // Leaving with a count waiting asks first.
+  await page.fill('#kzsm-stock-111', '43');
+  await page.click('.kzsm-nav__link[data-path="/products"]');
+  await page.waitForTimeout(300);
+  const leaveAsked = await page.isVisible('.kzsm-modal');
+  leaveAsked ? pass('leaving with a count waiting asks first') : fail('the screen was left without asking');
+  if (leaveAsked) {
+    await page.click('.kzsm-modal__actions .kzsm-button--secondary');
+    await page.waitForTimeout(200);
+    page.url().includes('/manage/inventory') && (await page.inputValue('#kzsm-stock-111')) === '43'
+      ? pass('Keep editing stays with the count intact') : fail('declining still left the screen');
+  }
+  await savebar.locator('.kzsm-button--secondary').click({ timeout: 3000 }).catch(() => {});
+  await settle();
+
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
