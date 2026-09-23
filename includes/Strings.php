@@ -34,6 +34,7 @@ final class Strings {
 			// Generic feedback.
 			'genericError'                => __( 'Something went wrong. Please try again.', 'kanzoo-store-manager' ),
 			'networkError'                => __( 'We could not reach your store. Please check your connection and try again.', 'kanzoo-store-manager' ),
+			'unreadableResponse'          => __( 'Your store replied, but the reply could not be read. The change may already be saved, so reload the page and check before trying again.', 'kanzoo-store-manager' ),
 			'somethingWentWrong'          => __( 'Something went wrong', 'kanzoo-store-manager' ),
 			'couldNotLoad'                => __( 'We could not load this page', 'kanzoo-store-manager' ),
 			'tryAgain'                    => __( 'Try again', 'kanzoo-store-manager' ),

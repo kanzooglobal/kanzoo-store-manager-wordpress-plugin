@@ -102,6 +102,31 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.unroute('**/v1/products/100');
   (await state()) === 'All changes saved' ? pass('and says it is saved when it is') : fail('after saving it said ' + JSON.stringify(await state()));
 
+  // ---- A reply the page cannot read ----
+  // Something printed into the reply, a PHP warning shown on screen, after the
+  // save went through. The page must not take the missing answer as a success.
+  await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.route('**/v1/products', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 200, contentType: 'text/html', body: '<br /><b>Warning</b>: something printed on screen<br />{"data":' });
+      return;
+    }
+    await route.continue();
+  });
+  const errorsBefore = consoleErrors.length;
+  await page.fill('#kzsm-name', 'Garbled reply jug');
+  await page.click('.kzsm-savebar .kzsm-button--secondary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products');
+
+  const garbled = await page.$$eval('.kzsm-toast', (n) => n.map((x) => x.textContent.trim()));
+  garbled.some((t) => t.includes('may already be saved'))
+    ? pass('an unreadable reply says the save may have happened') : fail('toasts were ' + JSON.stringify(garbled));
+  consoleErrors.length === errorsBefore ? pass('and the screen does not break on it') : fail('errors: ' + consoleErrors.slice(errorsBefore).join(' | '));
+  (await state()) !== 'Not saved' ? pass('the save bar does not claim it failed') : fail('the save bar said it was not saved');
+  (await page.inputValue('#kzsm-name')) === 'Garbled reply jug' ? pass('what was typed is still there') : fail('the form lost what was typed');
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });

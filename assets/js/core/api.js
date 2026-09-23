@@ -144,6 +144,22 @@ export class Api {
 			throw this.toError( response, payload );
 		}
 
+		/*
+		 * Every answer from the store is a JSON object. A successful status with
+		 * a body that is not one means something else was printed into the
+		 * reply, most often a PHP warning shown on screen. For a save that
+		 * matters: the change has probably been made, and treating the missing
+		 * answer as an empty success leaves the screen to fail on it and invite
+		 * the same save again, a second product. So it is an error, and says
+		 * the save may have happened.
+		 */
+		if ( payload === null || typeof payload !== 'object' ) {
+			throw new ApiError( method === 'GET' ? this.strings.genericError : this.strings.unreadableResponse, {
+				code: 'kzsm_unreadable',
+				status: response.status,
+			} );
+		}
+
 		const hasEnvelope = payload && Object.prototype.hasOwnProperty.call( payload, 'data' );
 		const data = hasEnvelope ? payload.data : payload;
 

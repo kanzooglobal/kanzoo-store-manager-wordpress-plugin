@@ -1414,6 +1414,17 @@ export default {
 					return;
 				}
 
+				/*
+				 * The store answered, but not in a way this page can read. The
+				 * save may well have happened, so the bar does not claim it
+				 * failed; the message asks for a reload before another try.
+				 */
+				if ( error instanceof ApiError && error.code === 'kzsm_unreadable' ) {
+					toasts.error( error.message );
+
+					return;
+				}
+
 				failed = true;
 
 				const customErrors = ( error instanceof ApiError && error.data && error.data.customFields ) || {};
