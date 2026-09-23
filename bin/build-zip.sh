@@ -34,17 +34,23 @@ rm -rf "$root/build"
 mkdir -p "$staging"
 
 # Everything a running site needs, and nothing else.
+#
+# Only the two guides written for the people running the site ship. The rest
+# of docs/ is for whoever works on the plugin: the developer guide, the test
+# plan, the roadmap and the pre-build architecture report, which is an
+# internal record and describes the plugin's risks in detail.
 ships=(
 	"$slug.php"
 	uninstall.php
 	readme.txt
 	includes
-	integrations
+	integrations/Acf
 	modules
 	templates
 	assets
 	languages
-	docs
+	docs/ADMINISTRATOR.md
+	docs/ACF-SUPPORT.md
 )
 
 for item in "${ships[@]}"; do
@@ -53,7 +59,8 @@ for item in "${ships[@]}"; do
 		exit 1
 	fi
 
-	cp -R "$root/$item" "$staging/"
+	mkdir -p "$staging/$( dirname "$item" )"
+	cp -R "$root/$item" "$staging/$item"
 done
 
 # ---- Check the archive before anyone installs it ---------------------------
@@ -66,9 +73,24 @@ echo "Checking the staged plugin"
 [[ -f "$staging/uninstall.php" ]] || fail "uninstall.php is missing"
 [[ -f "$staging/languages/$slug.pot" ]] || fail "the translation template is missing"
 
-for unwanted in vendor tests bin node_modules composer.json composer.lock phpcs.xml.dist phpunit.xml.dist .github; do
+for unwanted in vendor tests bin node_modules composer.json composer.lock phpcs.xml.dist phpunit.xml.dist .github .git build \
+	docs/DEVELOPER.md docs/TESTING.md docs/ROADMAP.md docs/ARCHITECTURE-REPORT.md; do
 	[[ -e "$staging/$unwanted" ]] && fail "$unwanted would be shipped to a live site"
 done
+
+# Files that have no business on a live site whatever directory they end up
+# in: version control, editor and OS litter, environment files, database
+# dumps, logs, archives, screenshots, and notes written for developers.
+stray="$( find "$staging" \( -name '.*' -o -name '*.zip' -o -name 'README.md' -o -name '*.sql' -o -name '*.sql.gz' -o -name '*.log' \
+	-o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.bak' -o -name '*.orig' -o -name '*.swp' \
+	-o -name 'Thumbs.db' -o -name '*.map' \) -print )"
+[[ -z "$stray" ]] || fail "these would be shipped to a live site: $stray"
+
+# Anything shaped like a credential. None should exist anywhere in the
+# repository; this is the last place one could be stopped on its way out.
+if grep -rIlE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(ck|cs)_[0-9a-f]{40}\b|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]{10,}' "$staging"; then
+	fail "the files above contain something shaped like a credential"
+fi
 
 echo "  ok: only the plugin itself is staged"
 
