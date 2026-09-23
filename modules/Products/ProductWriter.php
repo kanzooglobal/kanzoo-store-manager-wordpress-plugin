@@ -282,8 +282,17 @@ final class ProductWriter {
 			return $conflict;
 		}
 
+		/*
+		 * A save of custom fields alone still saves the product. They are
+		 * stored as post meta, which leaves the modified time where it was,
+		 * so the version did not move: a second screen still holding the old
+		 * one compared as unchanged and wrote its own values straight over
+		 * these. Saving the product records the change as any other save
+		 * does, and persist() reads it back, so the version handed back is
+		 * the new one.
+		 */
 		if ( array() === $fields ) {
-			return $product;
+			return empty( $submitted['customFields'] ) ? $product : $this->persist( $product, new Validator() );
 		}
 
 		$validator = new Validator();

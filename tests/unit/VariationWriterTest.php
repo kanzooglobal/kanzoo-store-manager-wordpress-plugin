@@ -708,6 +708,27 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * A save of a variation's custom fields alone moves its version, so a
+	 * second screen still holding the old one cannot save its own custom
+	 * fields over them.
+	 */
+	public function test_a_custom_field_only_save_moves_the_version(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$loaded    = VariationPresenter::version_token( $variation );
+
+		$first = $this->writer->update( $product, $variation, array( 'customFields' => array( 'origin' => 'Spain' ) ), $loaded );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $first );
+		$this->assertNotSame( $loaded, VariationPresenter::version_token( $first ), 'The save moved the version.' );
+
+		$second = $this->writer->update( $product, wc_get_product( 101 ), array( 'customFields' => array( 'origin' => 'France' ) ), $loaded );
+
+		$this->assertInstanceOf( \WP_Error::class, $second );
+		$this->assertSame( 'kzsm_variation_conflict', $second->get_error_code() );
+	}
+
+	/**
 	 * A variation is deleted outright rather than trashed.
 	 *
 	 * A trashed variation still belongs to its parent and still occupies its

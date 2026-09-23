@@ -362,6 +362,26 @@ final class ProductSavePipelineTest extends TestCase {
 	}
 
 	/**
+	 * A save of custom fields alone saves the product too, so that its
+	 * version moves; when that save fails the custom fields are put back just
+	 * the same.
+	 *
+	 * @dataProvider provide_product_failures
+	 *
+	 * @param string $how How the save fails.
+	 */
+	public function test_custom_fields_saved_alone_are_put_back_when_the_product_fails_to_save( string $how ): void {
+		$this->stored();
+
+		WC_Test_State::$fail_save = $how;
+
+		$result = $this->controller()->update_product( $this->request( array( 'customFields' => array( 'origin' => 'Spain' ) ), 42 ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'Portugal', \ACF_Test_State::$values['42:field_origin'] );
+	}
+
+	/**
 	 * The ways a product save can fail after its checks passed.
 	 *
 	 * @return array<string, array<int, string>>
@@ -456,6 +476,62 @@ final class ProductSavePipelineTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'kzsm_product_conflict', $result->get_error_code() );
 		$this->assertSame( array(), \ACF_Test_State::$written_with );
+	}
+
+	/**
+	 * Of two screens that loaded the same product, the one that saves its
+	 * custom fields second is refused rather than writing over the first.
+	 *
+	 * A save of custom fields alone used to leave the product's version where
+	 * it was, so the second screen still compared as unchanged and its value
+	 * replaced the first without a word.
+	 */
+	public function test_a_custom_field_only_save_moves_the_version(): void {
+		$loaded = ProductPresenter::version_token( $this->stored() );
+
+		$first = $this->controller()->update_product(
+			$this->request(
+				array(
+					'version'      => $loaded,
+					'customFields' => array( 'origin' => 'Spain' ),
+				),
+				42
+			)
+		);
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $first );
+
+		$version = $first->get_data()['data']['version'];
+
+		$this->assertNotSame( $loaded, $version, 'The save moved the version.' );
+
+		$second = $this->controller()->update_product(
+			$this->request(
+				array(
+					'version'      => $loaded,
+					'customFields' => array( 'origin' => 'France' ),
+				),
+				42
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $second );
+		$this->assertSame( 'kzsm_product_conflict', $second->get_error_code() );
+		$this->assertSame( 'Spain', \ACF_Test_State::$values['42:field_origin'] );
+
+		// The first screen carries on, on the version its save handed back.
+		$again = $this->controller()->update_product(
+			$this->request(
+				array(
+					'version'      => $version,
+					'customFields' => array( 'origin' => 'Italy' ),
+				),
+				42
+			)
+		);
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $again );
+		$this->assertSame( 'Italy', \ACF_Test_State::$values['42:field_origin'] );
 	}
 
 	/**

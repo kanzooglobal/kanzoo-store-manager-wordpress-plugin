@@ -146,8 +146,10 @@ final class VariationWriter {
 			return $conflict;
 		}
 
+		// A save of custom fields alone still saves the variation, so its
+		// version moves; ProductWriter::update() explains why.
 		if ( array() === $fields ) {
-			return $variation;
+			return empty( $submitted['customFields'] ) ? $variation : $this->persist( $product, $variation );
 		}
 
 		return $this->apply_and_save( $product, $variation, $fields );
@@ -334,7 +336,7 @@ final class VariationWriter {
 	}
 
 	/**
-	 * Validate, apply, save and read the variation back.
+	 * Validate, apply and save.
 	 *
 	 * @param \WC_Product_Variable  $product   Parent product.
 	 * @param \WC_Product_Variation $variation Variation.
@@ -363,6 +365,18 @@ final class VariationWriter {
 			);
 		}
 
+		return $this->persist( $product, $variation );
+	}
+
+	/**
+	 * Save the variation, bring its product up to date, and read it back.
+	 *
+	 * @param \WC_Product_Variable  $product   Parent product.
+	 * @param \WC_Product_Variation $variation Variation.
+	 *
+	 * @return \WC_Product_Variation|\WP_Error
+	 */
+	private function persist( \WC_Product_Variable $product, \WC_Product_Variation $variation ) {
 		try {
 			$variation->save();
 		} catch ( \Throwable $exception ) {
