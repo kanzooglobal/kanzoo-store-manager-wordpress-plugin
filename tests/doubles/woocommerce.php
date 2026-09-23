@@ -946,6 +946,13 @@ if ( ! function_exists( 'get_the_terms' ) ) {
 
 		$slug = WC_Test_State::$type_terms[ (int) $id ] ?? null;
 
+		// A product WooCommerce stored carries the type term of the class it
+		// was saved as; a test sets a different one to stand for a type whose
+		// plugin is switched off.
+		if ( null === $slug && isset( WC_Test_State::$products[ (int) $id ] ) && ! WC_Test_State::$products[ (int) $id ] instanceof WC_Product_Variation ) {
+			$slug = WC_Test_State::$products[ (int) $id ]->get_type();
+		}
+
 		if ( null === $slug ) {
 			return false;
 		}

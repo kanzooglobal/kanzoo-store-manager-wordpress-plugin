@@ -154,6 +154,22 @@ final class InventoryWriterTest extends TestCase {
 	}
 
 	/**
+	 * A product whose type's plugin is switched off loads as a simple one.
+	 * Saving its stock would store it as simple for good, so it is refused.
+	 */
+	public function test_a_product_whose_type_is_unavailable_is_not_saved(): void {
+		$product = $this->product();
+
+		WC_Test_State::$type_terms[42] = 'subscription';
+
+		$result = $this->writer->update( $product, array( 'stockQuantity' => '9' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_type_unavailable', $result->get_error_code() );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
 	 * Negative stock is allowed, because WooCommerce allows it.
 	 *
 	 * With backorders on, stock goes below zero, and a stock take that could

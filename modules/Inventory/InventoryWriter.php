@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Modules\Inventory;
 
 use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
 use Kanzoo\StoreManager\Modules\Products\ProductTypes;
+use Kanzoo\StoreManager\Modules\Products\ProductWriter;
 use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
 use Kanzoo\StoreManager\Modules\Products\VersionToken;
 use Kanzoo\StoreManager\Support\Logger;
@@ -69,6 +70,20 @@ final class InventoryWriter {
 
 		if ( null !== $conflict ) {
 			return $conflict;
+		}
+
+		/*
+		 * A product whose type's plugin is switched off loads as a simple
+		 * product, and saving it stores it as one for good. The product editor
+		 * refuses that; a stock save is a product save too. A variation has no
+		 * type of its own to lose.
+		 */
+		if ( ! $product instanceof \WC_Product_Variation ) {
+			$unavailable = ( new ProductWriter() )->assert_type_is_intact( $product );
+
+			if ( null !== $unavailable ) {
+				return $unavailable;
+			}
 		}
 
 		$validator = new Validator();
