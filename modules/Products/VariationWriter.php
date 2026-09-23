@@ -466,6 +466,7 @@ final class VariationWriter {
 		}
 
 		$allowed = $this->variation_attribute_sets( $product );
+		$merged  = $this->merged_attributes( $variation, $submitted );
 
 		foreach ( $submitted as $key => $value ) {
 			$key   = sanitize_title( (string) $key );
@@ -492,10 +493,11 @@ final class VariationWriter {
 			}
 		}
 
+		// The combination the save would leave, not just the part that was sent.
 		$combination = array();
 
 		foreach ( array_keys( $allowed ) as $key ) {
-			$combination[ $key ] = (string) ( $submitted[ $key ] ?? '' );
+			$combination[ $key ] = (string) ( $merged[ $key ] ?? '' );
 		}
 
 		$existing = $this->existing_combinations( $product );
@@ -590,14 +592,36 @@ final class VariationWriter {
 		}
 
 		if ( array_key_exists( 'attributes', $fields ) && is_array( $fields['attributes'] ) ) {
-			$attributes = array();
-
-			foreach ( $fields['attributes'] as $key => $value ) {
-				$attributes[ sanitize_title( (string) $key ) ] = (string) $value;
-			}
-
-			$variation->set_attributes( $attributes );
+			$variation->set_attributes( $this->merged_attributes( $variation, $fields['attributes'] ) );
 		}
+	}
+
+	/**
+	 * A variation's attribute values with the submitted ones laid over them.
+	 *
+	 * WooCommerce's set_attributes() replaces the whole set, and the data
+	 * store deletes every stored value the new set leaves out, which turns
+	 * that attribute into "any". A save naming only the colour used to make
+	 * the variation any size. An attribute the request does not name keeps
+	 * its value; only an explicit empty value means "any".
+	 *
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @param array<mixed, mixed>   $submitted Submitted attribute values.
+	 *
+	 * @return array<string, string>
+	 */
+	private function merged_attributes( \WC_Product_Variation $variation, array $submitted ): array {
+		$attributes = array();
+
+		foreach ( (array) $variation->get_attributes( 'edit' ) as $key => $value ) {
+			$attributes[ (string) $key ] = (string) $value;
+		}
+
+		foreach ( $submitted as $key => $value ) {
+			$attributes[ sanitize_title( (string) $key ) ] = (string) $value;
+		}
+
+		return $attributes;
 	}
 
 	/**

@@ -1222,6 +1222,9 @@ function handle(method, path, query, body) {
 
         const updated = { ...list[index] };
         Object.keys(body).forEach(key => { if (key !== 'version' && key !== 'customFields') updated[key] = body[key]; });
+        // Mirrors VariationWriter: named attributes are laid over the stored
+        // ones; only an explicit empty value means "any".
+        if (body.attributes && typeof body.attributes === 'object') updated.attributes = { ...list[index].attributes, ...body.attributes };
         // Mirrors WC_Product::validate_props(): a variation that counts
         // nothing keeps no quantity.
         if (!updated.manageStock) { updated.stockQuantity = ''; updated.backorders = 'no'; }

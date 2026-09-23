@@ -211,6 +211,93 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * Changing one attribute keeps the others.
+	 *
+	 * WooCommerce's set_attributes() replaces the whole set and the data store
+	 * deletes whatever the new set leaves out, so a save naming only the
+	 * colour used to make the variation "any size".
+	 */
+	public function test_changing_one_attribute_keeps_the_others(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update( $product, $variation, array( 'attributes' => array( 'pa_colour' => 'saffron' ) ), '' );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame(
+			array(
+				'pa_colour' => 'saffron',
+				'pa_size'   => 'small',
+			),
+			$variation->get( 'attributes' )
+		);
+	}
+
+	/**
+	 * Only an explicit empty value makes an attribute "any".
+	 */
+	public function test_an_explicit_empty_value_means_any(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$this->writer->update( $product, $variation, array( 'attributes' => array( 'pa_size' => '' ) ), '' );
+
+		$this->assertSame(
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => '',
+			),
+			$variation->get( 'attributes' )
+		);
+	}
+
+	/**
+	 * The duplicate check looks at the combination the save would leave.
+	 *
+	 * Changing only the colour of a small saffron variation to indigo makes it
+	 * a second small indigo one, even though the request never named a size.
+	 */
+	public function test_a_partial_change_that_would_duplicate_a_combination_is_refused(): void {
+		$product = $this->variable_product();
+
+		$this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+		$second = $this->variation(
+			102,
+			$product,
+			array(
+				'pa_colour' => 'saffron',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update( $product, $second, array( 'attributes' => array( 'pa_colour' => 'indigo' ) ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'This product already has a variation with those options.', $result->get_error_data()['fields']['attributes'] ?? '' );
+	}
+
+	/**
 	 * A save writes the fields it was given and touches nothing else.
 	 */
 	public function test_a_save_touches_only_the_submitted_fields(): void {
