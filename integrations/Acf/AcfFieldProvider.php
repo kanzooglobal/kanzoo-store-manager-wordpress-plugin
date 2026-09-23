@@ -123,7 +123,15 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 
 		$reasons = self::unsupported_reasons();
 
-		return $reasons[ $type ] ?? __( 'This kind of field is not supported in this version. Its value is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' );
+		if ( isset( $reasons[ $type ] ) ) {
+			return $reasons[ $type ];
+		}
+
+		return sprintf(
+			/* translators: %s: the ACF field type, such as icon_picker. */
+			__( 'Store Manager cannot edit fields of the “%s” kind in this version. Its value is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' ),
+			$type
+		);
 	}
 
 	/**
@@ -345,10 +353,17 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	/**
 	 * Whether a field is one this provider could ever offer.
 	 *
+	 * A seamless clone copies another group's fields into this one, and ACF
+	 * hands them over as if they were this group's own, under composite keys
+	 * and marked with `_clone`. Where their values end up depends on the
+	 * clone's settings, which this provider does not model, so they are not
+	 * offered: a field that stays in the WordPress admin is better than one
+	 * that is saved somewhere its theme never reads.
+	 *
 	 * @param array<string, mixed> $acf_field Raw ACF field.
 	 */
 	private static function can_offer( array $acf_field ): bool {
-		return isset( self::TYPE_MAP[ (string) ( $acf_field['type'] ?? '' ) ] );
+		return isset( self::TYPE_MAP[ (string) ( $acf_field['type'] ?? '' ) ] ) && empty( $acf_field['_clone'] );
 	}
 
 	/**
@@ -462,7 +477,9 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 					continue;
 				}
 
-				$reason = self::unsupported_reason( $type );
+				$reason = empty( $acf_field['_clone'] )
+					? self::unsupported_reason( $type )
+					: __( 'Copied into this group from another one by a clone field. It stays editable in the WordPress admin.', 'kanzoo-store-manager' );
 
 				$fields[] = array(
 					'id'          => FieldApprovals::id( $this->id(), $key ),

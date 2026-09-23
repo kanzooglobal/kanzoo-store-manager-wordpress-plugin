@@ -554,6 +554,41 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * Fields a seamless clone brings in are not offered.
+	 *
+	 * ACF splices a seamless clone's fields into the group as if they were
+	 * its own, under composite keys and marked `_clone`. Where their values
+	 * are stored depends on the clone's settings, which the portal does not
+	 * model, so they stay in the WordPress admin.
+	 */
+	public function test_fields_brought_in_by_a_clone_are_not_offered(): void {
+		$this->group_of(
+			array(
+				$this->field( 'text', array(), 'sub_title' ),
+				$this->field(
+					'text',
+					array(
+						'key'    => 'field_shared_field_dimensions',
+						'_clone' => 'field_shared',
+						'_name'  => 'dimensions',
+					),
+					'shared_dimensions'
+				),
+			)
+		);
+		acf_test_approve( array( 'field_sub_title', 'field_shared_field_dimensions' ) );
+
+		$provider = new AcfFieldProvider();
+
+		$this->assertSame( array( 'sub_title' ), array_map( static fn ( $f ) => $f->key(), $provider->get_fields( 2219 ) ) );
+
+		$listed = array_column( $provider->discover()[0]['fields'], null, 'name' );
+
+		$this->assertFalse( $listed['shared_dimensions']['supported'], 'The settings screen cannot switch it on.' );
+		$this->assertNotSame( '', $listed['shared_dimensions']['reason'] );
+	}
+
+	/**
 	 * The settings screen says whether a field's conditions are followed.
 	 */
 	public function test_the_settings_screen_is_told_whether_conditions_are_followed(): void {
@@ -571,6 +606,14 @@ final class AcfFieldProviderTest extends TestCase {
 		$this->assertSame( 'followed', $listed['followed'] );
 		$this->assertSame( 'always', $listed['not_followed'] );
 		$this->assertSame( '', $listed['plain'] );
+	}
+
+	/**
+	 * A type the provider refuses is named in the reason it gives.
+	 */
+	public function test_an_unknown_kind_of_field_is_named_in_its_reason(): void {
+		$this->assertStringContainsString( 'icon_picker', AcfFieldProvider::unsupported_reason( 'icon_picker' ) );
+		$this->assertSame( '', AcfFieldProvider::unsupported_reason( 'text' ) );
 	}
 
 	/**
