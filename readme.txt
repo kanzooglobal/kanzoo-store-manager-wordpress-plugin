@@ -149,6 +149,14 @@ Fixed
   fill the PHP error log with deprecation notices on WooCommerce 9.3 and later.
 * Coupon restrictions show product names; the variation count stays current;
   the portal no longer redirects anyone into it while it is switched off.
+* A variation or a stock line could be saved once and was then refused as
+  somebody else's change until the page was reloaded; every save now answers
+  with the product as stored.
+* Photos someone else uploaded to a product that is not yet published can be
+  used from the portal; an upload too large for the server says so; order
+  search without High-Performance Order Storage keeps the newest matches.
+* A required ACF true/false has to be switched on, as in ACF, and a field that
+  depends on a hidden one is decided from its default until it is saved.
 
 = 1.1.1 =
 * The sign-in screen carries the store's logo, colours and name rather than the
