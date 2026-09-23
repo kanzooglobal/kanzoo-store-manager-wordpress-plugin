@@ -1,6 +1,8 @@
 // Mock products data and endpoint handlers for the browser harness.
 // Throwaway test infrastructure; not part of the plugin.
 
+const fieldsMock = require('./fields-mock.js');
+
 const TYPES = [
   { value: 'simple', label: 'Simple product' },
   { value: 'variable', label: 'Variable product' },
@@ -480,6 +482,8 @@ function withPhotos(p) {
     customFieldSections: CUSTOM_SECTIONS,
     customFieldValues: customValuesFor(p),
     customFieldMedia: {},
+    // A suite's own custom fields, when it installed some, replace the set above.
+    ...(fieldsMock.active() ? fieldsMock.recordFields(p.id, 'product') : {}),
     image: photos.find(photo => photo.id === p.imageId) || null,
     gallery: (p.galleryIds || []).map(id => photos.find(photo => photo.id === id)).filter(Boolean),
   };
@@ -794,6 +798,10 @@ function reportTopProducts(query) {
 }
 
 function handle(method, path, query, body) {
+  const fields = fieldsMock.handle(method, path, query, body);
+
+  if (fields) return fields;
+
   if (path === 'reports' || path === 'reports/products') {
     const range = reportRange(query);
 
@@ -921,9 +929,16 @@ function handle(method, path, query, body) {
         const refusal = typeRefusal(products[index].type, key);
         if (refusal) errors[key] = refusal;
       });
-      const bad = customFieldErrors(body.customFields, false);
+      const bad = fieldsMock.active() ? {} : customFieldErrors(body.customFields, false);
       if (Object.keys(errors).length || Object.keys(bad).length) {
         return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors, customFields: bad } } };
+      }
+
+      if (fieldsMock.active() && body.customFields) {
+        const saved = fieldsMock.save(products[index].id, 'product', body.customFields);
+        if (Object.keys(saved.errors).length) {
+          return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: {}, customFields: saved.errors } } };
+        }
       }
 
       // All or nothing: a custom field that cannot be stored stops the save.
@@ -935,7 +950,7 @@ function handle(method, path, query, body) {
       const updated = { ...products[index] };
       Object.keys(body).forEach(key => { if (key !== 'version' && key !== 'customFields') updated[key] = body[key]; });
 
-      if (body.customFields) {
+      if (body.customFields && !fieldsMock.active()) {
         const stored = { ...customValuesFor(products[index]) };
         Object.keys(body.customFields).forEach(key => {
           const definition = CUSTOM_FIELDS.find(f => f.key === key);
@@ -1123,7 +1138,7 @@ function handle(method, path, query, body) {
 
     if (!variationId && method === 'GET') {
       return { status: 200, payload: {
-        data: list,
+        data: fieldsMock.active() ? list.map(v => ({ ...v, ...fieldsMock.recordFields(v.id, 'variation') })) : list,
         meta: { attributes: attributes[id] || [], blank: {}, limits: { maxVariations: 200, maxGenerated: 100 } },
       } };
     }
@@ -1147,8 +1162,9 @@ function handle(method, path, query, body) {
         if ('salePrice' in body && body.salePrice !== '' && Number(body.salePrice) >= Number(regular)) {
           errors.salePrice = 'The sale price must be lower than the regular price.';
         }
-        if (Object.keys(errors).length) {
-          return { status: 422, payload: { code: 'kzsm_invalid_variation', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+        const customErrors = fieldsMock.active() && body.customFields ? fieldsMock.save(variationId, 'variation', body.customFields).errors : {};
+        if (Object.keys(errors).length || Object.keys(customErrors).length) {
+          return { status: 422, payload: { code: 'kzsm_invalid_variation', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors, customFields: customErrors } } };
         }
 
         const updated = { ...list[index] };
@@ -1156,7 +1172,7 @@ function handle(method, path, query, body) {
         updated.version = String(Number(updated.version.split(':')[0]) + 1) + ':n';
         list[index] = updated;
 
-        return { status: 200, payload: { data: updated } };
+        return { status: 200, payload: { data: fieldsMock.active() ? { ...updated, ...fieldsMock.recordFields(variationId, 'variation') } : updated } };
       }
 
       if (method === 'DELETE') {
@@ -1748,6 +1764,7 @@ function filterProducts(query) {
 }
 
 function reset() {
+  fieldsMock.reset();
   products = buildProducts();
   orders = buildOrders();
   coupons = buildCoupons();

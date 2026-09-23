@@ -174,7 +174,8 @@ export default {
 			const errorSlot = el( 'div' );
 			const busy = { saving: false };
 
-			const custom = buildCustomFields( context, record, () => markDirty() );
+			// Every row is on the page at once, so each needs ids of its own.
+			const custom = buildCustomFields( context, record, () => markDirty(), { idPrefix: `kzsm-v${ record.id }-cf-` } );
 			const customBaseline = { ...( record.customFieldValues || {} ) };
 
 			const saveButton = button( {

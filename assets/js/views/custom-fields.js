@@ -26,14 +26,23 @@ import { pickImages } from '../ui/media-picker.js';
 /**
  * Build the custom field sections for a product.
  *
- * @param {Object}   context View context.
- * @param {Object}   record  Product record, carrying the field schema.
+ * `idPrefix` starts the id of every control, label and field this draws. A
+ * screen that shows the same fields more than once — one set per variation —
+ * has to give each set its own, because a label points at the first control
+ * in the page with its id: with one prefix for all of them, clicking a label
+ * in the second variation changed the first, and the first then saved a value
+ * nobody chose for it.
+ *
+ * @param {Object}   context  View context.
+ * @param {Object}   record   Product record, carrying the field schema.
  * @param {Function} onChange Called with (key, value) whenever a field changes.
+ * @param {Object}   options  `idPrefix`, defaulting to `kzsm-cf-`.
  *
  * @return {{sections: Array, controls: Object, values: Object}} Rendered state.
  */
-export function buildCustomFields( context, record, onChange ) {
+export function buildCustomFields( context, record, onChange, options = {} ) {
 	const { strings } = context;
+	const idPrefix = options.idPrefix || 'kzsm-cf-';
 	const definitions = Array.isArray( record.customFields ) ? record.customFields : [];
 	const groups = Array.isArray( record.customFieldSections ) ? record.customFieldSections : [];
 	const media = record.customFieldMedia || {};
@@ -64,7 +73,7 @@ export function buildCustomFields( context, record, onChange ) {
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
-				inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
+				inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings, idPrefix ) )
 			),
 		} );
 
@@ -87,7 +96,7 @@ export function buildCustomFields( context, record, onChange ) {
 					body: el(
 						'div',
 						{ class: 'kzsm-fieldset' },
-						orphans.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
+						orphans.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings, idPrefix ) )
 					),
 				} ),
 			} )
@@ -107,12 +116,13 @@ export function buildCustomFields( context, record, onChange ) {
  * @param {Function} set         Records a change.
  * @param {Object}   controls    Collects controls so errors can find them.
  * @param {Object}   strings     Translated text.
+ * @param {string}   idPrefix    Starts every id this field draws.
  *
  * @return {Node|null} Field node.
  */
-function renderField( context, definition, values, media, set, controls, strings ) {
+function renderField( context, definition, values, media, set, controls, strings, idPrefix ) {
 	const { key, label, type, description, placeholder, required } = definition;
-	const id = `kzsm-cf-${ key.replace( /[^A-Za-z0-9_-]/g, '-' ) }`;
+	const id = `${ idPrefix }${ key.replace( /[^A-Za-z0-9_-]/g, '-' ) }`;
 	const value = values[ key ];
 	const readOnly = definition.editable === false;
 

@@ -42,6 +42,7 @@ npx playwright install chromium   # skip where a browser is already provided
 node server.js &                  # serves the portal on http://localhost:8765
 node run-shell.js                 # shell, dashboard, account, accessibility
 node run-products.js              # products list and editor
+node run-custom-fields.js         # a store's own fields, on products and variations
 node run-inventory.js             # stock screen and inline editing
 node run-orders.js                # orders list, order, status changes
 node run-coupons.js               # coupons list and editor
