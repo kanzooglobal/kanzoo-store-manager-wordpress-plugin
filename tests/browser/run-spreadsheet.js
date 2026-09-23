@@ -181,6 +181,63 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.waitForTimeout(400);
 
+  // ---- A stock take that crosses a sale ----
+  // A quantity in the file is the number to hold, not a change to it, so a
+  // sale made between the preview and "Make these changes" used to be written
+  // over. And a variation's code, which is what a label carries, used to be
+  // reported as a code nothing on the store has.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await settle();
+
+  const takeFile = path.join('/tmp', `kzsm-stock-take-${process.env.KZSM_PORT || 8765}.csv`);
+  fs.writeFileSync(takeFile, 'sku,stockQuantity\nWS-0101,7\nWS-9001,3\n');
+
+  await page.setInputFiles('#kzsm-import-file', takeFile);
+  await page.waitForTimeout(1200);
+
+  const takePreview = (await page.textContent('.kzsm-modal')) || '';
+  takePreview.includes('belongs to one option of a product') && !takePreview.includes('only updates products that already exist')
+    ? pass("a variation's code is recognised, and the row says where its stock is changed")
+    : fail('the preview said ' + JSON.stringify(takePreview.slice(0, 200)));
+
+  // A customer buys one of the runners while the preview is on screen.
+  await page.request.patch(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/101', { data: { stockQuantity: '1' } });
+
+  let applyBody = null;
+  await page.route('**/v1/products/import', async (route) => {
+    const sent = JSON.parse(route.request().postData() || '{}');
+    if (sent.apply) applyBody = sent;
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Make these changes' }).click();
+  await page.waitForTimeout(1000);
+  await page.unroute('**/v1/products/import');
+
+  applyBody && applyBody.rows[0].previewed && applyBody.rows[0].previewed.stockQuantity === '2'
+    ? pass('applying sends back the quantity each row was previewed against')
+    : fail('the apply sent ' + JSON.stringify(applyBody && applyBody.rows));
+
+  const afterSale = (await page.textContent('.kzsm-modal').catch(() => '')) || '';
+  afterSale.includes('changed after the preview')
+    ? pass('a row whose stock moved after the preview is left alone, and the answer stays on screen to say so')
+    : fail('after applying the screen said ' + JSON.stringify(afterSale.slice(0, 200)));
+
+  const runner = await page.request.get(BASE + '/wp-json/kanzoo-store-manager/v1/inventory?search=WS-0101');
+  const runnerStock = ((await runner.json()).data[0] || {}).stock || {};
+  runnerStock.quantity === '1' ? pass('the sale stands') : fail('the stock is now ' + JSON.stringify(runnerStock.quantity));
+
+  const closeAnswer = page.getByRole('button', { name: 'Close' });
+
+  if (await closeAnswer.count()) {
+    await closeAnswer.click();
+    await page.waitForTimeout(400);
+    (await page.$('.kzsm-modal')) === null ? pass('Close dismisses the answer') : fail('the dialog stayed open');
+  } else {
+    fail('there was no Close button on the answer');
+  }
+
   // ---- A file that cannot be used says so ----
   const noSku = path.join('/tmp', 'kzsm-no-sku.csv');
   fs.writeFileSync(noSku, 'name,regularPrice\nSomething,9.50\n');

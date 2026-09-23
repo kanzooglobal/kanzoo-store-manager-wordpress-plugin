@@ -1609,6 +1609,14 @@ function filterProducts(query) {
 
       const product = products.find(p => p.sku === sku);
 
+      // Mirrors ProductExport: a variation's code is recognised as one.
+      if (!product && Object.values(variations).some(list => list.some(v => v.sku === sku))) {
+        entry.problem = "That code belongs to one option of a product. Change its stock on the Stock screen or the product's variations.";
+        problems += 1;
+        out.push(entry);
+        return;
+      }
+
       if (!product) {
         entry.problem = 'No product on this store has that code. Nothing was created — this importer only updates products that already exist.';
         problems += 1;
@@ -1641,6 +1649,18 @@ function filterProducts(query) {
 
       if (Object.keys(entry.changes).length === 0 && entry.note) {
         problems += 1;
+      }
+
+      // Mirrors ProductExport::stock_is_as_previewed: on apply, a row whose
+      // stock is not what its preview showed is left alone.
+      const shown = row.previewed && typeof row.previewed === 'object' ? row.previewed : null;
+      if (apply && shown && entry.changes.stockQuantity
+        && (!('stockQuantity' in shown) || String(shown.stockQuantity).trim() !== entry.changes.stockQuantity.from)) {
+        entry.changes = {};
+        entry.problem = 'The stock for this product changed after the preview, so nothing in this row was changed. Import the file again to see the current numbers.';
+        problems += 1;
+        out.push(entry);
+        return;
       }
 
       if (Object.keys(entry.changes).length > 0) {

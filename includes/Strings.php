@@ -189,6 +189,7 @@ final class Strings {
 			'importDone'                  => __( '%s products updated from the spreadsheet.', 'kanzoo-store-manager' ),
 			'importNothingToDoTitle'      => __( 'Nothing to change', 'kanzoo-store-manager' ),
 			'importNothingToDoText'       => __( 'Every product in that file already matches what the shop holds.', 'kanzoo-store-manager' ),
+			'importClose'                 => __( 'Close', 'kanzoo-store-manager' ),
 			/* translators: 1: first row number, 2: last row number, 3: total number of products. */
 			'showingRange'                => __( 'Showing %1$s to %2$s of %3$s', 'kanzoo-store-manager' ),
 			'pagination'                  => __( 'Pagination', 'kanzoo-store-manager' ),

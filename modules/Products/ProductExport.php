@@ -249,7 +249,20 @@ final class ProductExport {
 			$product_id = (int) wc_get_product_id_by_sku( $sku );
 			$product    = $product_id > 0 ? wc_get_product( $product_id ) : null;
 
-			if ( ! $product instanceof \WC_Product || $product->is_type( 'variation' ) ) {
+			/*
+			 * A stock take's codes are often a variation's, because that is the
+			 * code on the label. The code exists, so the row says whose it is
+			 * and where its stock is changed, rather than that nothing has it.
+			 */
+			if ( $product instanceof \WC_Product_Variation ) {
+				$entry['problem'] = __( 'That code belongs to one option of a product. Change its stock on the Stock screen or the product\'s variations.', 'kanzoo-store-manager' );
+				$out[]            = $entry;
+				++$problems;
+
+				continue;
+			}
+
+			if ( ! $product instanceof \WC_Product ) {
 				$entry['problem'] = __( 'No product on this store has that code. Nothing was created — this importer only updates products that already exist.', 'kanzoo-store-manager' );
 				$out[]            = $entry;
 				++$problems;
@@ -257,8 +270,11 @@ final class ProductExport {
 				continue;
 			}
 
-			$entry['name'] = (string) $product->get_name();
-
+			/*
+			 * The name is only shown for a product this person may change.
+			 * Otherwise a file of guessed codes would read out the names of
+			 * drafts and private products the list keeps from them.
+			 */
 			if ( ! Permissions::can( 'products.edit', $product_id ) ) {
 				$entry['problem'] = __( 'You do not have permission to change this product.', 'kanzoo-store-manager' );
 				$out[]            = $entry;
@@ -266,6 +282,8 @@ final class ProductExport {
 
 				continue;
 			}
+
+			$entry['name'] = (string) $product->get_name();
 
 			$wanted = $this->wanted_changes( $product, $row );
 
@@ -308,6 +326,21 @@ final class ProductExport {
 				continue;
 			}
 
+			/*
+			 * A quantity is written as the number in the file, not as a
+			 * change to the number on the shelf, so a sale made between the
+			 * preview and "Make these changes" would be written over. The
+			 * screen sends back, for each row, the quantity its preview showed
+			 * as current; a row whose stock has moved since is left alone.
+			 */
+			if ( $write && ! $this->stock_is_as_previewed( $row, $wanted ) ) {
+				$entry['problem'] = __( 'The stock for this product changed after the preview, so nothing in this row was changed. Import the file again to see the current numbers.', 'kanzoo-store-manager' );
+				$out[]            = $entry;
+				++$problems;
+
+				continue;
+			}
+
 			$entry['changes'] = $wanted;
 			++$changing;
 
@@ -321,7 +354,8 @@ final class ProductExport {
 				/*
 				 * Written through the same writer the editor uses, with an
 				 * empty version: a spreadsheet has no version to carry, and
-				 * every other guard — the type check, the validation, the
+				 * the quantity was checked against the preview above. Every
+				 * other guard — the type check, the validation, the
 				 * partial-update rule that leaves untouched fields alone —
 				 * still applies.
 				 */
@@ -346,6 +380,29 @@ final class ProductExport {
 			'willChange' => $changing,
 			'problems'   => $problems,
 		);
+	}
+
+	/**
+	 * Whether a row's stock change is the one its preview showed.
+	 *
+	 * A row sent without a preview's record — by a caller from before this
+	 * check, or one that never previewed — is taken as it comes, as a save
+	 * without a version token is elsewhere.
+	 *
+	 * @param array<string, mixed>                           $row    Submitted row.
+	 * @param array<string, array{from: string, to: string}> $wanted What the row would change now.
+	 */
+	private function stock_is_as_previewed( array $row, array $wanted ): bool {
+		if ( ! isset( $row['previewed'] ) || ! is_array( $row['previewed'] ) || ! isset( $wanted['stockQuantity'] ) ) {
+			return true;
+		}
+
+		// A stock change the preview did not show at all is a change since.
+		if ( ! array_key_exists( 'stockQuantity', $row['previewed'] ) || ! is_scalar( $row['previewed']['stockQuantity'] ) ) {
+			return false;
+		}
+
+		return trim( (string) $row['previewed']['stockQuantity'] ) === $wanted['stockQuantity']['from'];
 	}
 
 	/**
