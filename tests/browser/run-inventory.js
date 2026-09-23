@@ -438,6 +438,136 @@ const fail = (m) => results.push(['FAIL', m]);
   await settle();
   await savebar.isHidden() ? pass('saving again saves the rest') : fail('after saving again the bar said ' + JSON.stringify(await savebar.textContent()));
 
+  // ---- A line typed into again while its save is on its way ----
+  // It kept the version the first save was sent with, so every later save of
+  // it was refused as somebody else's change.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  await page.fill('#kzsm-stock-111', '40');
+  await page.route('**/v1/inventory/batch', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  await saveAll.click();
+  await page.waitForTimeout(200);
+  await page.fill('#kzsm-stock-111', '41');
+  await page.waitForTimeout(1200);
+  await settle();
+  await page.unroute('**/v1/inventory/batch');
+
+  (await page.inputValue('#kzsm-stock-111')) === '41' && ((await savebar.textContent()) || '').includes('1 line to save')
+    ? pass('a count typed during a save is still waiting after it') : fail('the line showed ' + JSON.stringify(await page.inputValue('#kzsm-stock-111')));
+
+  let retypedResult = null;
+  const onRetyped = async (response) => {
+    if (response.url().includes('/v1/inventory/batch') && response.request().method() === 'POST') {
+      retypedResult = (await response.json().catch(() => ({}))).data || null;
+    }
+  };
+  page.on('response', onRetyped);
+  await saveAll.click();
+  await page.waitForTimeout(800);
+  await settle();
+  page.off('response', onRetyped);
+
+  retypedResult && retypedResult.saved.includes(111) && retypedResult.failed.length === 0
+    ? pass('and it saves, rather than being refused as somebody else\'s change')
+    : fail('saving it gave ' + JSON.stringify(retypedResult && retypedResult.failed));
+
+  // The same after a save that was only partly made: the line stays as typed,
+  // and is compared with what its save stored, not the number before it.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  await page.request.patch(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/111', { data: { stockQuantity: '9' } });
+  await page.fill('#kzsm-stock-111', '40');
+  await page.fill('#kzsm-stock-9012', '7');
+  await page.route('**/v1/inventory/batch', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  await saveAll.click();
+  await page.waitForTimeout(200);
+  await page.fill('#kzsm-stock-9012', '8');
+  await page.waitForTimeout(1200);
+  await page.unroute('**/v1/inventory/batch');
+
+  (await page.inputValue('#kzsm-stock-9012')) === '8'
+    && await page.locator('#kzsm-stock-9012').evaluate((node) => node.classList.contains('is-dirty'))
+    ? pass('after a partial save, a line typed into during it still shows what was typed')
+    : fail('the line showed ' + JSON.stringify(await page.inputValue('#kzsm-stock-9012')));
+
+  await page.fill('#kzsm-stock-9012', '4');
+  await page.waitForTimeout(150);
+  ((await page.textContent('.kzsm-savebar__state')) || '') === '2 lines to save'
+    ? pass('after a partial save, typing a line back to the number before its save still counts as a change')
+    : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  await savebar.locator('.kzsm-button--secondary').click();
+  await settle();
+
+  // ---- A refused line, off screen when the answer comes ----
+  // Its reason was written into a copy of the line no longer on the page, and
+  // it kept its old version, so it was refused on every save until Discard.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  await page.fill('#kzsm-stock-111', '40');
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+  await page.fill('#kzsm-stock-9012', '6');
+
+  // A customer buys picture hooks while the counting goes on.
+  await page.request.patch(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/111', { data: { stockQuantity: '9' } });
+
+  await saveAll.click();
+  await page.waitForTimeout(800);
+
+  const refusedSummary = (await page.textContent('.kzsm-stock-savebar .kzsm-alert--warning').catch(() => '')) || '';
+  refusedSummary.includes('Brass picture hook: The stock for this item changed')
+    ? pass('the summary names the refused line, with its reason, when it is off screen')
+    : fail('the summary said ' + JSON.stringify(refusedSummary));
+
+  await page.fill('#kzsm-inventory-search', '');
+  await settle();
+
+  const hookLine = await page.locator('#kzsm-stock-111').evaluate((node) => node.closest('.kzsm-stock').textContent).catch(() => '');
+  (await page.inputValue('#kzsm-stock-111')) === '40' && hookLine.includes('changed while this screen was open')
+    ? pass('back in view, the refused line keeps its count and says why') : fail('the line said ' + JSON.stringify(hookLine));
+  hookLine.includes('In the store now: 9')
+    ? pass('and says what the store holds now') : fail('the line did not show the number in the store: ' + JSON.stringify(hookLine));
+
+  let refusedResult = null;
+  const onRefused = async (response) => {
+    if (response.url().includes('/v1/inventory/batch') && response.request().method() === 'POST') {
+      refusedResult = (await response.json().catch(() => ({}))).data || null;
+    }
+  };
+  page.on('response', onRefused);
+  await saveAll.click();
+  await page.waitForTimeout(800);
+  await settle();
+  page.off('response', onRefused);
+
+  const hooksNow = ((await (await page.request.get(BASE + '/wp-json/kanzoo-store-manager/v1/inventory?search=WS-0111')).json()).data[0] || {}).stock || {};
+  refusedResult && refusedResult.saved.includes(111) && hooksNow.quantity === '40'
+    ? pass('saving it again, having seen the number, saves it') : fail('saving it again gave ' + JSON.stringify(refusedResult && refusedResult.failed));
+
+  // A count the store already holds by the time the line is back in view has
+  // nothing left to save.
+  await page.fill('#kzsm-stock-111', '12');
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+  await page.request.patch(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/111', { data: { stockQuantity: '12' } });
+  await page.fill('#kzsm-inventory-search', '');
+  await settle();
+  await savebar.isHidden() && !(await page.locator('#kzsm-stock-111').evaluate((node) => node.classList.contains('is-dirty')))
+    ? pass('a line whose count the store already holds stops waiting') : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
+
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });

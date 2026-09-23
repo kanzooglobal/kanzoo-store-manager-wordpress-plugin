@@ -532,10 +532,43 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 	const waiting = pending.get( record.id );
 	const waitingKey = counted ? 'stockQuantity' : 'stockStatus';
 
-	if ( waiting && record.canEdit && waitingKey in waiting ) {
+	if ( waiting && ( ! record.canEdit || ! ( waitingKey in waiting ) || String( waiting[ waitingKey ] ) === original ) ) {
+		/*
+		 * What was typed no longer applies to the line as the store now has
+		 * it: it may not be changed from here, it has switched between
+		 * counting and not counting, or it already holds the typed value.
+		 * Sending it again would only be refused, or change nothing, on every
+		 * save, so the line shows what the store holds and stops waiting.
+		 */
+		pending.delete( record.id );
+		savebar.sync();
+	} else if ( waiting ) {
 		field.value = String( waiting[ waitingKey ] );
 		field.classList.add( 'is-dirty' );
 		waiting.errorSlot = errorSlot;
+
+		if ( waiting.failure ) {
+			/*
+			 * A refused line says why wherever it is drawn, not only in the
+			 * render it had when the answer came. One refused because the
+			 * stock changed after it was typed has just been drawn from what
+			 * the store holds now, so it says what that is, and its next save
+			 * is made against it. Otherwise it would be refused on every save,
+			 * with nothing on the screen able to bring it up to date.
+			 */
+			const conflict = waiting.failure.code === 'kzsm_stock_conflict';
+			const held = counted ? draft.quantity : draft.statusLabel || draft.status;
+
+			if ( conflict ) {
+				waiting.version = record.version;
+			}
+
+			replaceChildren(
+				errorSlot,
+				refusalNotice( strings, waiting.failure ),
+				conflict ? el( 'p', { class: 'kzsm-help' }, sprintf( strings.stockHeldNow, String( held ) || '—' ) ) : null
+			);
+		}
 	}
 
 	/**
@@ -559,9 +592,10 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 			pending.set( record.id, {
 				id: record.id,
 				version: ( pending.get( record.id ) || record ).version,
-				// Variations go after products when a save is split.
+				// Variations go after products when a save is split, and a
+				// refused one is named with its product.
 				parentId: owner ? owner.id : 0,
-				name: record.name || '',
+				name: owner ? `${ owner.name } – ${ record.name || strings.anyCombination }` : record.name || '',
 				errorSlot,
 				...( draft.managed ? { stockQuantity: field.value } : { stockStatus: field.value } ),
 			} );
@@ -597,9 +631,19 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 			record.version = fresh.version;
 			Object.assign( draft, fresh.stock );
 			original = counted ? String( draft.quantity ) : String( draft.status );
+			drawBadge();
+
+			// Typed into again while its own save was on its way: what was
+			// typed since stays, and is compared with what the store now
+			// holds rather than with the number it replaced.
+			if ( pending.has( record.id ) ) {
+				markDirty();
+
+				return;
+			}
+
 			field.value = original;
 			field.classList.remove( 'is-dirty' );
-			drawBadge();
 		},
 	} );
 
@@ -624,6 +668,18 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 			),
 		errorSlot
 	);
+}
+
+/**
+ * Why a line was not saved, shown on that line.
+ *
+ * @param {Object} strings Translated text.
+ * @param {Object} failure The server's answer for the line: `code` and `message`.
+ *
+ * @return {Node} Notice.
+ */
+function refusalNotice( strings, failure ) {
+	return alert( { tone: 'warning', title: strings.couldNotSave, text: failure.message } );
 }
 
 /**
@@ -747,7 +803,8 @@ function buildSaveBar( context, pending, lines, refresh ) {
 
 		try {
 			const savedIds = new Set( saved );
-			const refused = new Set( failed.map( ( failure ) => failure.id ) );
+			const refused = new Map( failed.map( ( failure ) => [ failure.id, failure ] ) );
+			const names = new Map( sent.map( ( line ) => [ line.id, line.name ] ) );
 
 			// What the server said about each line, the latest answer winning:
 			// a product comes back again after a later request saves one of
@@ -758,26 +815,38 @@ function buildSaveBar( context, pending, lines, refresh ) {
 				[ row, ...( row.variations || [] ) ].forEach( ( fresh ) => latest.set( fresh.id, fresh ) );
 			} );
 
-			// Say what happened to each line that did not save, on that line,
-			// before the rows are rebuilt and the chance is gone.
-			failed.forEach( ( failure ) => {
-				const line = pending.get( failure.id );
+			// The lines that saved are no longer waiting. A line typed into
+			// again while the save was on its way keeps waiting with what was
+			// typed since, on the version the store now holds: the change
+			// since it was typed is this save's own, not somebody else's.
+			savedIds.forEach( ( id ) => {
+				const waiting = pending.get( id );
 
-				if ( line && line.errorSlot ) {
-					replaceChildren(
-						line.errorSlot,
-						alert( { tone: 'warning', title: strings.couldNotSave, text: failure.message } )
-					);
+				if ( ! waiting ) {
+					return;
+				}
+
+				if ( sent.includes( waiting ) ) {
+					pending.delete( id );
+				} else if ( latest.has( id ) ) {
+					waiting.version = latest.get( id ).version;
 				}
 			} );
 
-			// The lines that saved are no longer waiting; the ones that did not
-			// keep their typed value so it is not lost along with the message.
-			// A line typed into again while the save was on its way keeps
-			// waiting with what was typed since.
-			savedIds.forEach( ( id ) => {
-				if ( sent.includes( pending.get( id ) ) ) {
-					pending.delete( id );
+			// The ones that did not save keep their typed value and remember
+			// why, so the line says so wherever it is next drawn: most of a
+			// stock take is off screen by the time it is saved.
+			refused.forEach( ( failure, id ) => {
+				const waiting = pending.get( id );
+
+				if ( ! waiting ) {
+					return;
+				}
+
+				waiting.failure = failure;
+
+				if ( waiting.errorSlot ) {
+					replaceChildren( waiting.errorSlot, refusalNotice( strings, failure ) );
 				}
 			} );
 
@@ -803,6 +872,9 @@ function buildSaveBar( context, pending, lines, refresh ) {
 						tone: 'warning',
 						title: strings.stockPartlySavedTitle,
 						text: sprintf( strings.stockPartlySavedText, String( saved.length ), String( failed.length ) ),
+						// Named, because the refused lines are often not the
+						// ones on screen.
+						list: failed.map( ( failure ) => `${ names.get( failure.id ) || failure.id }: ${ failure.message }` ),
 					} )
 					: null,
 				stopped
@@ -816,12 +888,12 @@ function buildSaveBar( context, pending, lines, refresh ) {
 
 			// Every line the server sent back takes on what it now holds, apart
 			// from the refused ones, which keep their old version so saving
-			// them again still asks the person to look first, and any still
-			// waiting with something typed.
+			// them again still asks the person to look first, and any waiting
+			// with something typed that was not part of this save.
 			latest.forEach( ( fresh, id ) => {
 				const line = lines.get( id );
 
-				if ( line && ! refused.has( id ) && ! pending.has( id ) ) {
+				if ( line && ! refused.has( id ) && ( savedIds.has( id ) || ! pending.has( id ) ) ) {
 					line.adopt( fresh );
 				}
 			} );
