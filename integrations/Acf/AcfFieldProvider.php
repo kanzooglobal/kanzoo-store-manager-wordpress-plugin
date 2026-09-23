@@ -715,6 +715,17 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	 * @return mixed
 	 */
 	private function from_storage( FieldDefinition $field, $value ) {
+		/*
+		 * A field that holds a list can find a single value stored: a radio or
+		 * select changed to checkboxes in ACF keeps what it had, and an import
+		 * may write one. ACF reads that as a list of one (acf_get_array), so
+		 * its own editor shows the box ticked. Read any other way it shows
+		 * nothing ticked, and the next save writes a list without it.
+		 */
+		if ( in_array( $field->type(), array( 'checkbox_group', 'multiselect', 'gallery' ), true ) && ! is_array( $value ) ) {
+			return is_scalar( $value ) && '' !== (string) $value ? array( (string) $value ) : array();
+		}
+
 		if ( 'date_picker' === $field->storage( 'acfType' ) && is_scalar( $value ) && 1 === preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $value, $parts ) && checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) {
 			return $parts[1] . '-' . $parts[2] . '-' . $parts[3];
 		}

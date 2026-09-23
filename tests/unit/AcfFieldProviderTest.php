@@ -634,6 +634,35 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * A checkbox field holding one stored value, as one changed from a radio
+	 * or select does, reads as a list of that value, the way ACF reads it.
+	 * Read as nothing ticked, the next save would write a list without it.
+	 */
+	public function test_a_single_stored_value_reads_as_a_list_of_one(): void {
+		$this->group_of(
+			array(
+				$this->field(
+					'checkbox',
+					array(
+						'choices' => array(
+							'red'  => 'Red',
+							'blue' => 'Blue',
+						),
+					),
+					'colours'
+				),
+			)
+		);
+
+		$provider = new AcfFieldProvider();
+		$field    = $provider->get_fields( 2219 )[0];
+
+		\ACF_Test_State::$values[ '2219:' . $field->storage( 'key' ) ] = 'red';
+
+		$this->assertSame( array( 'red' ), $provider->get_value( 2219, $field ) );
+	}
+
+	/**
 	 * ACF's own settings carry across to the portal's control.
 	 */
 	public function test_acf_settings_carry_across(): void {
