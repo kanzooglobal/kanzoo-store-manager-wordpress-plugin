@@ -256,6 +256,17 @@ if ( ! function_exists( 'esc_url_raw' ) ) {
 	}
 }
 
+if ( ! function_exists( 'absint' ) ) {
+	/**
+	 * A non-negative whole number, as WordPress makes one.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	function absint( $value ): int {
+		return abs( (int) $value );
+	}
+}
+
 if ( ! function_exists( 'number_format_i18n' ) ) {
 	/**
 	 * Format a number for display.
@@ -448,6 +459,7 @@ if ( is_readable( $kzsm_composer ) ) {
 }
 
 require_once __DIR__ . '/doubles/woocommerce.php';
+require_once __DIR__ . '/doubles/database.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
 require_once __DIR__ . '/doubles/wc-reports.php';

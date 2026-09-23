@@ -10,7 +10,9 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Inventory;
 
 use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
+use Kanzoo\StoreManager\Modules\Products\ProductTypes;
 use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
+use Kanzoo\StoreManager\Modules\Products\VersionToken;
 use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Support\Validator;
 
@@ -26,12 +28,11 @@ defined( 'ABSPATH' ) || exit;
  * validation, exactly as it is in the product editor.
  *
  * The conflict check is stricter than the editor's, and deliberately so. Every
- * field this writer touches is a stock field, and stock moves without touching
- * a product's modified date: WooCommerce reduces it through
- * `wc_update_product_stock()`, which writes the meta directly. So any
- * disagreement in the version token refuses the save. A stock take that
- * silently undoes three sales made while the tablet was open is worse than one
- * that asks the person to look again.
+ * field this writer touches is a stock field, and a sale moves stock: it writes
+ * the new quantity and saves the product. So any disagreement in the version
+ * token refuses the save, whether in the quantity or in anything else. A stock
+ * take that silently undoes three sales made while the tablet was open is worse
+ * than one that asks the person to look again.
  */
 final class InventoryWriter {
 
@@ -72,7 +73,11 @@ final class InventoryWriter {
 
 		$validator = new Validator();
 
-		$this->validate( $validator, $fields );
+		$this->validate( $validator, $product, $fields );
+
+		if ( ! $validator->has_errors() ) {
+			$this->apply( $product, $fields, $validator );
+		}
 
 		if ( $validator->has_errors() ) {
 			return $validator->to_wp_error(
@@ -80,8 +85,6 @@ final class InventoryWriter {
 				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' )
 			);
 		}
-
-		$this->apply( $product, $fields );
 
 		try {
 			$product->save();
@@ -122,26 +125,42 @@ final class InventoryWriter {
 	 * Check the submitted fields.
 	 *
 	 * @param Validator            $validator Error collector.
+	 * @param \WC_Product          $product   Product or variation being changed.
 	 * @param array<string, mixed> $fields    Managed fields.
 	 */
-	private function validate( Validator $validator, array $fields ): void {
+	private function validate( Validator $validator, \WC_Product $product, array $fields ): void {
+		/*
+		 * What the kind of product owns comes first. An external product's
+		 * stock cannot be changed at all, a grouped product has none, and a
+		 * product with variations works its availability out from them; each
+		 * is refused with that reason rather than written and then either
+		 * rejected by WooCommerce or quietly recalculated.
+		 */
+		foreach ( array_keys( $fields ) as $key ) {
+			$refusal = ProductTypes::refusal( $product->get_type(), (string) $key );
+
+			if ( '' !== $refusal ) {
+				$validator->add_error( (string) $key, $refusal );
+			}
+		}
+
+		foreach ( ProductTypes::stock_refusals( $product, $fields ) as $key => $refusal ) {
+			$validator->add_error( $key, $refusal );
+		}
+
 		if ( array_key_exists( 'stockQuantity', $fields ) ) {
 			$quantity = trim( (string) $fields['stockQuantity'] );
 
-			/*
-			 * Negative is allowed and meaningful: WooCommerce lets stock go
-			 * below zero when backorders are on, and a stock take that could
-			 * not record an oversell would be a stock take that lies.
-			 */
-			if ( '' !== $quantity && ! Validator::is_integer_between( $quantity, -1000000, 1000000 ) ) {
-				$validator->add_error( 'stockQuantity', __( 'Please enter a whole number.', 'kanzoo-store-manager' ) );
+			// Negative is allowed and meaningful; Validator::STOCK_MIN says why.
+			if ( '' !== $quantity && ! Validator::is_stock_quantity( $quantity ) ) {
+				$validator->add_error( 'stockQuantity', Validator::stock_quantity_message() );
 			}
 		}
 
 		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
 			$low = trim( (string) $fields['lowStockAmount'] );
 
-			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, 1000000 ) ) {
+			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, Validator::STOCK_MAX ) ) {
 				$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it blank.', 'kanzoo-store-manager' ) );
 			}
 		}
@@ -160,33 +179,68 @@ final class InventoryWriter {
 	/**
 	 * Apply the submitted fields.
 	 *
-	 * @param \WC_Product          $product Product or variation.
-	 * @param array<string, mixed> $fields  Managed fields.
+	 * WooCommerce's setters throw for a value a product type will not take —
+	 * an external product refuses any availability but "in stock" — and a
+	 * product type added by another plugin can have rules of its own. Such a
+	 * refusal is reported against the field that caused it, like any other
+	 * problem with what was sent, rather than escaping as a failure of the
+	 * site. Nothing is saved when one happens.
+	 *
+	 * @param \WC_Product          $product   Product or variation.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 * @param Validator            $validator Error collector.
 	 */
-	private function apply( \WC_Product $product, array $fields ): void {
-		if ( array_key_exists( 'manageStock', $fields ) ) {
-			$product->set_manage_stock( Validator::to_bool( $fields['manageStock'] ) );
+	private function apply( \WC_Product $product, array $fields, Validator $validator ): void {
+		foreach ( self::MANAGED as $key ) {
+			if ( ! array_key_exists( $key, $fields ) ) {
+				continue;
+			}
+
+			try {
+				$this->apply_field( $product, $key, $fields[ $key ] );
+			} catch ( \WC_Data_Exception $exception ) {
+				$validator->add_error( $key, __( 'That cannot be changed on this item.', 'kanzoo-store-manager' ) );
+			}
 		}
+	}
 
-		if ( array_key_exists( 'stockQuantity', $fields ) ) {
-			$quantity = trim( (string) $fields['stockQuantity'] );
+	/**
+	 * Set one field.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @param string      $key     Managed field.
+	 * @param mixed       $value   Submitted value.
+	 *
+	 * @throws \WC_Data_Exception When WooCommerce refuses the value.
+	 */
+	private function apply_field( \WC_Product $product, string $key, $value ): void {
+		switch ( $key ) {
+			case 'manageStock':
+				$product->set_manage_stock( Validator::to_bool( $value ) );
+				break;
 
-			$product->set_stock_quantity( '' === $quantity ? '' : (int) $quantity );
-		}
+			case 'stockQuantity':
+				$quantity = trim( (string) $value );
 
-		/*
-		 * Only meaningful when nothing is being counted. With counting on,
-		 * WooCommerce works the status out from the quantity during save and
-		 * would overwrite whatever was set here.
-		 */
-		if ( array_key_exists( 'stockStatus', $fields ) && ! $product->get_manage_stock() ) {
-			$product->set_stock_status( sanitize_key( (string) $fields['stockStatus'] ) );
-		}
+				$product->set_stock_quantity( '' === $quantity ? '' : (int) $quantity );
+				break;
 
-		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
-			$low = trim( (string) $fields['lowStockAmount'] );
+			case 'stockStatus':
+				/*
+				 * Only meaningful when nothing is being counted. With counting
+				 * on, WooCommerce works the status out from the quantity during
+				 * save and would overwrite whatever was set here.
+				 */
+				if ( ! $product->get_manage_stock() ) {
+					$product->set_stock_status( sanitize_key( (string) $value ) );
+				}
+				break;
 
-			$product->set_low_stock_amount( '' === $low ? '' : (int) $low );
+			case 'lowStockAmount':
+				$low = trim( (string) $value );
+
+				$product->set_low_stock_amount( '' === $low ? '' : (int) $low );
+				break;
 		}
 	}
 
@@ -205,7 +259,8 @@ final class InventoryWriter {
 			? VariationPresenter::version_token( $product )
 			: ProductPresenter::version_token( $product );
 
-		if ( $current === $version ) {
+		// A line drawn before tokens carried their third part still compares.
+		if ( VersionToken::SAME === VersionToken::compare( $version, $current ) ) {
 			return null;
 		}
 

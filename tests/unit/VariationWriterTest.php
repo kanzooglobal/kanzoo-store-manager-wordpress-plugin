@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Tests\Unit;
 
+use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
 use Kanzoo\StoreManager\Modules\Products\VariationWriter;
 use PHPUnit\Framework\TestCase;
 use WC_Product_Attribute;
@@ -211,6 +212,93 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * Changing one attribute keeps the others.
+	 *
+	 * WooCommerce's set_attributes() replaces the whole set and the data store
+	 * deletes whatever the new set leaves out, so a save naming only the
+	 * colour used to make the variation "any size".
+	 */
+	public function test_changing_one_attribute_keeps_the_others(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update( $product, $variation, array( 'attributes' => array( 'pa_colour' => 'saffron' ) ), '' );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame(
+			array(
+				'pa_colour' => 'saffron',
+				'pa_size'   => 'small',
+			),
+			$variation->get( 'attributes' )
+		);
+	}
+
+	/**
+	 * Only an explicit empty value makes an attribute "any".
+	 */
+	public function test_an_explicit_empty_value_means_any(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$this->writer->update( $product, $variation, array( 'attributes' => array( 'pa_size' => '' ) ), '' );
+
+		$this->assertSame(
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => '',
+			),
+			$variation->get( 'attributes' )
+		);
+	}
+
+	/**
+	 * The duplicate check looks at the combination the save would leave.
+	 *
+	 * Changing only the colour of a small saffron variation to indigo makes it
+	 * a second small indigo one, even though the request never named a size.
+	 */
+	public function test_a_partial_change_that_would_duplicate_a_combination_is_refused(): void {
+		$product = $this->variable_product();
+
+		$this->variation(
+			101,
+			$product,
+			array(
+				'pa_colour' => 'indigo',
+				'pa_size'   => 'small',
+			)
+		);
+		$second = $this->variation(
+			102,
+			$product,
+			array(
+				'pa_colour' => 'saffron',
+				'pa_size'   => 'small',
+			)
+		);
+
+		$result = $this->writer->update( $product, $second, array( 'attributes' => array( 'pa_colour' => 'indigo' ) ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'This product already has a variation with those options.', $result->get_error_data()['fields']['attributes'] ?? '' );
+	}
+
+	/**
 	 * A save writes the fields it was given and touches nothing else.
 	 */
 	public function test_a_save_touches_only_the_submitted_fields(): void {
@@ -304,6 +392,232 @@ final class VariationWriterTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertArrayHasKey( 'salePrice', $result->get_error_data()['fields'] ?? array() );
+	}
+
+	/**
+	 * A variation drawing on its product's stock takes no stock of its own.
+	 *
+	 * WooCommerce reports its counting as 'parent', which reads as counting, so
+	 * a quantity or backorder setting sent to it used to be stored on the
+	 * variation — where WooCommerce never reads it — and reported as saved.
+	 */
+	public function test_a_variation_drawing_on_its_product_takes_no_stock_of_its_own(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 30 );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$result = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'stockQuantity' => '9',
+				'backorders'    => 'yes',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+
+		foreach ( array( 'stockQuantity', 'backorders' ) as $field ) {
+			$this->assertSame(
+				'This item\'s stock is counted on the product. Change it there.',
+				$result->get_error_data()['fields'][ $field ] ?? '',
+				$field
+			);
+		}
+
+		$this->assertSame( array(), $variation->get_changes() );
+	}
+
+	/**
+	 * A new variation of a product counting stock draws on it too.
+	 *
+	 * WooCommerce only learns a variation's product settings when it reads the
+	 * variation from the store, so a new one cannot say it draws on the
+	 * product; the product has to be asked.
+	 */
+	public function test_a_new_variation_of_a_counting_product_takes_no_stock_of_its_own(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$result = $this->writer->create(
+			$product,
+			array(
+				'attributes'    => array( 'pa_colour' => 'indigo' ),
+				'stockQuantity' => '9',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame(
+			'This item\'s stock is counted on the product. Change it there.',
+			$result->get_error_data()['fields']['stockQuantity'] ?? ''
+		);
+		$this->assertSame( array(), $product->get_children() );
+	}
+
+	/**
+	 * Its own threshold is still its own: WooCommerce reads a variation's
+	 * threshold first even while it draws on the product's stock.
+	 */
+	public function test_a_variation_drawing_on_its_product_keeps_its_own_threshold(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$result    = $this->writer->update( $product, $variation, array( 'lowStockAmount' => '2' ), '' );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame( 2, $variation->get( 'low_stock_amount' ) );
+	}
+
+	/**
+	 * Giving the variation a count of its own in the same save lets its
+	 * number through.
+	 */
+	public function test_turning_counting_on_lets_the_number_through(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$result    = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'manageStock'   => true,
+				'stockQuantity' => '9',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame( 9, $variation->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A variation counting nothing, of a product counting nothing, is told to
+	 * start counting before it is given a number.
+	 */
+	public function test_a_quantity_for_a_variation_counting_nothing_is_refused(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$result = $this->writer->update( $product, $variation, array( 'stockQuantity' => '9' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'Turn on stock counting for this item first.', $result->get_error_data()['fields']['stockQuantity'] ?? '' );
+	}
+
+	/**
+	 * A variation that moved since the editor loaded it is not overwritten.
+	 */
+	public function test_a_stale_version_is_refused(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$token     = VariationPresenter::version_token( $variation );
+
+		// Somebody else changes the price on another screen.
+		$this->writer->update( $product, $variation, array( 'regularPrice' => '14.00' ), VariationPresenter::version_token( $variation ) );
+
+		$result = $this->writer->update( $product, $variation, array( 'description' => 'Mine.' ), $token );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_variation_conflict', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( '', (string) $variation->get( 'description' ) );
+	}
+
+	/**
+	 * A sale made while the editor was open blocks only a stock write.
+	 *
+	 * The sale saves the variation, so its modified time moves; a price edit
+	 * made at the same moment used to be refused as a conflict.
+	 *
+	 * @dataProvider provide_saves_after_a_sale
+	 *
+	 * @param array<string, mixed> $fields   What the editor saves.
+	 * @param bool                 $accepted Whether it goes through.
+	 */
+	public function test_a_sale_blocks_only_a_stock_write( array $fields, bool $accepted ): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$variation->seed( 'manage_stock', true );
+		$variation->seed( 'stock_quantity', 8 );
+		$variation->seed( 'regular_price', '10.00' );
+
+		$token = VariationPresenter::version_token( $variation );
+
+		WC_Test_State::sell( $variation, 2 );
+
+		$result = $this->writer->update( $product, $variation, $fields, $token );
+
+		$this->assertSame( $accepted, ! is_wp_error( $result ) );
+
+		if ( ! $accepted ) {
+			$this->assertSame( 6, $variation->get( 'stock_quantity' ), 'The sale stands.' );
+		}
+	}
+
+	/**
+	 * Saves made after a sale.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: bool}>
+	 */
+	public function provide_saves_after_a_sale(): array {
+		return array(
+			'a new price'                  => array( array( 'regularPrice' => '12.00' ), true ),
+			'a note'                       => array( array( 'description' => 'Hand dyed.' ), true ),
+			'a stock take'                 => array( array( 'stockQuantity' => '8' ), false ),
+			'counting switched off'        => array( array( 'manageStock' => false ), false ),
+			'a price, with a custom field' => array(
+				array(
+					'regularPrice' => '12.00',
+					'customFields' => array( 'origin' => 'Spain' ),
+				),
+				false,
+			),
+		);
+	}
+
+	/**
+	 * A sale of the product a variation draws on moves the variation's token,
+	 * because the variation's quantity is the product's; a stock write is
+	 * refused and a price edit is not.
+	 */
+	public function test_a_sale_of_the_product_it_draws_on_blocks_only_a_stock_write(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 30 );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$token     = VariationPresenter::version_token( $variation );
+
+		WC_Test_State::sell( $variation, 3 );
+
+		$this->assertSame( 27, $product->get( 'stock_quantity' ), 'The product held the stock that was sold.' );
+		$this->assertNotSame( $token, VariationPresenter::version_token( $variation ) );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $this->writer->update( $product, $variation, array( 'regularPrice' => '12.00' ), $token ) );
+
+		$refused = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'manageStock'   => true,
+				'stockQuantity' => '30',
+			),
+			$token
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $refused );
 	}
 
 	/**

@@ -450,23 +450,62 @@ final class ProductPresenter {
 	/**
 	 * The token used to detect that a product moved under the editor's feet.
 	 *
-	 * Carries two things. The last-modified time catches another person saving
-	 * the product. The stock count is carried separately because WooCommerce
-	 * reduces stock when an order is placed without touching the modified time,
-	 * so a stale absolute quantity would otherwise be written over real sales
-	 * with nothing to detect it.
+	 * VersionToken explains its three parts. The content part covers every
+	 * value the product writer manages except the two a sale changes — the
+	 * quantity, carried on its own, and the availability WooCommerce works out
+	 * from it — read as stored, so a filter that changes how a price is shown
+	 * cannot make a product look edited.
 	 *
 	 * @param \WC_Product $product Product.
 	 */
 	public static function version_token( \WC_Product $product ): string {
-		$modified = $product->get_date_modified();
-		$quantity = $product->get_stock_quantity();
+		$ids = static function ( $value, bool $sorted ): array {
+			$ids = array_map( 'intval', (array) $value );
 
-		return sprintf(
-			'%s:%s',
-			$modified ? (string) $modified->getTimestamp() : '0',
-			null === $quantity ? 'n' : (string) (int) $quantity
+			if ( $sorted ) {
+				sort( $ids );
+			}
+
+			return $ids;
+		};
+
+		return VersionToken::build(
+			$product->get_date_modified(),
+			$product->get_stock_quantity(),
+			array(
+				'type'             => $product->get_type(),
+				'name'             => (string) $product->get_name( 'edit' ),
+				'status'           => (string) $product->get_status( 'edit' ),
+				'shortDescription' => (string) $product->get_short_description( 'edit' ),
+				'description'      => (string) $product->get_description( 'edit' ),
+				'regularPrice'     => (string) $product->get_regular_price( 'edit' ),
+				'salePrice'        => (string) $product->get_sale_price( 'edit' ),
+				'saleFrom'         => self::timestamp( $product->get_date_on_sale_from( 'edit' ) ),
+				'saleTo'           => self::timestamp( $product->get_date_on_sale_to( 'edit' ) ),
+				'sku'              => (string) $product->get_sku( 'edit' ),
+				'manageStock'      => (bool) $product->get_manage_stock( 'edit' ),
+				'backorders'       => (string) $product->get_backorders( 'edit' ),
+				'lowStockAmount'   => (string) $product->get_low_stock_amount( 'edit' ),
+				'soldIndividually' => (bool) $product->get_sold_individually( 'edit' ),
+				'categories'       => $ids( $product->get_category_ids( 'edit' ), true ),
+				'tags'             => $ids( $product->get_tag_ids( 'edit' ), true ),
+				'imageId'          => (int) $product->get_image_id( 'edit' ),
+
+				// The gallery's order is what customers see, so it counts.
+				'galleryIds'       => $ids( $product->get_gallery_image_ids( 'edit' ), false ),
+			)
 		);
+	}
+
+	/**
+	 * A WooCommerce date as seconds, or an empty string.
+	 *
+	 * @param mixed $date Date object or null.
+	 *
+	 * @return int|string
+	 */
+	public static function timestamp( $date ) {
+		return $date instanceof \WC_DateTime ? $date->getTimestamp() : '';
 	}
 
 	/**

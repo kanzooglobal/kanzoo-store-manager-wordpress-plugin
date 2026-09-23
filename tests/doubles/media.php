@@ -383,17 +383,17 @@ if ( ! function_exists( 'media_handle_upload' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WP_Query' ) ) {
+if ( ! class_exists( 'KZSM_Test_Attachment_Query' ) ) {
 	/**
 	 * A query over the media library, and nothing else.
 	 *
-	 * Only attachments are modelled, because only the media library is
-	 * queried through this in tests; asked for anything else it says so
-	 * rather than returning an answer nobody checked. Mime types match as
-	 * WordPress matches them: `image` means any image, `image/png` exactly
-	 * that, and a list means any of them.
+	 * The WP_Query double in doubles/database.php hands attachment queries
+	 * here, because the media library is not in its database. Asked for
+	 * anything else this says so rather than returning an answer nobody
+	 * checked. Mime types match as WordPress matches them: `image` means any
+	 * image, `image/png` exactly that, and a list means any of them.
 	 */
-	class WP_Query { // phpcs:ignore
+	class KZSM_Test_Attachment_Query { // phpcs:ignore
 
 		/**
 		 * Matching posts on the requested page.
@@ -410,20 +410,13 @@ if ( ! class_exists( 'WP_Query' ) ) {
 		public int $found_posts = 0;
 
 		/**
-		 * The arguments of the last query run, for tests to inspect.
-		 *
-		 * @var array<string, mixed>
-		 */
-		public static array $last = array();
-
-		/**
 		 * Run the query.
 		 *
 		 * @param array<string, mixed> $args Query arguments.
+		 *
+		 * @throws \LogicException When asked for anything but attachments.
 		 */
 		public function __construct( array $args = array() ) {
-			self::$last = $args;
-
 			if ( 'attachment' !== ( $args['post_type'] ?? '' ) ) {
 				throw new \LogicException( 'The WP_Query double only queries attachments.' );
 			}

@@ -124,7 +124,7 @@ final class VariationWriter {
 
 		// Before the empty-save shortcut: a save of custom fields alone sends
 		// no managed fields, and must not skip the conflict check for that.
-		$conflict = $this->assert_version_matches( $variation, $version, $fields );
+		$conflict = $this->assert_version_matches( $variation, $version, $fields, $submitted );
 
 		if ( null !== $conflict ) {
 			return $conflict;
@@ -163,7 +163,7 @@ final class VariationWriter {
 			$variation = new \WC_Product_Variation();
 			$variation->set_parent_id( $product->get_id() );
 		} else {
-			$conflict = $this->assert_version_matches( $variation, $version, $fields );
+			$conflict = $this->assert_version_matches( $variation, $version, $fields, $submitted );
 
 			if ( null !== $conflict ) {
 				return $conflict;
@@ -402,19 +402,48 @@ final class VariationWriter {
 			$validator->add_error( 'saleTo', __( 'The sale cannot end before it starts.', 'kanzoo-store-manager' ) );
 		}
 
+		/*
+		 * Stock sent to a variation that is not counting any would be cleared
+		 * by WooCommerce on save; sent to one drawing on its product's stock,
+		 * it would be stored where WooCommerce never reads it. Either way the
+		 * save would be reported as done, so it is refused with the reason.
+		 */
+		foreach ( ProductTypes::stock_refusals( $variation, $fields ) as $key => $refusal ) {
+			$validator->add_error( $key, $refusal );
+		}
+
 		if ( array_key_exists( 'stockQuantity', $fields ) ) {
 			$quantity = trim( (string) $fields['stockQuantity'] );
 
-			if ( '' !== $quantity && ! Validator::is_integer_between( $quantity, -1000000, 1000000 ) ) {
-				$validator->add_error( 'stockQuantity', __( 'Please enter a whole number.', 'kanzoo-store-manager' ) );
+			if ( '' !== $quantity && ! Validator::is_stock_quantity( $quantity ) ) {
+				$validator->add_error( 'stockQuantity', Validator::stock_quantity_message() );
 			}
 		}
 
 		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
 			$low = trim( (string) $fields['lowStockAmount'] );
 
-			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, 1000000 ) ) {
+			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, Validator::STOCK_MAX ) ) {
 				$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it blank.', 'kanzoo-store-manager' ) );
+			}
+		}
+
+		/*
+		 * Checked against WooCommerce's own lists, as the product editor
+		 * checks them. WooCommerce's setter for the backorder setting takes any
+		 * string, so a value outside the list would be stored and then read as
+		 * "allow" or "do not allow" depending on what compared it.
+		 */
+		foreach ( array(
+			'stockStatus' => 'wc_get_product_stock_status_options',
+			'backorders'  => 'wc_get_product_backorder_options',
+		) as $key => $function_name ) {
+			if ( array_key_exists( $key, $fields ) && function_exists( $function_name ) ) {
+				$allowed = array_map( 'strval', array_keys( (array) call_user_func( $function_name ) ) );
+
+				if ( ! Validator::is_one_of( $fields[ $key ], $allowed ) ) {
+					$validator->add_error( $key, __( 'Please choose one of the listed options.', 'kanzoo-store-manager' ) );
+				}
 			}
 		}
 
@@ -456,6 +485,7 @@ final class VariationWriter {
 		}
 
 		$allowed = $this->variation_attribute_sets( $product );
+		$merged  = $this->merged_attributes( $variation, $submitted );
 
 		foreach ( $submitted as $key => $value ) {
 			$key   = sanitize_title( (string) $key );
@@ -482,10 +512,11 @@ final class VariationWriter {
 			}
 		}
 
+		// The combination the save would leave, not just the part that was sent.
 		$combination = array();
 
 		foreach ( array_keys( $allowed ) as $key ) {
-			$combination[ $key ] = (string) ( $submitted[ $key ] ?? '' );
+			$combination[ $key ] = (string) ( $merged[ $key ] ?? '' );
 		}
 
 		$existing = $this->existing_combinations( $product );
@@ -580,44 +611,61 @@ final class VariationWriter {
 		}
 
 		if ( array_key_exists( 'attributes', $fields ) && is_array( $fields['attributes'] ) ) {
-			$attributes = array();
-
-			foreach ( $fields['attributes'] as $key => $value ) {
-				$attributes[ sanitize_title( (string) $key ) ] = (string) $value;
-			}
-
-			$variation->set_attributes( $attributes );
+			$variation->set_attributes( $this->merged_attributes( $variation, $fields['attributes'] ) );
 		}
+	}
+
+	/**
+	 * A variation's attribute values with the submitted ones laid over them.
+	 *
+	 * WooCommerce's set_attributes() replaces the whole set, and the data
+	 * store deletes every stored value the new set leaves out, which turns
+	 * that attribute into "any". A save naming only the colour used to make
+	 * the variation any size. An attribute the request does not name keeps
+	 * its value; only an explicit empty value means "any".
+	 *
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @param array<mixed, mixed>   $submitted Submitted attribute values.
+	 *
+	 * @return array<string, string>
+	 */
+	private function merged_attributes( \WC_Product_Variation $variation, array $submitted ): array {
+		$attributes = array();
+
+		foreach ( (array) $variation->get_attributes( 'edit' ) as $key => $value ) {
+			$attributes[ (string) $key ] = (string) $value;
+		}
+
+		foreach ( $submitted as $key => $value ) {
+			$attributes[ sanitize_title( (string) $key ) ] = (string) $value;
+		}
+
+		return $attributes;
 	}
 
 	/**
 	 * Refuse a save built on a stale copy of the variation.
 	 *
-	 * The same asymmetry as products: a stock field is refused whenever the
-	 * token disagrees at all, because a sale moves stock without touching the
-	 * modified date, while other fields are refused only when the stored
-	 * timestamp has moved on.
+	 * The same rule as products, decided by VersionToken: a save that writes
+	 * stock is refused whenever anything has moved, and any other save only
+	 * when something it could overwrite has changed. A sale saves the
+	 * variation, or the product it draws on, so its modified time alone
+	 * cannot tell a sale from somebody else's edit.
 	 *
 	 * @param \WC_Product_Variation $variation Variation.
 	 * @param string                $version   Token the editor loaded.
 	 * @param array<string, mixed>  $fields    Managed fields.
+	 * @param array<string, mixed>  $submitted Raw submitted body.
 	 */
-	private function assert_version_matches( \WC_Product_Variation $variation, string $version, array $fields ): ?\WP_Error {
+	private function assert_version_matches( \WC_Product_Variation $variation, string $version, array $fields, array $submitted ): ?\WP_Error {
 		if ( '' === $version ) {
 			return null;
 		}
 
-		$current = VariationPresenter::version_token( $variation );
+		// Custom fields travel with the save but are not part of the token.
+		$covered = ! array_key_exists( 'customFields', $submitted );
 
-		if ( $current === $version ) {
-			return null;
-		}
-
-		$touches_stock = array_key_exists( 'stockQuantity', $fields ) || array_key_exists( 'manageStock', $fields );
-		$stored_time   = explode( ':', $current )[0];
-		$loaded_time   = explode( ':', $version )[0];
-
-		if ( ! $touches_stock && $stored_time === $loaded_time ) {
+		if ( VersionToken::permits( $version, VariationPresenter::version_token( $variation ), $fields, $covered ) ) {
 			return null;
 		}
 

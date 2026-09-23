@@ -103,6 +103,17 @@ final class WC_Test_State { // phpcs:ignore
 	public static int $next_id = 1000;
 
 	/**
+	 * The last modified time a save stamped, in seconds.
+	 *
+	 * WooCommerce writes `post_modified` on every save, including the one a
+	 * sale makes. The clock only moves forward, so two saves in one test are
+	 * always told apart, as two saves a second or more apart are on a site.
+	 *
+	 * @var int
+	 */
+	public static int $clock = 1750000000;
+
+	/**
 	 * How the next product save fails, if it does: `data` throws the
 	 * exception WooCommerce raises for a bad value, `zero` returns no id, and
 	 * `throw` raises something unexpected.
@@ -126,6 +137,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$meta          = array();
 		self::$refuse_meta   = array();
 		self::$next_id     = 1000;
+		self::$clock       = 1750000000;
 		self::$fail_save   = '';
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
@@ -138,6 +150,32 @@ final class WC_Test_State { // phpcs:ignore
 
 		if ( class_exists( 'WP_Media_Test_State' ) ) {
 			WP_Media_Test_State::reset();
+		}
+	}
+
+	/**
+	 * A storefront sale, as `wc_update_product_stock()` makes one.
+	 *
+	 * The quantity is written on whichever object holds the stock — the
+	 * product, for a variation drawing on it — and that object is then saved,
+	 * which moves its modified time. The variation's parent is re-synced as
+	 * WooCommerce's deferred product sync does, which saves the parent too.
+	 *
+	 * @param WC_Product $product  Product or variation sold.
+	 * @param int        $quantity How many were sold.
+	 */
+	public static function sell( WC_Product $product, int $quantity ): void {
+		$holder = $product;
+
+		if ( $product instanceof WC_Product_Variation && 'parent' === $product->get_manage_stock() ) {
+			$holder = self::$products[ (int) $product->get( 'parent_id' ) ];
+		}
+
+		$holder->seed( 'stock_quantity', (int) $holder->get( 'stock_quantity' ) - $quantity );
+		$holder->save();
+
+		if ( $product instanceof WC_Product_Variation ) {
+			WC_Product_Variable::sync( (int) $product->get( 'parent_id' ) );
 		}
 	}
 
@@ -172,7 +210,17 @@ if ( ! class_exists( 'WC_DateTime' ) ) {
 	/**
 	 * WooCommerce's date object.
 	 */
-	class WC_DateTime extends DateTime {} // phpcs:ignore
+	class WC_DateTime extends DateTime { // phpcs:ignore
+
+		/**
+		 * Format the date in the site's timezone, as WooCommerce's does.
+		 *
+		 * @param string $format Date format.
+		 */
+		public function date( $format ): string {
+			return $this->format( $format );
+		}
+	}
 }
 
 if ( ! class_exists( 'WP_Term' ) ) {
@@ -425,23 +473,31 @@ if ( ! class_exists( 'WC_Product' ) ) {
 			++$this->save_count;
 			$this->saved_statuses[] = (string) $this->props['status'];
 
-			// WC_Product::validate_props(): stock fields are cleared when
-			// counting is off, and the status is derived when it is on.
-			if ( ! $this->props['manage_stock'] ) {
+			/*
+			 * WC_Product::validate_props(): stock fields are cleared when
+			 * counting is off, and the status is derived when it is on. It
+			 * reads through the getters, so a variation drawing on its
+			 * product's stock ('parent', which is truthy) keeps whatever it
+			 * holds of its own and takes its status from the product's count.
+			 */
+			if ( ! $this->get_manage_stock() ) {
 				$this->props['stock_quantity']   = null;
 				$this->props['backorders']       = 'no';
 				$this->props['low_stock_amount'] = '';
 			} else {
 				$floor = (int) ( WC_Test_State::$options['woocommerce_notify_no_stock_amount'] ?? 0 );
 
-				if ( (float) $this->props['stock_quantity'] > abs( $floor ) ) {
+				if ( (float) $this->get_stock_quantity() > abs( $floor ) ) {
 					$this->props['stock_status'] = 'instock';
-				} elseif ( 'no' !== $this->props['backorders'] ) {
+				} elseif ( 'no' !== $this->get_backorders() ) {
 					$this->props['stock_status'] = 'onbackorder';
 				} else {
 					$this->props['stock_status'] = 'outofstock';
 				}
 			}
+
+			// The data store writes post_modified on every save, whatever changed.
+			$this->props['date_modified'] = new WC_DateTime( '@' . ++WC_Test_State::$clock );
 
 			if ( ! $this->id ) {
 				$this->id = WC_Test_State::$next_id++;
@@ -495,6 +551,99 @@ if ( ! class_exists( 'WC_Product_Variation' ) ) {
 		public function get_type(): string {
 			return 'variation';
 		}
+
+		/**
+		 * The product's own stock settings, as WooCommerce reads them for a
+		 * variation (`WC_Product_Variation::read()` fills this from the
+		 * parent's meta).
+		 *
+		 * @return array<string, mixed>
+		 */
+		public function get_parent_data(): array {
+			$parent = WC_Test_State::$products[ (int) $this->props['parent_id'] ] ?? null;
+
+			// A variation not yet read from the store holds the class defaults.
+			if ( ! $this->id || ! $parent instanceof WC_Product ) {
+				return array(
+					'manage_stock'   => 'no',
+					'stock_quantity' => '',
+					'backorders'     => 'no',
+				);
+			}
+
+			return array(
+				'manage_stock'   => $parent->get( 'manage_stock' ) ? 'yes' : 'no',
+				'stock_quantity' => $parent->get( 'stock_quantity' ),
+				'backorders'     => $parent->get( 'backorders' ),
+			);
+		}
+
+		/**
+		 * Whether stock is counted: true, false, or 'parent' in view context
+		 * when this variation does not count its own and its product does.
+		 *
+		 * @param string $context 'view' or 'edit'.
+		 *
+		 * @return bool|string
+		 */
+		public function get_manage_stock( $context = 'view' ) {
+			$value = $this->props['manage_stock'];
+
+			if ( 'view' === $context && false === $value && 'yes' === ( $this->get_parent_data()['manage_stock'] ?? 'no' ) ) {
+				return 'parent';
+			}
+
+			return $value;
+		}
+
+		/**
+		 * The quantity, which in view context is the product's while this
+		 * variation draws on it.
+		 *
+		 * @param string $context 'view' or 'edit'.
+		 *
+		 * @return int|null
+		 */
+		public function get_stock_quantity( $context = 'view' ) {
+			if ( 'view' === $context && 'parent' === $this->get_manage_stock() ) {
+				return $this->get_parent_data()['stock_quantity'];
+			}
+
+			return $this->props['stock_quantity'];
+		}
+
+		/**
+		 * The backorder setting, which in view context is the product's while
+		 * this variation draws on it.
+		 *
+		 * @param string $context 'view' or 'edit'.
+		 */
+		public function get_backorders( $context = 'view' ): string {
+			if ( 'view' === $context && 'parent' === $this->get_manage_stock() ) {
+				return (string) $this->get_parent_data()['backorders'];
+			}
+
+			return (string) $this->props['backorders'];
+		}
+
+		/**
+		 * The low-stock threshold, which in view context falls back to the
+		 * product's when this variation has none of its own.
+		 *
+		 * @param string $context 'view' or 'edit'.
+		 *
+		 * @return int|string
+		 */
+		public function get_low_stock_amount( $context = 'view' ) {
+			$value  = $this->props['low_stock_amount'];
+			$parent = WC_Test_State::$products[ (int) $this->props['parent_id'] ] ?? null;
+
+			if ( 'view' === $context && '' === $value && $parent instanceof WC_Product ) {
+				return $parent->get( 'low_stock_amount' );
+			}
+
+			return $value;
+		}
 	}
 }
 
@@ -539,12 +688,22 @@ if ( ! class_exists( 'WC_Product_Variable' ) ) {
 		}
 
 		/**
-		 * Recalculate derived values. A no-op in the double.
+		 * Recalculate derived values.
+		 *
+		 * Only the part that matters to the plugin is reproduced: sync() ends
+		 * by saving the parent, so the parent's modified time moves every
+		 * time one of its variations is saved or sold.
 		 *
 		 * @param int $product_id Product id.
 		 */
 		public static function sync( $product_id ) {
-			return null;
+			$product = WC_Test_State::$products[ (int) $product_id ] ?? null;
+
+			if ( $product instanceof WC_Product_Variable ) {
+				$product->save();
+			}
+
+			return $product;
 		}
 	}
 }
@@ -955,6 +1114,12 @@ if ( ! function_exists( 'wc_get_low_stock_amount' ) ) {
 	 */
 	function wc_get_low_stock_amount( WC_Product $product ): int {
 		$own = $product->get( 'low_stock_amount' );
+
+		// A variation with no threshold of its own takes its product's.
+		if ( '' === (string) $own && $product instanceof WC_Product_Variation ) {
+			$parent = WC_Test_State::$products[ (int) $product->get( 'parent_id' ) ] ?? null;
+			$own    = $parent instanceof WC_Product ? $parent->get( 'low_stock_amount' ) : '';
+		}
 
 		if ( '' === (string) $own ) {
 			return (int) get_option( 'woocommerce_notify_low_stock_amount', 2 );

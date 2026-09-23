@@ -96,7 +96,23 @@ export async function importProducts( context, file, onDone ) {
 		const body = el( 'div', {}, skeleton( { rows: 4 } ) );
 		const apply = button( { label: strings.importApply, variant: 'primary', onClick: () => run() } );
 
+		/**
+		 * Whether the file has been applied, so closing reloads the list.
+		 *
+		 * @type {boolean}
+		 */
+		let finished = false;
+
+		const dismiss = button( { label: strings.cancel, variant: 'secondary', onClick: () => close( finished ) } );
+
 		apply.disabled = true;
+
+		/**
+		 * The rows exactly as the preview showed them.
+		 *
+		 * @type {Array<Object>}
+		 */
+		let previewed = [];
 
 		/**
 		 * Ask the server what the file would do, then what it did.
@@ -104,7 +120,7 @@ export async function importProducts( context, file, onDone ) {
 		 * @param {boolean} write Whether to write.
 		 */
 		const ask = async ( write ) => {
-			const result = await api.post( 'products/import', { rows: parsed.rows, apply: write } );
+			const result = await api.post( 'products/import', { rows: write ? withPreview( parsed.rows, previewed ) : parsed.rows, apply: write } );
 
 			replaceChildren( body, summary( context, result ), rowsTable( context, result ) );
 
@@ -118,6 +134,7 @@ export async function importProducts( context, file, onDone ) {
 			try {
 				const result = await ask( false );
 
+				previewed = result.rows || [];
 				apply.disabled = result.willChange === 0;
 			} catch ( error ) {
 				replaceChildren(
@@ -137,6 +154,24 @@ export async function importProducts( context, file, onDone ) {
 				const result = await ask( true );
 
 				toasts.success( sprintf( strings.importDone, String( result.willChange ) ) );
+
+				// A row refused only now — its stock moved after the preview —
+				// stays on screen with its reason, because closing would leave
+				// the person believing the whole file went in.
+				const shown = new Map( previewed.map( ( entry ) => [ entry.line, entry ] ) );
+				const refusedNow = ( result.rows || [] ).some(
+					( row ) => row.problem && ! ( shown.get( row.line ) || {} ).problem
+				);
+
+				if ( refusedNow ) {
+					finished = true;
+					apply.remove();
+					replaceChildren( dismiss, el( 'span', {}, strings.importClose ) );
+					dismiss.focus();
+
+					return;
+				}
+
 				close( true );
 			} catch ( error ) {
 				replaceChildren(
@@ -152,16 +187,37 @@ export async function importProducts( context, file, onDone ) {
 
 		return {
 			body,
-			actions: [
-				button( { label: strings.cancel, variant: 'secondary', onClick: () => close( false ) } ),
-				apply,
-			],
+			actions: [ dismiss, apply ],
 		};
 	} );
 
 	if ( applied ) {
 		onDone();
 	}
+}
+
+/**
+ * The file's rows, each carrying the quantity its preview showed as current.
+ *
+ * A quantity in the file is written as it stands, not as a change to what is on
+ * the shelf, so a sale made between the preview and "Make these changes" would
+ * be written over. The server compares each row's stock with the number shown
+ * here and leaves a row whose stock has moved alone, saying why.
+ *
+ * @param {Array<Object>} rows      The file's rows.
+ * @param {Array<Object>} previewed The preview's rows, each naming the line it describes.
+ *
+ * @return {Array<Object>} Rows to apply.
+ */
+function withPreview( rows, previewed ) {
+	const byLine = new Map( previewed.map( ( entry ) => [ entry.line, entry ] ) );
+
+	return rows.map( ( row, index ) => {
+		const shown = byLine.get( index + 1 );
+		const stock = shown && shown.changes && shown.changes.stockQuantity;
+
+		return { ...row, previewed: stock ? { stockQuantity: stock.from } : {} };
+	} );
 }
 
 /**

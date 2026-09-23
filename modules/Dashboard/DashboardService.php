@@ -309,6 +309,14 @@ final class DashboardService {
 	 * Variations are included only when their parent product is published, so
 	 * draft products do not raise alerts.
 	 *
+	 * Each alert is counted once, on the row that holds the stock. WooCommerce
+	 * also gives a product whose stock is on its variations an availability of
+	 * its own — out of stock once they all are — and gives a variation drawing
+	 * on its product's stock the product's availability. Counted as they come,
+	 * one product with three sold-out sizes was four alerts. The row that
+	 * repeats another is the one with no quantity of its own: a product with
+	 * variations that is not counting stock, or a variation whose product is.
+	 *
 	 * @param string $kind Either `outofstock` or `low`.
 	 *
 	 * @return array{0: string, 1: array<int, int>}
@@ -319,11 +327,27 @@ final class DashboardService {
 		$from = "FROM {$wpdb->wc_product_meta_lookup} lookup
 			INNER JOIN {$wpdb->posts} p ON p.ID = lookup.product_id
 			LEFT JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent
+			LEFT JOIN {$wpdb->wc_product_meta_lookup} parent_lookup ON parent_lookup.product_id = p.post_parent
 			LEFT JOIN {$wpdb->postmeta} threshold
 				ON threshold.post_id = lookup.product_id AND threshold.meta_key = '_low_stock_amount'
+			LEFT JOIN {$wpdb->postmeta} parent_threshold
+				ON parent_threshold.post_id = p.post_parent AND parent_threshold.meta_key = '_low_stock_amount'
 			WHERE (
 				( p.post_type = 'product' AND p.post_status IN ( 'publish', 'private' ) )
 				OR ( p.post_type = 'product_variation' AND parent.post_status IN ( 'publish', 'private' ) )
+			)
+			AND NOT (
+				lookup.stock_quantity IS NULL
+				AND p.post_type = 'product'
+				AND EXISTS (
+					SELECT 1 FROM {$wpdb->posts} child
+					WHERE child.post_parent = p.ID AND child.post_type = 'product_variation'
+				)
+			)
+			AND NOT (
+				lookup.stock_quantity IS NULL
+				AND p.post_type = 'product_variation'
+				AND parent_lookup.stock_quantity IS NOT NULL
 			)";
 
 		if ( 'outofstock' === $kind ) {
@@ -331,14 +355,15 @@ final class DashboardService {
 		}
 
 		/*
-		 * A product may carry its own low-stock threshold; when it does not,
-		 * the site-wide threshold applies. COALESCE resolves that per row so
-		 * the whole question stays a single indexed query.
+		 * A product may carry its own low-stock threshold; a variation without
+		 * one takes its product's, and failing both the site-wide threshold
+		 * applies, as wc_get_low_stock_amount() resolves it. COALESCE resolves
+		 * that per row so the whole question stays a single indexed query.
 		 */
 		$where = $from . " AND lookup.stock_status = 'instock'
 			AND lookup.stock_quantity IS NOT NULL
 			AND lookup.stock_quantity > 0
-			AND lookup.stock_quantity <= CAST( COALESCE( NULLIF( threshold.meta_value, '' ), %d ) AS SIGNED )";
+			AND lookup.stock_quantity <= CAST( COALESCE( NULLIF( threshold.meta_value, '' ), NULLIF( parent_threshold.meta_value, '' ), %d ) AS SIGNED )";
 
 		return array( $where, array( $this->global_low_stock_threshold() ) );
 	}

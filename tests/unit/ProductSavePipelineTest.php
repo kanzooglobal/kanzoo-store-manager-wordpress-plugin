@@ -459,6 +459,51 @@ final class ProductSavePipelineTest extends TestCase {
 	}
 
 	/**
+	 * A sale made while the editor was open does not refuse a price edit, but
+	 * a save carrying custom fields is still held to the product's modified
+	 * time: the token cannot vouch for them.
+	 */
+	public function test_a_sale_lets_a_price_edit_through_but_not_custom_fields(): void {
+		$product = $this->stored();
+
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 12 );
+		$product->seed( 'regular_price', '20.00' );
+
+		$token = ProductPresenter::version_token( $product );
+
+		WC_Test_State::sell( $product, 1 );
+
+		$held = $this->controller()->update_product(
+			$this->request(
+				array(
+					'version'      => $token,
+					'regularPrice' => '21.00',
+					'customFields' => array( 'origin' => 'Spain' ),
+				),
+				42
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $held );
+		$this->assertSame( 'kzsm_product_conflict', $held->get_error_code() );
+		$this->assertSame( array(), \ACF_Test_State::$written_with );
+
+		$priced = $this->controller()->update_product(
+			$this->request(
+				array(
+					'version'      => $token,
+					'regularPrice' => '21.00',
+				),
+				42
+			)
+		);
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $priced );
+		$this->assertSame( '21', $product->get( 'regular_price' ) );
+	}
+
+	/**
 	 * A tag nobody may create is refused before anything is written.
 	 */
 	public function test_a_tag_that_may_not_be_created_is_refused_before_anything_is_written(): void {

@@ -62,6 +62,7 @@ function typeRefusal(type, field) {
     if (!TYPE_PARTS[part].includes(field) || supports[part]) continue;
     if (part === 'pricing') return type === 'variable' ? "This product's price is set on each of its variations." : "This product's price comes from the products grouped in it.";
     if (part === 'stockStatus' && supports.stock) return "This product's availability is worked out from its variations.";
+    if (type === 'external') return 'This product is sold on another website, so it has no stock here.';
     return 'This kind of product does not keep stock or a reference code of its own.';
   }
   return '';
@@ -226,6 +227,12 @@ function buildAttributes() {
       { id: 0, name: 'Finish', label: 'Finish', taxonomy: false, position: 1, visible: true, variation: false,
         options: [ { value: 'Matte', label: 'Matte' } ] },
     ],
+    // Oak salad servers count their stock on the product itself, which
+    // WooCommerce allows for a product with variations.
+    114: [
+      { id: 8, name: 'pa_size', label: 'Size', taxonomy: true, position: 0, visible: true, variation: true,
+        options: [ { value: 'small', label: 'Small' }, { value: 'large', label: 'Large' } ] },
+    ],
   };
 }
 
@@ -235,18 +242,66 @@ function buildVariations() {
       variationRecord(9001, 103, { pa_colour: 'indigo' }, 'Colour: Indigo', '24.00'),
       variationRecord(9002, 103, { pa_colour: 'saffron' }, 'Colour: Saffron', '26.00'),
     ],
+    // One draws on the product's stock; the other counts its own.
+    114: [
+      variationRecord(9011, 114, { pa_size: 'small' }, 'Size: Small', '18.00'),
+      variationRecord(9012, 114, { pa_size: 'large' }, 'Size: Large', '22.00', { manageStock: true, stockQuantity: '4' }),
+    ],
   };
 }
 
-function variationRecord(id, parentId, attributes, summary, price) {
+function variationRecord(id, parentId, attributes, summary, price, stock = {}) {
   return {
     id, parentId, enabled: true, sku: `WS-${id}`, regularPrice: price, salePrice: '',
     saleFrom: '', saleTo: '', manageStock: false, stockQuantity: '', stockStatus: 'instock',
     backorders: 'no', lowStockAmount: '', description: '', imageId: 0, attributes,
     name: `Variation ${id}`, summary, image: null, isOnSale: false, activePrice: Number(price),
-    version: `170000${id}:n`, stockFromParent: false,
+    version: `170000${id}:${stock.stockQuantity || 'n'}`, stockFromParent: false,
     customFields: [], customFieldSections: [], customFieldValues: {}, customFieldMedia: {},
+    ...stock,
   };
+}
+
+// Mirrors VariationPresenter: the variation's own stock values, and whether
+// its product counts stock, in which case it draws on the product's number
+// whenever it does not count its own.
+function presentVariation(v) {
+  const owner = products.find(p => p.id === v.parentId);
+  return { ...v, stockFromParent: Boolean(owner && owner.manageStock) };
+}
+
+// Mirrors Validator::STOCK_MIN and STOCK_MAX, shared by every screen.
+const STOCK_QUANTITY_MESSAGE = 'Please enter a whole number from -1,000,000 to 100,000,000.';
+
+function isStockQuantity(value) {
+  const raw = String(value).trim();
+  return /^-?\d+$/.test(raw) && Number(raw) >= -1000000 && Number(raw) <= 100000000;
+}
+
+// Mirrors ProductTypes::stock_refusals: stock sent to an item that does not
+// count any is refused, with the reason, unless the same request turns
+// counting on.
+function stockRefusals(target, owner, body) {
+  const counts = 'manageStock' in body ? Boolean(body.manageStock) : Boolean(target.manageStock);
+  const refusals = {};
+  if (counts) return refusals;
+  const fromProduct = Boolean(owner && owner !== target && owner.manageStock);
+  const keys = fromProduct ? ['stockQuantity', 'backorders', 'stockStatus'] : ['stockQuantity', 'backorders', 'lowStockAmount'];
+  keys.forEach(key => {
+    if (key in body) {
+      refusals[key] = fromProduct
+        ? "This item's stock is counted on the product. Change it there."
+        : 'Turn on stock counting for this item first.';
+    }
+  });
+  return refusals;
+}
+
+// Mirrors WC_Product_Variable::sync(): saving or selling a variation saves its
+// product too, which moves the product's version on.
+function touchVersion(record) {
+  const time = Number(String(record.version).split(':')[0]);
+  record.version = String(time + 1) + ':' + (record.manageStock && record.stockQuantity !== '' ? String(record.stockQuantity) : 'n');
 }
 
 const DISCOUNT_TYPES = [
@@ -493,23 +548,45 @@ function withPhotos(p) {
   };
 }
 
-// Mirrors InventoryPresenter: a variable product's own controls are absent
-// because WooCommerce derives its availability from the variations.
+// Mirrors InventoryPresenter: a product holds stock on this screen when it
+// counts its own, or when it is a kind whose availability is set by hand. A
+// variation drawing on its product's stock holds none of its own.
 function toStockRow(p) {
   const kids = (variations[p.id] || []).map(v => ({
     id: v.id, parentId: p.id, name: v.summary, sku: v.sku, enabled: v.enabled,
-    holdsStock: true,
-    stock: stockOf(v),
+    holdsStock: Boolean(v.manageStock) || !p.manageStock,
+    stock: stockOf(v.manageStock || !p.manageStock ? v : { ...v, stockQuantity: p.stockQuantity, backorders: p.backorders, manageStock: false }),
     version: v.version, canEdit: true,
   }));
+  const supports = typeSupports(p.type);
+  const holds = p.manageStock ? supports.stock : supports.stockStatus;
+  const note = holds ? ''
+    : p.type === 'variable' ? (kids.length ? 'variations' : 'noVariations')
+    : ['external', 'grouped'].includes(p.type) ? p.type : 'none';
 
   return {
     id: p.id, name: p.name, sku: p.sku, type: p.type, typeLabel: p.typeLabel,
     status: p.status, image: p.image,
-    holdsStock: kids.length === 0,
+    holdsStock: holds,
+    stockNote: note,
     stock: stockOf(p),
     version: p.version, canEdit: true, variations: kids,
   };
+}
+
+// Mirrors InventoryWriter::validate: what the kind of product owns, then who
+// counts the item's stock, each refused with its reason.
+function inventoryRefusals(target, owner, item) {
+  const refusals = {};
+  if (target === owner) {
+    ['manageStock', 'stockQuantity', 'stockStatus', 'lowStockAmount'].forEach(key => {
+      const reason = key in item ? typeRefusal(owner.type, key) : '';
+      if (reason) refusals[key] = reason;
+    });
+  }
+  const delegated = stockRefusals(target, owner, item);
+  Object.keys(delegated).forEach(key => { if (!refusals[key]) refusals[key] = delegated[key]; });
+  return refusals;
 }
 
 function stockOf(record) {
@@ -1154,7 +1231,7 @@ function handle(method, path, query, body) {
 
     if (!variationId && method === 'GET') {
       return { status: 200, payload: {
-        data: fieldsMock.active() ? list.map(v => ({ ...v, ...fieldsMock.recordFields(v.id, 'variation') })) : list,
+        data: list.map(v => (fieldsMock.active() ? { ...presentVariation(v), ...fieldsMock.recordFields(v.id, 'variation') } : presentVariation(v))),
         meta: { attributes: attributes[id] || [], blank: {}, limits: { maxVariations: 200, maxGenerated: 100 } },
       } };
     }
@@ -1173,7 +1250,7 @@ function handle(method, path, query, body) {
             data: { status: 409 } } };
         }
 
-        const errors = {};
+        const errors = stockRefusals(list[index], products.find(p => p.id === id), body);
         const regular = 'regularPrice' in body ? body.regularPrice : list[index].regularPrice;
         if ('salePrice' in body && body.salePrice !== '' && Number(body.salePrice) >= Number(regular)) {
           errors.salePrice = 'The sale price must be lower than the regular price.';
@@ -1185,10 +1262,18 @@ function handle(method, path, query, body) {
 
         const updated = { ...list[index] };
         Object.keys(body).forEach(key => { if (key !== 'version' && key !== 'customFields') updated[key] = body[key]; });
-        updated.version = String(Number(updated.version.split(':')[0]) + 1) + ':n';
+        // Mirrors VariationWriter: named attributes are laid over the stored
+        // ones; only an explicit empty value means "any".
+        if (body.attributes && typeof body.attributes === 'object') updated.attributes = { ...list[index].attributes, ...body.attributes };
+        // Mirrors WC_Product::validate_props(): a variation that counts
+        // nothing keeps no quantity.
+        if (!updated.manageStock) { updated.stockQuantity = ''; updated.backorders = 'no'; }
+        touchVersion(updated);
         list[index] = updated;
+        const owner = products.find(p => p.id === id);
+        if (owner) touchVersion(owner);
 
-        return { status: 200, payload: { data: fieldsMock.active() ? { ...updated, ...fieldsMock.recordFields(variationId, 'variation') } : updated } };
+        return { status: 200, payload: { data: fieldsMock.active() ? { ...presentVariation(updated), ...fieldsMock.recordFields(variationId, 'variation') } : presentVariation(updated) } };
       }
 
       if (method === 'DELETE') {
@@ -1415,8 +1500,13 @@ function handle(method, path, query, body) {
     }
 
     // Mirrors InventoryQuery: the filter matches the product or any of its
-    // variations, because a variable product holds no quantity of its own.
-    if (filter !== 'all') {
+    // variations, because a variable product usually holds no quantity of its
+    // own. "Not counted" leaves out a product whose variations are counted and
+    // a variation drawing on its product's count.
+    if (filter === 'untracked') {
+      rows = rows.filter(r => r.stock.quantity === ''
+        && (r.variations.length === 0 || r.variations.some(v => v.stock.quantity === '')));
+    } else if (filter !== 'all') {
       rows = rows.filter(r => [r, ...r.variations].some(entry => matchesStockFilter(entry, filter)));
     }
 
@@ -1491,7 +1581,9 @@ function filterProducts(query) {
   let rows = products.slice();
   const search = (query.get('search') || '').toLowerCase();
 
-  if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
+  // Mirrors ProductQuery::search_condition: a variation's code finds its product.
+  if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search)
+    || (variations[p.id] || []).some(v => v.sku.toLowerCase().includes(search)));
   if (query.get('status')) rows = rows.filter(p => p.status === query.get('status'));
   if (query.get('type')) rows = rows.filter(p => p.type === query.get('type'));
   if (query.get('category')) rows = rows.filter(p => p.categories.includes(Number(query.get('category'))));
@@ -1554,6 +1646,14 @@ function filterProducts(query) {
 
       const product = products.find(p => p.sku === sku);
 
+      // Mirrors ProductExport: a variation's code is recognised as one.
+      if (!product && Object.values(variations).some(list => list.some(v => v.sku === sku))) {
+        entry.problem = "That code belongs to one option of a product. Change its stock on the Stock screen or the product's variations.";
+        problems += 1;
+        out.push(entry);
+        return;
+      }
+
       if (!product) {
         entry.problem = 'No product on this store has that code. Nothing was created — this importer only updates products that already exist.';
         problems += 1;
@@ -1586,6 +1686,18 @@ function filterProducts(query) {
 
       if (Object.keys(entry.changes).length === 0 && entry.note) {
         problems += 1;
+      }
+
+      // Mirrors ProductExport::stock_is_as_previewed: on apply, a row whose
+      // stock is not what its preview showed is left alone.
+      const shown = row.previewed && typeof row.previewed === 'object' ? row.previewed : null;
+      if (apply && shown && entry.changes.stockQuantity
+        && (!('stockQuantity' in shown) || String(shown.stockQuantity).trim() !== entry.changes.stockQuantity.from)) {
+        entry.changes = {};
+        entry.problem = 'The stock for this product changed after the preview, so nothing in this row was changed. Import the file again to see the current numbers.';
+        problems += 1;
+        out.push(entry);
+        return;
       }
 
       if (Object.keys(entry.changes).length > 0) {
@@ -1674,6 +1786,7 @@ function filterProducts(query) {
     const saved = [];
     const failed = [];
     const touched = new Set();
+    const queue = [];
 
     items.forEach(item => {
       const id = Number(item.id);
@@ -1685,23 +1798,37 @@ function filterProducts(query) {
         return;
       }
 
-      const target = product || (variations[owner.id] || []).find(v => v.id === id);
-      const currentVersion = product ? product.version : target.version;
+      queue.push({ id, item, owner, target: product || (variations[owner.id] || []).find(v => v.id === id) });
+    });
 
-      if (item.version && item.version !== currentVersion) {
+    // Mirrors InventoryController: products before variations, because saving
+    // a variation saves its product too and moves the product's version on.
+    const ordered = queue.filter(entry => entry.target === entry.owner).concat(queue.filter(entry => entry.target !== entry.owner));
+
+    ordered.forEach(({ id, item, owner, target }) => {
+      if (item.version && item.version !== target.version) {
         failed.push({ id, code: 'kzsm_stock_conflict',
           message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.' });
         return;
       }
 
-      if ('stockQuantity' in item && item.stockQuantity !== '' && !/^-?\d+$/.test(String(item.stockQuantity))) {
-        failed.push({ id, code: 'kzsm_invalid_stock', message: 'Please enter a whole number.' });
+      if ('stockQuantity' in item && item.stockQuantity !== '' && !isStockQuantity(item.stockQuantity)) {
+        failed.push({ id, code: 'kzsm_invalid_stock', message: STOCK_QUANTITY_MESSAGE });
+        return;
+      }
+
+      // A refused field's reason is what the line shows, as on the server.
+      const refusals = inventoryRefusals(target, owner, item);
+
+      if (Object.keys(refusals).length) {
+        failed.push({ id, code: 'kzsm_invalid_stock', message: Object.values(refusals)[0] });
         return;
       }
 
       if ('stockQuantity' in item) target.stockQuantity = String(item.stockQuantity);
       if ('stockStatus' in item && !target.manageStock) target.stockStatus = String(item.stockStatus);
-      target.version = String(Number(String(currentVersion).split(':')[0]) + 1) + ':' + (target.stockQuantity || 'n');
+      touchVersion(target);
+      if (target !== owner) touchVersion(owner);
 
       saved.push(id);
       touched.add(owner.id);
@@ -1726,22 +1853,28 @@ function filterProducts(query) {
     }
 
     const target = product || (variations[owner.id] || []).find(v => v.id === id);
-    const currentVersion = product ? product.version : target.version;
 
-    if (body.version && body.version !== currentVersion) {
+    if (body.version && body.version !== target.version) {
       return { status: 409, payload: { code: 'kzsm_stock_conflict',
         message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.',
         data: { status: 409 } } };
     }
 
-    if ('stockQuantity' in body && body.stockQuantity !== '' && !/^-?\d+$/.test(String(body.stockQuantity))) {
+    const refusals = inventoryRefusals(target, owner, body);
+
+    if ('stockQuantity' in body && body.stockQuantity !== '' && !isStockQuantity(body.stockQuantity) && !refusals.stockQuantity) {
+      refusals.stockQuantity = STOCK_QUANTITY_MESSAGE;
+    }
+
+    if (Object.keys(refusals).length) {
       return { status: 422, payload: { code: 'kzsm_invalid_stock', message: 'Please check the highlighted fields and try again.',
-        data: { status: 422, fields: { stockQuantity: 'Please enter a whole number.' } } } };
+        data: { status: 422, fields: refusals } } };
     }
 
     if ('stockQuantity' in body) target.stockQuantity = String(body.stockQuantity);
     if ('stockStatus' in body && !target.manageStock) target.stockStatus = String(body.stockStatus);
-    target.version = String(Number(String(currentVersion).split(':')[0]) + 1) + ':' + (target.stockQuantity || 'n');
+    touchVersion(target);
+    if (target !== owner) touchVersion(owner);
 
     return { status: 200, payload: { data: toStockRow(owner) } };
   }

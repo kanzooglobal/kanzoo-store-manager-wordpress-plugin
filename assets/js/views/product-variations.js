@@ -187,12 +187,45 @@ export default {
 			const stateNode = el( 'span', { class: 'kzsm-savebar__state' }, strings.allChangesSaved );
 
 			/**
+			 * Whether a field is one this row is currently showing.
+			 *
+			 * A stock field the "count stock" switch has hidden is not sent.
+			 * WooCommerce clears the quantity of a variation that counts
+			 * nothing, and a variation drawing on its product's stock has no
+			 * quantity or availability of its own, so a value typed before the
+			 * switch was turned would be refused, or would change nothing.
+			 *
+			 * @param {string} key Field key.
+			 *
+			 * @return {boolean} True when the field is on screen.
+			 */
+			const shown = ( key ) => {
+				if ( [ 'stockQuantity', 'backorders', 'lowStockAmount' ].includes( key ) ) {
+					return Boolean( draft.manageStock );
+				}
+
+				if ( key === 'stockStatus' ) {
+					return ! draft.manageStock && ! record.stockFromParent;
+				}
+
+				return true;
+			};
+
+			/**
+			 * The fields that differ from what was loaded and are on screen.
+			 *
+			 * @return {Array<string>} Field keys.
+			 */
+			const changedKeys = () =>
+				EDITABLE.filter( ( key ) => shown( key ) && ! same( draft[ key ], baseline[ key ] ) );
+
+			/**
 			 * Whether this row holds unsaved work.
 			 *
 			 * @return {boolean} True when something changed.
 			 */
 			const isDirty = () =>
-				EDITABLE.some( ( key ) => ! same( draft[ key ], baseline[ key ] ) )
+				changedKeys().length > 0
 				|| Object.keys( custom.values ).some( ( key ) => ! custom.isHidden( key ) && ! same( custom.values[ key ], customBaseline[ key ] ) );
 
 			/**
@@ -284,61 +317,80 @@ export default {
 
 			drawImage();
 
-			const stockFields = el( 'div', { class: 'kzsm-grid kzsm-grid--2' } );
+			const stockFields = el( 'div' );
 
 			/**
 			 * Show the stock controls that actually apply.
+			 *
+			 * A variation that does not count its own stock while its product
+			 * does draws on the product's number, and WooCommerce works its
+			 * availability out from that number too. It has nothing of its own
+			 * to set, so it shows only where its stock is kept; the switch
+			 * above stays, to give it a count of its own.
 			 */
 			const drawStock = () => {
+				if ( ! draft.manageStock && record.stockFromParent ) {
+					replaceChildren(
+						stockFields,
+						alert( { tone: 'info', title: strings.stockFromParentTitle, text: strings.stockFromParentText } )
+					);
+
+					return;
+				}
+
 				replaceChildren(
 					stockFields,
-					draft.manageStock
-						? [
-							field( {
-								id: `kzsm-v${ record.id }-stockQuantity`,
-								label: strings.stockQuantity,
-								control: bind( 'stockQuantity', { type: 'number', step: '1' } ),
-							} ),
-							field( {
-								id: `kzsm-v${ record.id }-lowStockAmount`,
-								label: strings.lowStockThreshold,
-								control: bind( 'lowStockAmount', { type: 'number', step: '1', min: '0' } ),
-								optional: true,
-								optionalLabel: strings.optionalLabel,
-							} ),
-							field( {
-								id: `kzsm-v${ record.id }-backorders`,
-								label: strings.whenOutOfStock,
+					el(
+						'div',
+						{ class: 'kzsm-grid kzsm-grid--2' },
+						draft.manageStock
+							? [
+								field( {
+									id: `kzsm-v${ record.id }-stockQuantity`,
+									label: strings.stockQuantity,
+									control: bind( 'stockQuantity', { type: 'number', step: '1' } ),
+								} ),
+								field( {
+									id: `kzsm-v${ record.id }-lowStockAmount`,
+									label: strings.lowStockThreshold,
+									control: bind( 'lowStockAmount', { type: 'number', step: '1', min: '0' } ),
+									optional: true,
+									optionalLabel: strings.optionalLabel,
+								} ),
+								field( {
+									id: `kzsm-v${ record.id }-backorders`,
+									label: strings.whenOutOfStock,
+									control: ( () => {
+										const control = select( {
+											id: `kzsm-v${ record.id }-backorders`,
+											value: draft.backorders,
+											choices: catalogue.backorders,
+											onChange: ( value ) => change( 'backorders', value ),
+										} );
+
+										controls.backorders = control;
+
+										return control;
+									} )(),
+								} ),
+							]
+							: field( {
+								id: `kzsm-v${ record.id }-stockStatus`,
+								label: strings.availability,
 								control: ( () => {
 									const control = select( {
-										id: `kzsm-v${ record.id }-backorders`,
-										value: draft.backorders,
-										choices: catalogue.backorders,
-										onChange: ( value ) => change( 'backorders', value ),
+										id: `kzsm-v${ record.id }-stockStatus`,
+										value: draft.stockStatus,
+										choices: catalogue.stockStatuses,
+										onChange: ( value ) => change( 'stockStatus', value ),
 									} );
 
-									controls.backorders = control;
+									controls.stockStatus = control;
 
 									return control;
 								} )(),
-							} ),
-						]
-						: field( {
-							id: `kzsm-v${ record.id }-stockStatus`,
-							label: strings.availability,
-							control: ( () => {
-								const control = select( {
-									id: `kzsm-v${ record.id }-stockStatus`,
-									value: draft.stockStatus,
-									choices: catalogue.stockStatuses,
-									onChange: ( value ) => change( 'stockStatus', value ),
-								} );
-
-								controls.stockStatus = control;
-
-								return control;
-							} )(),
-						} )
+							} )
+					)
 				);
 			};
 
@@ -359,10 +411,8 @@ export default {
 
 				const body = { version: record.version };
 
-				EDITABLE.forEach( ( key ) => {
-					if ( ! same( draft[ key ], baseline[ key ] ) ) {
-						body[ key ] = draft[ key ];
-					}
+				changedKeys().forEach( ( key ) => {
+					body[ key ] = draft[ key ];
 				} );
 
 				const customChanges = {};
@@ -390,6 +440,9 @@ export default {
 						customBaseline[ key ] = ( saved.customFieldValues || {} )[ key ];
 					} );
 
+					// Drawn again from what was stored, which is what the
+					// variation now counts: its own number, or the product's.
+					drawStock();
 					markDirty();
 					toasts.success( strings.variationSaved );
 				} catch ( error ) {
@@ -469,9 +522,6 @@ export default {
 				'div',
 				{ class: 'kzsm-fieldset' },
 				errorSlot,
-				record.stockFromParent
-					? alert( { tone: 'info', title: strings.stockFromParentTitle, text: strings.stockFromParentText } )
-					: null,
 				el(
 					'div',
 					{ class: 'kzsm-grid kzsm-grid--2' },

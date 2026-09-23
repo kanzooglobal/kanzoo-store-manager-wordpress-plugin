@@ -24,6 +24,25 @@ defined( 'ABSPATH' ) || exit;
 final class Validator {
 
 	/**
+	 * The lowest stock quantity any screen accepts.
+	 *
+	 * Below zero, because WooCommerce lets stock go negative while backorders
+	 * are allowed, and a stock take that could not record an oversell would be
+	 * a stock take that lies.
+	 */
+	public const STOCK_MIN = -1000000;
+
+	/**
+	 * The highest stock quantity, or low-stock threshold, any screen accepts.
+	 *
+	 * One pair of bounds for the product editor, the variations screen and the
+	 * stock screen. They used to disagree, so a quantity the editor had saved
+	 * could not be saved again from the stock screen, and the only reason given
+	 * was "Please enter a whole number."
+	 */
+	public const STOCK_MAX = 100000000;
+
+	/**
 	 * Errors collected so far, keyed by field.
 	 *
 	 * @var array<string, string>
@@ -160,6 +179,27 @@ final class Validator {
 		}
 
 		return null === $max || $number <= $max;
+	}
+
+	/**
+	 * Whether a value is a stock quantity any screen may save.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	public static function is_stock_quantity( $value ): bool {
+		return self::is_integer_between( $value, self::STOCK_MIN, self::STOCK_MAX );
+	}
+
+	/**
+	 * What to say about a quantity that is not one, naming the range.
+	 */
+	public static function stock_quantity_message(): string {
+		return sprintf(
+			/* translators: 1: the lowest quantity that can be saved, 2: the highest. */
+			__( 'Please enter a whole number from %1$s to %2$s.', 'kanzoo-store-manager' ),
+			number_format_i18n( self::STOCK_MIN ),
+			number_format_i18n( self::STOCK_MAX )
+		);
 	}
 
 	/**

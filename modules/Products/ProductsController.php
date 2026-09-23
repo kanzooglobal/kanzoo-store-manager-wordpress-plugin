@@ -531,7 +531,13 @@ final class ProductsController extends AbstractController {
 		$version   = isset( $submitted['version'] ) ? (string) $submitted['version'] : '';
 		$custom    = $this->submitted_custom_fields( $submitted );
 
-		unset( $submitted['version'], $submitted['customFields'] );
+		/*
+		 * The custom fields stay in what the writer is given. It writes none of
+		 * them, but it needs to know they are part of the save: the version
+		 * token does not cover them, so a save carrying them is held to the
+		 * product's modified time.
+		 */
+		unset( $submitted['version'] );
 
 		$problem = $this->check_before_writing( $submitted, $custom, $product, $version );
 

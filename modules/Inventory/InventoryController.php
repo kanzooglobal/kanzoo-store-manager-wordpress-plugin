@@ -318,9 +318,11 @@ final class InventoryController extends AbstractController {
 			);
 		}
 
-		$saved   = array();
-		$failed  = array();
-		$parents = array();
+		$saved      = array();
+		$failed     = array();
+		$parents    = array();
+		$products   = array();
+		$variations = array();
 
 		foreach ( $items as $item ) {
 			if ( ! is_array( $item ) ) {
@@ -340,6 +342,21 @@ final class InventoryController extends AbstractController {
 				continue;
 			}
 
+			if ( $product instanceof \WC_Product_Variation ) {
+				$variations[] = array( $id, $product, $item );
+			} else {
+				$products[] = array( $id, $product, $item );
+			}
+		}
+
+		/*
+		 * Products before variations. Saving a variation re-syncs its product,
+		 * and that save moves the product's version on; a product counting its
+		 * own stock, taken after one of its variations in the same batch, would
+		 * be refused as changed by somebody else when the change was this
+		 * batch's own. Each group keeps the order it was sent in.
+		 */
+		foreach ( array_merge( $products, $variations ) as list( $id, $product, $item ) ) {
 			$version = isset( $item['version'] ) ? (string) $item['version'] : '';
 
 			try {
@@ -361,7 +378,7 @@ final class InventoryController extends AbstractController {
 				$failed[] = array(
 					'id'      => $id,
 					'code'    => $result->get_error_code(),
-					'message' => $result->get_error_message(),
+					'message' => $this->line_message( $result ),
 				);
 
 				continue;
@@ -400,6 +417,22 @@ final class InventoryController extends AbstractController {
 				'rows'   => $rows,
 			)
 		);
+	}
+
+	/**
+	 * What to tell the person about one line that was not saved.
+	 *
+	 * A refused field carries its reason on the field, under a summary that
+	 * asks the person to check the highlighted fields. A line on this screen
+	 * has no fields to highlight, so the reason itself is what it shows.
+	 *
+	 * @param \WP_Error $error Why the line was not saved.
+	 */
+	private function line_message( \WP_Error $error ): string {
+		$data    = $error->get_error_data();
+		$reasons = is_array( $data ) && isset( $data['fields'] ) && is_array( $data['fields'] ) ? array_values( $data['fields'] ) : array();
+
+		return array() !== $reasons ? (string) $reasons[0] : $error->get_error_message();
 	}
 
 	/**

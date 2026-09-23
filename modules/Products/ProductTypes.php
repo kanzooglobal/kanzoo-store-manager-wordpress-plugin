@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Support\Validator;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -177,6 +179,63 @@ final class ProductTypes {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Why each submitted stock field cannot be written on this item as it
+	 * stands, keyed by field.
+	 *
+	 * A type decides which parts a product has; whether the item counts stock
+	 * right now decides whether a number sent to it means anything. WooCommerce
+	 * clears the quantity, backorder setting and threshold of an item that is
+	 * not counting, on save, and a request that set them would be reported as
+	 * saved while nothing was kept. A variation drawing on its product's stock
+	 * is worse: WooCommerce reports that as counting, so the values are stored
+	 * on the variation — where nothing ever reads them — and the product's own
+	 * figures carry on regardless.
+	 *
+	 * The state checked is the one the save would leave behind, so a request
+	 * that also switches counting on is accepted, and one that switches it off
+	 * cannot hide a quantity behind it.
+	 *
+	 * @param \WC_Product          $product Product or variation.
+	 * @param array<string, mixed> $fields  Submitted stock fields.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function stock_refusals( \WC_Product $product, array $fields ): array {
+		$counts = array_key_exists( 'manageStock', $fields )
+			? Validator::to_bool( $fields['manageStock'] )
+			: true === $product->get_manage_stock();
+
+		if ( $counts ) {
+			return array();
+		}
+
+		$refusals = array();
+
+		if ( $product instanceof \WC_Product_Variation && VariationPresenter::product_counts_stock( $product ) ) {
+			/*
+			 * The threshold is not refused here. WooCommerce keeps a
+			 * variation's own threshold while it draws on the product, and
+			 * reads it first when deciding whether to warn about low stock.
+			 */
+			foreach ( array( 'stockQuantity', 'backorders', 'stockStatus' ) as $key ) {
+				if ( array_key_exists( $key, $fields ) ) {
+					$refusals[ $key ] = __( 'This item\'s stock is counted on the product. Change it there.', 'kanzoo-store-manager' );
+				}
+			}
+
+			return $refusals;
+		}
+
+		foreach ( array( 'stockQuantity', 'backorders', 'lowStockAmount' ) as $key ) {
+			if ( array_key_exists( $key, $fields ) ) {
+				$refusals[ $key ] = __( 'Turn on stock counting for this item first.', 'kanzoo-store-manager' );
+			}
+		}
+
+		return $refusals;
 	}
 
 	/**

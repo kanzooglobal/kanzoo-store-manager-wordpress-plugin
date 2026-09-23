@@ -190,6 +190,7 @@ final class Strings {
 			'importDone'                  => __( '%s products updated from the spreadsheet.', 'kanzoo-store-manager' ),
 			'importNothingToDoTitle'      => __( 'Nothing to change', 'kanzoo-store-manager' ),
 			'importNothingToDoText'       => __( 'Every product in that file already matches what the shop holds.', 'kanzoo-store-manager' ),
+			'importClose'                 => __( 'Close', 'kanzoo-store-manager' ),
 			/* translators: 1: first row number, 2: last row number, 3: total number of products. */
 			'showingRange'                => __( 'Showing %1$s to %2$s of %3$s', 'kanzoo-store-manager' ),
 			'pagination'                  => __( 'Pagination', 'kanzoo-store-manager' ),
@@ -338,7 +339,7 @@ final class Strings {
 			'variationDescriptionHelp'    => __( 'Shown to customers when they choose this combination.', 'kanzoo-store-manager' ),
 			'usesMainPhoto'               => __( 'Uses the product’s main photo', 'kanzoo-store-manager' ),
 			'stockFromParentTitle'        => __( 'Stock is counted on the product', 'kanzoo-store-manager' ),
-			'stockFromParentText'         => __( 'This variation draws on the product’s own stock, so a number set here would be ignored.', 'kanzoo-store-manager' ),
+			'stockFromParentText'         => __( 'This variation sells from the product’s own stock. Change the number on the product, or count stock for this variation to give it a number of its own.', 'kanzoo-store-manager' ),
 			'trackStock'                  => __( 'Count stock for this variation', 'kanzoo-store-manager' ),
 			'trackStockHelp'              => __( 'Turn this on to keep a number that goes down as customers buy.', 'kanzoo-store-manager' ),
 			'backToProduct'               => __( 'Back to the product', 'kanzoo-store-manager' ),
@@ -367,6 +368,10 @@ final class Strings {
 			'stockPartlySavedText'        => __( '%1$s saved. %2$s could not be, and each one says why. Your typing on those lines has been kept.', 'kanzoo-store-manager' ),
 			'discardChanges'              => __( 'Discard', 'kanzoo-store-manager' ),
 			'stockLivesOnVariations'      => __( 'Stock is kept on each variation below.', 'kanzoo-store-manager' ),
+			'stockNoVariations'           => __( 'This product has no variations yet, so there is no stock to count.', 'kanzoo-store-manager' ),
+			'stockSoldElsewhere'          => __( 'Sold on another website, so there is no stock to keep here.', 'kanzoo-store-manager' ),
+			'stockOnGroupedProducts'      => __( 'Stock is kept on each product in this group.', 'kanzoo-store-manager' ),
+			'stockNotKept'                => __( 'This product does not keep stock of its own.', 'kanzoo-store-manager' ),
 			'stockCountedOnProduct'       => __( 'Counted on the product, not here.', 'kanzoo-store-manager' ),
 			/* translators: %s: the product or variation name. */
 			'stockForItem'                => __( 'Quantity in stock for %s', 'kanzoo-store-manager' ),
