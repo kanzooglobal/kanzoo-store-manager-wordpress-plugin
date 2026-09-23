@@ -147,7 +147,7 @@ function isShown( conditional, valueOf ) {
  * @param {Function} onChange Called with (key, value) whenever a field changes.
  * @param {Object}   options  `idPrefix`, defaulting to `kzsm-cf-`.
  *
- * @return {{sections: Array, controls: Object, values: Object, isHidden: Function}} Rendered state.
+ * @return {{sections: Array, controls: Object, values: Object, isHidden: Function, show: Function}} Rendered state.
  */
 export function buildCustomFields( context, record, onChange, options = {} ) {
 	const { strings } = context;

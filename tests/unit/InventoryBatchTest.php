@@ -156,6 +156,31 @@ final class InventoryBatchTest extends TestCase {
 	}
 
 	/**
+	 * Somebody who may not change a product is told that, not that it is in
+	 * the trash: what is in the trash is not theirs to learn.
+	 */
+	public function test_permission_is_asked_before_the_trash_is_mentioned(): void {
+		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products' );
+
+		$product = new \WC_Product_Simple( 42 );
+
+		$product->seed( 'status', 'trash' );
+		$product->seed( 'manage_stock', true );
+		WC_Test_State::$products[42] = $product;
+
+		$data = $this->batch(
+			array(
+				array(
+					'id'            => 42,
+					'stockQuantity' => '3',
+				),
+			)
+		);
+
+		$this->assertSame( 'kzsm_cannot_edit', $data['failed'][0]['code'] ?? '' );
+	}
+
+	/**
 	 * Send a batch and return the response's data.
 	 *
 	 * @param array<int, array<string, mixed>> $items Lines.
