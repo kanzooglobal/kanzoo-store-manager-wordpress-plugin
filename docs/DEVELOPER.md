@@ -267,10 +267,10 @@ save, checked whole":
 
 | Code | Status | When |
 | --- | --- | --- |
-| `kzsm_saved_not_shown` | 500 | The change was made, but building the answer failed, for example because another plugin's filter threw inside a presenter. The client should ask for a reload rather than a retry: a repeated order note emails the customer twice. Used after an order status change, an order note, and creating or saving a coupon. |
-| `kzsm_order_status_refused` | 422 | WooCommerce did not accept a status change. The order is unchanged, and WooCommerce has added a note to it saying why. |
-| `kzsm_order_not_found` | 404 | Not new, but it now also answers for a trashed order and a checkout draft. |
-| `kzsm_upload_too_large` | 400 | The upload was larger than the server accepts or the field allows. The message names the limit. |
+| `kzsm_saved_not_shown` | 500 | The change was made, but building the answer failed, for example because another plugin's filter threw inside a presenter. The client should treat it as saved and read the object again rather than retry: a repeated order note emails the customer twice. Used after an order status change, an order note, and creating or saving a coupon; the portal's order and coupon screens handle it that way. |
+| `kzsm_order_status_refused` | 422 | The order kept its status: WooCommerce or a plugin refused the change. WooCommerce has added a note to the order saying why, and it may already have run the status-change hooks, adjusting stock or emailing the customer. |
+| `kzsm_order_not_found` | 404 | Not new, but it now also answers for an order in any status the lists do not show: trashed, a checkout draft, the `auto-draft` wp-admin leaves behind, or a status whose plugin has gone. |
+| `kzsm_upload_too_large` | 400 | The upload was larger than the server accepts or the field allows, including a body so large that PHP discarded it before WordPress saw it. The message names the limit. |
 | `kzsm_upload_wrong_type` | 400 | The file's name or content is not a type this kind of upload accepts. |
 | `kzsm_upload_failed` | 400 | WordPress could not store the file for a reason the person cannot fix, or the upload did not fully arrive. |
 | `kzsm_product_not_copyable` | 422 | Only simple products can be duplicated here. |
@@ -502,10 +502,11 @@ does not count as unsaved work. It reads the inputs the server will read: a fiel
 that is itself hidden counts as its stored value, since it will not be sent, and
 the rules are worked out again until nothing changes; values are compared
 trimmed; patterns match case-blind and Unicode-aware (`iu`), as the server's do.
-But the browser is not the authority.
-`FieldValues` works out again which fields are hidden, from the values the save
-would leave behind: what was sent, where it will be written, and what is stored
-for everything else. A hidden field is neither required nor written, so a request
+
+But the browser is not the authority. `FieldValues` works out again which fields
+are hidden, from the values the save would leave behind: what was sent, where it
+will be written, and what is stored for everything else. A hidden field is
+neither required nor written, so a request
 that sends an empty value for one cannot delete what it holds. That mirrors ACF,
 which leaves a hidden field's value alone when a post is saved.
 
@@ -544,7 +545,9 @@ is set; see "How a value gets in and out".
 
 `buildCustomFields( context, record, onChange, options )` in
 `assets/js/views/custom-fields.js` draws the sections from that payload and
-returns `{ sections, controls, values, isHidden }`. `options.idPrefix`, default
+returns `{ sections, controls, values, isHidden, show }`; `show( key, value )`
+puts a value the store now holds in a field's box after a save (see "How a value
+gets in and out"). `options.idPrefix`, default
 `kzsm-cf-`, starts the id of every control, label and field it draws. A screen
 that shows the same fields more than once has to give each set its own prefix:
 the variations screen passes `kzsm-v<id>-cf-`. With one prefix for every
@@ -642,8 +645,8 @@ defaults before any filter. `Settings::all()` is that plus the
 `kanzoo_store_manager_settings` filter, and it is what everything at runtime
 reads. Saving from `all()` wrote whatever a filter added into the stored option on
 the next save of any tab, so a field row added through the filter outlived the
-code that added it. The General, Branding, Access and Extra fields tabs also draw
-their forms from `stored()`.
+code that added it. Every tab with a form, Modules included, also draws that
+form from `stored()`.
 
 ### ACF integration
 
@@ -725,8 +728,9 @@ rule about a field it is not showing (one nobody approved, or a type the portal
 cannot edit) is decided on the server, against the value stored on this product,
 or the field's default when nothing is stored, as ACF reads it, and only the
 outcome is kept. A product being created reads the default too, so its form
-offers exactly the fields the created product will have. The value itself never goes to the browser, and
-since the portal cannot change it, the outcome holds while the product is open.
+offers exactly the fields the created product will have. The value itself never
+goes to the browser, and since the portal cannot change it, the outcome holds
+while the product is open.
 A field whose rules can never hold for this product is not offered at all. Rules
 the portal cannot follow leave the field always shown: an operator it does not
 know, a pattern that does not compile, or a field this product does not have.
@@ -777,6 +781,24 @@ fields out and sets `customFieldsUnavailable`, and the editor shows a short
 notice. A fatal error at that point would report a save that succeeded as a
 failure, and a retried create would make a second product. Leaving the fields
 out cannot cause a write: the editor only sends fields it was given.
+
+When that happens in answer to a save, the product editor and the variation rows
+keep each custom field at what is known of it: the value this save sent, if it
+sent one, and otherwise what it held before. They say the save went through but
+the extra details could not be read back and may not show what is stored, and ask
+for a reload before they are changed again (`customFieldsNotReadBack`). Taking
+the missing values as empty would mark the screen unsaved straight after "Product
+saved." and send every filled-in field again with the next save of anything.
+
+After a save that could read them back, the editors adopt what the store kept as
+each field's value and call `show( key, value )`, which `buildCustomFields()`
+returns, to put it in the box. That happens only where the stored value differs
+from what is on screen and nothing was typed in that field during the save. A
+value changed in wp-admin, which a price save here does not touch, then shows,
+rather than the box still offering the old value for somebody to type over.
+`show()` redraws a box that holds one value: a text box, a drop-down, a date, a
+switch. Photos, files, lists and formatted text keep what they show; their value
+is still adopted.
 
 ### Coupons, and the code that is not unique
 
@@ -830,8 +852,13 @@ date"). The editor asks for the last day the coupon works, so `CouponExpiry`
 translates at the boundary, in both directions:
 
 - `to_stored()` stores the start of the day after the last day, on the store's
-  clock. It is worked out as a calendar day, not by adding 86,400 seconds, so a
-  day the clocks change is still a whole day.
+  clock. The following day's date is found on a UTC calendar, which has no clock
+  changes, and only its midnight is placed in the store's timezone, so a day the
+  clocks change is still a whole day. Where the clocks go forward at midnight,
+  as in Chile, Lebanon or Cuba, that midnight does not exist and PHP moves it to
+  one o'clock. Placed first and then moved on by a day, it kept the one o'clock:
+  the coupon worked an hour into the next day, and the editor showed that day as
+  its last.
 - `to_last_day()` shows the day on which the stored moment falls, less a second.
   A coupon stopping at midnight shows the day before. A moment part-way through a
   day, which the WooCommerce API can store, shows that day, because the coupon
@@ -867,14 +894,20 @@ engines:
   implement `query()` and return the same `{orders, total}` shape.
 - With a search, ids first. On the posts engine that is `search_orders()` on the
   order data store, declared in `WC_Order_Data_Store_Interface`, and the only
-  search there that reads an order's details. On the order tables,
+  search there that reads an order's details. It has no order of its own and
+  returns ids as its queries found them, often oldest first, so the portal sorts
+  them highest first before the cap: post ids only grow, so the orders kept are
+  the most recent. On the order tables,
   `OrdersTableDataStore::search_orders()` is only `wc_get_orders()` with a search
   term and no limit, so it returns WooCommerce's default page of ten: a search
   that matched twenty-five orders showed ten and did not say it had stopped. There
   the portal makes that query itself, with `'return' => 'ids'`, a limit of
   `OrderQuery::MAX_SEARCH_RESULTS + 1` (501) and newest first, so it can tell a
   complete search from a cut-off one and what falls past the cap is the oldest.
-  It then runs WooCommerce's own `woocommerce_cot_shop_order_search_results`
+  The query also carries the list's statuses and the date range asked for, so
+  the cap counts only orders the list could show: a common word narrowed to "On
+  hold" finds the on-hold matches, however many newer orders in other statuses
+  match the word. It then runs WooCommerce's own `woocommerce_cot_shop_order_search_results`
   filter over the ids, as `search_orders()` does, so a plugin that adds matches
   to an order search still adds them. Which engine is in use is asked of
   `OrderUtil::custom_orders_table_usage_is_enabled()`, guarded with
@@ -883,7 +916,10 @@ engines:
 A search returns ids and nothing else, so filtering, ordering and paging happen
 in PHP. That is why searching is capped at 500, and `meta.truncated` (with
 `meta.searchCap`) says when it hit the cap rather than serving a count that
-quietly stops there.
+quietly stops there. The status and date filters are applied in PHP as well, for
+the posts engine and for ids a plugin adds through WooCommerce's filter. On the
+posts engine they are applied after the cap, so a narrowed search there still
+considers only the newest 500 matches for the word.
 
 **Which orders are listed.** `OrderQuery::HIDDEN_STATUSES` is `trash` and
 `checkout-draft`. A trashed order is on its way out, and a checkout draft is a
@@ -894,6 +930,14 @@ engine's default, because the defaults differ: the posts engine's includes
 checkout drafts. The Orders screen, its search, the dashboard's recent orders and
 a customer's order list all use it, so no row opens to "not found". The status
 filter in `/orders/options` does not offer either status.
+
+The same list decides which orders open. An order whose status is not in
+`listed_statuses()` answers 404, whether it is trashed, a checkout draft, the
+`auto-draft` wp-admin leaves when somebody starts a new order and walks away, or
+an order left in a status whose plugin has gone. Without that, a request without
+a version token could move an `auto-draft` to processing and fire WooCommerce's
+new-order email and stock hooks for an order nobody placed. A status a plugin
+registers is in the list, so its orders still open.
 
 `WC_Order_Query` has no `search` argument, the same trap `wc_get_products()`
 has. Passing one does nothing and returns everything.
@@ -906,7 +950,7 @@ plainly has permission — and only on the engine that is harder to test.
 through `permission_for_object()`, so the `kanzoo_store_manager_can` filter sees
 which order is being read or changed. Object validity is enforced separately:
 the order must load, be of type `shop_order`, which also stops an id reaching a
-refund, and not be trashed or a checkout draft. Anything else is the same 404
+refund, and be in a status the lists show. Anything else is the same 404
 `kzsm_order_not_found` as a missing order, so a crafted request cannot move a
 trashed order or a draft to processing.
 
@@ -935,18 +979,33 @@ the stock, sends the email and writes the order's own history; setting the
 property quietly would change the label and nothing else, which looks like it
 worked.
 
-`update_status()` catches any exception thrown while it saves, typically a plugin
-refusing the change from a save hook. It logs it, adds an "Update status event
-failed" note to the order and returns false with the status unchanged. Nothing
-reaches the writer's `catch`, so `OrderWriter` reads the return value: false is a
-422 `kzsm_order_status_refused` saying the order was left as it was and that its
-note says why. It is not a 409, which the order screen titles as somebody else's
-change.
+`update_status()`'s answer cannot be trusted to say whether the change was
+stored. It answers false only when something throws outside the save, such as a
+handler of the manual status-change action. An exception from the save itself,
+from a plugin refusing the change in a save hook or from the database, is caught
+inside WooCommerce's own `save()`: it adds an "Error saving order" note, fires the
+status-change hooks anyway, and `update_status()` answers true, with the copy in
+hand carrying the new status although nothing was stored. So `OrderWriter`
+records the status before the change and reads the order back afterwards. False,
+or a stored status still the same as before, is a 422
+`kzsm_order_status_refused`. It compares with the old status, not the one asked
+for, because a store that moves an order on from a status hook, processing
+straight to completed, did accept the change. The message says the order kept its
+status, that its note says why, and that the store may already have adjusted
+stock or emailed the customer, since WooCommerce fires those hooks before anyone
+can know the save failed. It is not a 409, which the order screen titles as
+somebody else's change.
 
 After a status change or a note, the order is read back to answer. If that read
 throws, the change has already been made, so the answer is
 `kzsm_saved_not_shown`, not an error inviting a retry: trying a customer note
-again would email the customer twice.
+again would email the customer twice. The order screen then reads the order
+again itself. If that works it shows the order and says "Order updated." or
+"Note added."; if not, the server's message stays on the page as a notice rather
+than an error. After a note the box is emptied and "send to customer" unticked
+either way, so nothing is left to send twice. The coupon editor treats the same
+answer as saved too: it reads an edited coupon afresh, and after a create it goes
+to the list, since the answer does not carry the new coupon's id.
 
 ### Stock
 
@@ -1061,25 +1120,62 @@ Every field this writer sets is a stock field, and a sale moves stock:
 A stock take that silently undoes three sales made while the tablet was open is
 worse than one that asks the person to look again.
 
-`POST /inventory/batch` saves products before variations, each group in the order
-it was sent. Saving a variation re-syncs, and so saves, its product, which moves
-the product's version on; a product counting its own stock, taken after one of its
-variations in the same batch, would otherwise be refused as changed by somebody
-else. A refused line's `message` is the reason given against its field, not "check
-the highlighted fields", which a stock line has none of. The answer's `rows` are
-the fresh records of every product a saved line belongs to. The screen takes
-those on, for the lines that saved and the untouched lines beside them, so the
-next change to one is not refused as somebody else's. Refused lines keep their
-old version.
+`InventoryWriter::update()` reads the product or variation back after saving it,
+as the product editor's writer does. WooCommerce writes the new modified time to
+the database, not to the object it saved, so a version taken from that object
+would refuse the next save as somebody else's change. `PATCH /inventory/{id}`
+answers with that fresh record.
+
+Both stock routes refuse a trashed product, and a variation whose product is in
+the trash, with 404 `kzsm_product_not_found`, as the product and variation routes
+do. Nothing lists them, and a stock count is no reason to change one.
+
+`POST /inventory/batch` takes at most 100 items and saves products before
+variations, each group in the order it was sent. Saving a variation re-syncs, and
+so saves, its product, which moves the product's version on; a product counting
+its own stock, taken after one of its variations in the same batch, would
+otherwise be refused as changed by somebody else. A refused line's `message` is
+the reason given against its field, not "check the highlighted fields", which a
+stock line has none of. The answer's `rows` are the fresh records of every
+product a saved line belongs to. The screen takes those on, for the lines that
+saved and the untouched lines beside them, so the next change to one is not
+refused as somebody else's.
 
 The screen keeps the lines waiting to be saved across searches, filters, sorts
 and pages. A stock take is done by searching for one label code after another,
 and each search used to throw away the count typed before it. A line that comes
 back into view shows what was typed, still waiting, and keeps the version it was
 typed against, so a sale in between still stops the save. The save bar counts
-every line waiting, shown or not, and saves them together. Only Discard and a
-completed save empty the list. Leaving the screen with lines waiting asks first,
-and closing the tab brings up the browser's own warning.
+every line waiting, shown or not, and one press saves them all. Only Discard and
+a completed save empty the list. Leaving the screen with lines waiting asks
+first, and closing the tab brings up the browser's own warning.
+
+Kept that way, a stock take easily passes a hundred lines, so `inventory.js`
+sends them in requests of at most 100 (`BATCH_LIMIT`, matching the server's
+cap), one after another, and puts the answers together before reporting. Every
+product line goes before any variation line across the requests, for the same
+reason the server orders them within one; each waiting line records its product
+to make that possible. If a later request fails, what the earlier ones saved is
+taken off the list and reported, and the rest keep waiting with the reason shown.
+
+A waiting line carries its state with it wherever it is drawn:
+
+- **Refused.** The refusal, code and message, stays with the line and is shown
+  whenever it is drawn, and the summary above the save bar names each refused
+  line with its reason, a variation with its product. A line refused as
+  `kzsm_stock_conflict` that is drawn again from fresh data says "In the store
+  now: 9" beside the count that was typed, and its next save is made against that
+  fresh version, so the person has seen the current number before saving over
+  it. A line on screen when it was refused keeps its old version until it is
+  drawn again, so saving it unseen is refused again.
+- **Retyped during its own save.** It takes the version that save left, from the
+  rows sent back, and is compared with the number the save stored. Otherwise the
+  save it was part of moved the version on, and every later save of the line was
+  refused as somebody else's.
+- **No longer applies.** A line that, drawn again, can no longer be changed from
+  here, has switched between counting and not counting, or already matches what
+  the store holds, stops waiting rather than being sent and refused, or ignored,
+  on every save.
 
 **Importing stock from a spreadsheet.** A quantity in the file is the number to
 hold, not a change to it, so a sale made between the preview and "Make these
@@ -1088,7 +1184,10 @@ changes" would be written over. The screen sends each row back with
 `ProductExport` leaves a row alone, saying so, when the stock is no longer that
 number. That includes a row whose preview showed no stock change, where a sale
 since would make one. A row sent without `previewed` is applied as before, as a
-save without a version token is elsewhere. When the apply refuses a row the
+save without a version token is elsewhere. A row that loses more than one column,
+say a quantity for a product that is not counting stock and a price for one whose
+price lives on its variations, gets a note naming every reason, each said once.
+When the apply refuses a row the
 preview had not, the dialog stays open, with a Close button, so the refusal is
 seen. A variation's code is reported as belonging to one option of a product, with
 where its stock is changed, rather than as unknown. And the product's name is set
@@ -1164,8 +1263,8 @@ own message.
 `imageId` and `galleryIds` join the product's managed fields and carry ids;
 `image` and `gallery` carry the rendered records the editor draws. Keeping the
 two apart is what preserves the client's diff — a record it renders is not a
-field it writes — and every submitted id is checked to be an image the person can
-actually see, because attachment ids are sequential and not secret.
+field it writes — and every submitted id is checked to be an image the person may
+use, because attachment ids are sequential and not secret.
 
 `includes/Media/` holds the library query, the upload handler and the endpoints.
 There is no delete endpoint: the library is shared with the rest of the site, so
@@ -1185,9 +1284,27 @@ administrators. A file field's own `mimeTypes` narrows the list further, and can
 never widen it.
 
 A chosen file is checked in `validate_file_ids()` for being an attachment, being
-readable by the person (`read_post`, asked first, so a file somebody may not see
-is not described), having an extension and a stored type that are both on the
-list, and being no larger than the field's `maxSize`.
+one the person may use (asked first, so a file somebody may not see is not
+described), having an extension and a stored type that are both on the list, and
+being no larger than the field's `maxSize`.
+
+**Which files a person may use.** `MediaLibrary::may_use()` answers for the
+picker's listing, `validate_ids()` and `validate_file_ids()` alike: `read_post`
+on the attachment, or else the attachment was uploaded to a product, or to a
+variation of one, that the person may edit (`products.edit` through
+`Permissions`, so the `kanzoo_store_manager_can` filter still has its say).
+`read_post` alone was not enough. WordPress gives an uploaded file the status of
+the post it was uploaded to, so a photo an administrator added to a draft product
+is as private as the draft, and reading somebody else's needs `edit_others_posts`
+or `read_private_posts`, which the Store Manager role does not have. Such a draft
+could be opened but never finished: adding one photo sends the whole gallery,
+and the save was refused. A file uploaded to somebody else's unpublished page or
+post is still refused.
+
+A file field's picker lists every type the field takes, images included, because
+a file field accepts images and has no photo picker to fall back on. A field
+whose types the site refuses altogether lists nothing, since an empty type list
+would ask the query for everything.
 
 **Uploads.** `MediaUploader::handle()` checks `upload_files`, then reads PHP's own
 upload error code, the size against `wp_max_upload_size()` and the field's limit,
@@ -1200,13 +1317,28 @@ says afterwards is read for size first and type second, and anything else is the
 plain "could not be saved". Every upload failure used to be reported as "not an
 image", because WordPress gives them all one error code.
 
+Two failures happen before PHP's upload code is set at all. A request body larger
+than `post_max_size` is thrown away by PHP, file and form together, so the
+endpoint finds no file. When the length the browser declared for the body is over
+that limit, `upload_media()` answers `kzsm_upload_too_large` ("That file is too
+large. The most this store accepts is 8 MB.", sized from `wp_max_upload_size()`)
+rather than "No file was received". The wording is neutral, because the kind of
+upload went with the rest of the form. And a web server in front of PHP, such as
+nginx with its `client_max_body_size`, can refuse the upload with a 413 and a page
+of its own before PHP runs; `media-picker.js` turns a 413 into "That file is too
+large for this store to accept. Please choose a smaller one." for the photo
+picker and for file fields alike.
+
 **Who sees and describes what.** The picker lists every photo in the library to
 somebody who may edit everybody's products (`edit_others_products` or
 `edit_others_posts`), because product photos are usually uploaded by whoever set
 the shop up and the save path already accepts any photo the person may see.
 Anyone else sees their own uploads. The list is read-only, and it leaves out any
-upload the person may not `read_post`, which the query alone does not guarantee.
-Describing a photo is checked photo by photo, with `media.edit`.
+upload `may_use()` refuses, which the query alone does not guarantee. The total
+it reports still comes from the query, so it can count somebody else's uploads to
+unpublished pages or posts that are not listed; counting those exactly would mean
+loading the whole library on every page. Describing a photo is checked photo by
+photo, with `media.edit`.
 
 ### The stylesheet's one rule about specificity
 
@@ -1535,6 +1667,18 @@ what each covers. `VersionToken::permits()` decides:
 
 The stock screen stays strict, as every field it writes is a stock field.
 
+Two things keep the token honest after a save. The data store writes the new
+modified time to the database but not to the object it saved, so every writer,
+products, variations and stock alike, reads the object back before its version
+is taken; a version from the saved object still carried the old time, and the
+next save on that screen was refused as somebody else's. And a save that carries
+custom fields and nothing else still saves the product or variation through
+WooCommerce. Custom fields are post meta, which leaves the modified time alone, so
+without that save the version did not move, and a second screen holding the same
+version wrote its own values over the first without a word. The data store writes
+nothing but the modified time for a save with no changes, so no stored value is
+rewritten.
+
 ### The kind of product
 
 A product's type is chosen once, when it is created, and never again.
@@ -1596,10 +1740,21 @@ the delete fails, it is kept as a draft and the answer is
 `kzsm_product_kept_as_draft` with `productId`, and the editor opens that draft
 rather than leaving a form that would create a second one.
 
+An undone create takes its tags with it. WordPress takes a deleted product's
+tags off it but never deletes a tag, even one nothing uses, so a tag typed for a
+product that was never made stayed in the store's suggestions for good.
+`ProductWriter` remembers, per product id, the tags each create made, and
+`discard_created()` deletes the product and then those tags. A tag that already
+existed, or that another create made, is left alone. A product kept as a draft
+keeps its tags, since it still uses them; and once the product is gone, a tag
+that cannot be removed is logged rather than turning the answer into "kept as a
+draft".
+
 For an **update**, the custom fields are written first, because they are the
 part that can be undone: a product save fires every plugin's hooks and cannot
 be taken back, a field value can. If the product then fails to save, the custom
-fields are put back. The answer is either the saved product or an error, and
+fields are put back, including on a save of custom fields alone, which saves the
+product too (see "A sale saves the product"). The answer is either the saved product or an error, and
 the error means nothing changed: `kzsm_product_not_saved` for custom fields that
 could not be stored. Tags a failed save had created are removed again.
 Variations follow the same order, with `kzsm_variation_not_created` and
@@ -1610,9 +1765,9 @@ sets from `AttributePresenter::version()`. The list replaces what is stored, so
 a list read before somebody else added a set would delete it; a mismatch is
 refused with 409 `kzsm_attributes_conflict`.
 
-Trashed products are not found by any of these routes. WordPress would let a
-save publish one straight out of the trash, skipping `wp_untrash_post()`, which
-is what restores a product's variations with it.
+Trashed products are not found by any of these routes, nor by the stock routes.
+WordPress would let a save publish one straight out of the trash, skipping
+`wp_untrash_post()`, which is what restores a product's variations with it.
 
 ### Partial updates
 
@@ -1634,6 +1789,20 @@ and destroy the distinction.
 The client cooperates by diffing against the record it loaded and sending only
 what changed, so a save that moved the sale price sends the sale price and
 nothing else. Both halves are enforced independently.
+
+The fields stay editable while a save runs, so the editor remembers what it
+sent. When the answer arrives, a field changed again in the meantime keeps its
+new value and still counts as a change; every other field adopts what the store
+kept. Where the store kept something other than what was sent, the box shows it:
+text boxes and lists take the stored value, the stock-counting and
+sold-individually switches are set (with the stock controls shown or hidden to
+match), the category boxes are ticked as the product was filed, and the tag chips
+are redrawn. Otherwise a sale let through by a price save left the stock box at
+12 while the store and the version said 11, and a delivery of five typed as 17
+was saved over the sale on a version with no reason to object. A list that does
+not offer the stored value is left alone rather than blanked. The descriptions
+are not redrawn: their editor keeps a copy of its own, and the store only takes
+out markup it will not keep.
 
 ### WooCommerce behaviours the editor does not fight
 
@@ -1796,8 +1965,9 @@ nothing else. Both halves are enforced independently.
 - **Conditional logic follows ACF's operators and nothing else.** A rule with an
   operator outside ACF's nine, or one that names a field this product does not
   have, leaves the field always shown rather than guessed at. A rule about a
-  field the portal does not show is decided from its stored value when the
-  product is opened, and holds until it is opened again.
+  field the portal does not show is decided from its stored value, or its
+  default when nothing is stored, when the product is opened, and holds until it
+  is opened again.
 - **Custom field sections come from a short list.** An administrator places each
   field in Product Details or Additional Information, and an ACF field may also
   stay in its own group's section. New sections come from the

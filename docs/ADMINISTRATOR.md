@@ -195,8 +195,9 @@ things the portal does:
 
 A field that is hidden is not required, and saving the product leaves whatever
 it holds exactly as it was, as ACF does. When a rule depends on a field you
-have not switched on, the portal checks the product's stored value for it and
-decides then; that value itself is never shown to your team.
+have not switched on, the portal checks the product's stored value for it, or
+the field's default in ACF when nothing is stored yet, and decides then; that
+value itself is never shown to your team.
 
 A field nobody has reviewed yet is marked **New**, and the dashboard, the
 Plugins screen and this settings page say how many are waiting. That is how a
@@ -286,9 +287,11 @@ are never saved into it, so they stop appearing when that code is removed.
 #### What your team sees in extra fields
 
 - **Files.** A file field takes a document — a care sheet, a manual, a
-  certificate. Your team can upload one, replace it, remove it, or choose one
-  already in your library. The product shows the file's name, what kind of file
-  it is and its size, with a link to open it.
+  certificate — or a picture, if the field accepts pictures. Your team can
+  upload one, replace it, remove it, or choose one already in your library; the
+  list to choose from shows every kind of file the field takes, pictures
+  included. The product shows the file's name, what kind of file it is and its
+  size, with a link to open it.
 - **Which files are accepted.** The kinds of file your site already accepts,
   narrowed to the kinds an ACF file field lists, and no larger than its maximum
   size. Some kinds are never accepted, even on a site that lets administrators
@@ -297,7 +300,10 @@ are never saved into it, so they stop appearing when that code is removed.
   could run there.
 - **When an upload is refused**, the message says why: the file is too large
   (and what the limit is), it is not a kind this field takes, or it could not be
-  saved.
+  saved. A file too large for your server is called too large even when the
+  server throws it away before the store sees it, or when the web server in
+  front of your site refuses it; before, both read as "No file was received" or
+  "Something went wrong".
 - **Galleries** can be put in order with earlier and later buttons. An ACF
   gallery's smallest and largest number of photos apply, the smallest even when
   somebody empties it. In the portal a gallery never holds more than 100 photos.
@@ -403,6 +409,17 @@ Some things follow from that and are worth knowing before you see them:
   been saved, so it is never on sale unfinished. The bar at the foot of the
   editor says *Saving…* while it works and *Not saved* if it could not, and what
   was typed stays on the form to try again.
+- **After a save, the form shows what the store kept.** If the store holds
+  something other than what was sent, the form shows the store's value: the stock
+  after a sale that happened while the product was open, the default category
+  when every category was unticked, or a text or choice in an extra detail that
+  somebody changed in the WordPress admin meanwhile. Anything typed while the
+  save was on its way is kept as typed. So nobody types a new count on top of a
+  number the shop no longer holds.
+- **If the extra details cannot be read back** after a save, which can happen
+  when another plugin fails, the form says the save went through but the extra
+  details may not show what is stored, and asks for a reload before they are
+  changed again. The next save of anything else leaves them alone.
 - **A product with variations** has no price of its own; its price and its
   availability come from its variations, so the product page does not offer
   them, and nothing else in the portal will store one on it either.
@@ -424,9 +441,9 @@ Some things follow from that and are worth knowing before you see them:
 - **Turning off "count stock for this product"** clears the stored quantity.
   Again, WooCommerce's behaviour; the portal says so on the screen.
 - **If two people edit the same product**, the second one to save is told rather
-  than silently overwriting the first. The same goes for a product's option
-  sets: a screen opened before somebody else added one cannot remove it by
-  saving.
+  than silently overwriting the first, even when both change only extra details.
+  The same goes for a product's option sets: a screen opened before somebody else
+  added one cannot remove it by saving.
 - **A sale while somebody is editing** does not stop them saving a new price or
   description. Two saves are still refused, with a request to reload: a stock
   change made from a screen opened before the sale, because that number would
@@ -455,6 +472,11 @@ A code that belongs to one option of a product — a size or a colour — is
 reported as such, with a note that its stock is changed on the Inventory screen
 or the product's variations. And a code for a product your team is not allowed
 to change says so without showing the product's name.
+
+When part of a row is left out, the row says why, and when several parts are
+left out it gives every reason: a stock count for a product that is not counting
+stock, say, and a price for one whose prices are set on its variations. A count
+left out is never passed over in silence.
 
 WooCommerce's own importer in wp-admin still does the rest — creating products,
 deleting them, rewriting descriptions, moving images — and that is on purpose.
@@ -527,23 +549,35 @@ of.
 There is a Print button. The printed page drops the navigation, the buttons and
 the screen's own chrome, so an order prints as a packing slip.
 
-Two kinds of order are never listed, searched, offered as a filter or opened:
-orders in the trash, and checkout drafts, which are baskets your checkout is
-still filling in rather than orders anybody placed. The same goes for the
-dashboard's recent orders and a customer's list of orders, so nothing your team
-is shown opens to "not found". Restore a trashed order in the WordPress admin.
+Some orders are never listed, searched, offered as a filter or opened: orders in
+the trash; checkout drafts, which are baskets your checkout is still filling in
+rather than orders anybody placed; an order somebody started in the WordPress
+admin and never finished; and an order left in a status that belonged to a plugin
+you have since removed. The same goes for the dashboard's recent orders and a
+customer's list of orders, so nothing your team is shown opens to "not found".
+Restore a trashed order in the WordPress admin. An order in a status another
+plugin adds, and that is still running, opens as usual.
 
-A search finds every matching order, up to 500. Past that the screen says it has
-stopped, and asks for something narrower.
+A search finds every matching order, up to 500, keeping the newest when there are
+more. Past that the screen says it has stopped, and asks for something narrower.
+With High-Performance Order Storage on, a search narrowed to a status or to dates
+looks only among those orders, so a common word narrowed to *On hold* still finds
+the on-hold ones.
 
-Two messages are worth recognising:
+Two situations are worth recognising:
 
-- **"Your store did not accept that change, so the order was left as it
-  was."** Another plugin on your site refused the new status. The order's history
-  has a note from WooCommerce saying why.
-- **"Your change was saved, but this page could not show it."** The change
-  happened; reload the page to see it rather than making it again. A note sent to
-  a customer twice would email them twice.
+- **"Your store did not accept that change, so the order kept its status."**
+  Your store, usually another plugin on your site, refused the new status. The
+  order's history has a note from WooCommerce saying why. WooCommerce may already
+  have adjusted stock or emailed the customer before the refusal, so check the
+  order before trying again.
+- **A change that was saved but could not be shown.** Occasionally a change
+  goes through and only showing it afterwards fails. The order screen then loads
+  the order again itself and says *Order updated.* or *Note added.*; a note's box
+  is emptied either way, so the same note cannot be sent twice. If even that
+  fails, the screen says the change was saved and asks for a reload, rather than
+  inviting your team to make it again. The coupon screen does the same: it says
+  the coupon was saved and opens it, or for a new coupon goes to the list.
 
 Your team cannot change what was bought or what it cost. An order is a record of
 something that already happened, and the portal treats it that way.
@@ -596,17 +630,26 @@ twice.
 
 A stock take is usually done by searching for one label code after another, so
 the counts typed so far are kept while your team searches, filters or turns the
-page. The bar counts every line waiting, whether it is on screen or not. Only
-Discard or a completed save empties it. Leaving the screen with lines waiting
-asks first, and closing the browser tab brings up the browser's own warning.
+page. The bar counts every line waiting, whether it is on screen or not, and one
+press saves them all, however many there are. Only Discard or a completed save
+empties it. Leaving the screen with lines waiting asks first, and closing the
+browser tab brings up the browser's own warning. A line whose count the store
+already holds, or that can no longer be changed from here, stops waiting on its
+own.
 
 Two things it will not do. It reaches nothing but stock — a price or a name
 cannot be changed from there, which matters on a screen used one-handed on a
 shop floor. And it refuses any line whose item sold while the screen was open,
 because a stock take that silently undid three sales would be worse than one
 that asks your team to look again. That refusal is per line: the rest of the
-shelf still saves, the refused line keeps what was typed on it, and it says what
-happened right there.
+shelf still saves, and the refused line keeps what was typed on it and says what
+happened. The message above the bar names every refused line and why, including
+lines that are off screen. When a refused line is next shown, it also says what
+the store holds now — "In the store now: 9" — and saving again puts in the count
+that was typed, now that somebody has seen the current number.
+
+Products in the trash, and their variations, cannot have their stock changed
+here either.
 
 **Options and variations.** For a product that comes in several versions, your
 team can edit the option sets it offers — size, colour, finish — and then the
@@ -633,8 +676,11 @@ where it is.
 
 The photo picker shows every photo in your library to anybody who may edit
 everybody's products, as a Store Manager may, not only the ones they uploaded
-themselves: product photos are usually added by whoever set the shop up. A photo
-attached to something the person is not allowed to see is left out.
+themselves: product photos are usually added by whoever set the shop up. That
+includes photos uploaded to a product that is not published yet, such as a draft
+an administrator started, as long as the person may edit that product, so the
+draft can be finished here. A photo uploaded to a page or post somebody else has
+not published is left out.
 
 A Store Manager can write the description a screen reader or a search engine
 reads for any photo they uploaded themselves. A photo somebody else uploaded,

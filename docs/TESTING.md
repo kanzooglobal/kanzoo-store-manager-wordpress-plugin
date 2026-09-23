@@ -306,13 +306,17 @@ at once, and its worst cases are colours nobody would think to try.
 | Add a product and publish it, with an extra field that another plugin refuses to store | "Nothing was saved"; no product, draft or published, exists afterwards, and the form still holds what was typed |
 | Edit a product, with an extra field another plugin refuses to store | "Nothing was saved"; the product's name and other fields in wp-admin are unchanged |
 | Watch the save bar during a slow save | It reads *Saving…*, then *All changes saved* or *Not saved* |
-| Open a product in two tabs, change only an extra field in the second after saving the first | The second save is refused as changed elsewhere |
+| Open a product in two tabs, change only an extra field in each, save the first, then the second | The second save is refused as changed elsewhere, and the first tab's value is what is stored |
+| Create a product with a new tag and an extra field another plugin refuses to store | "Nothing was saved"; the new tag is gone from Products → Tags in wp-admin, and a tag that already existed is still there |
 | Open a trashed product by its address (`/manage/products/{id}/`) | "This product is in the trash"; it cannot be saved from the portal |
 | Open a variable subscription (with WooCommerce Subscriptions) | No price section; Manage variations is not offered, and the variations address says they cannot be changed here |
 | Deactivate the plugin behind a product's type, then save that product's option sets | Refused; the product's type is intact in wp-admin afterwards |
 | Turn on WP_DEBUG_DISPLAY, make a plugin print a notice during a save | The portal says the change may already be saved and to reload, rather than a script error or a second product |
 | Open a product, sell one through the storefront, then change only the price and save | Saved, with no conflict — the sale saved the product, but nothing it could overwrite changed |
 | The same, but change an extra field as well | Refused as changed elsewhere; after a reload it saves |
+| Open a product with 12 in stock, sell one through the storefront, then save a new price | Saved; the stock box now shows 11, and typing a delivery on top of it and saving goes through |
+| Change an extra field's text in wp-admin while the product is open in the portal, then save a new price in the portal | Saved; the extra field's box now shows the text from wp-admin, and the bar says everything is saved |
+| Make a field plugin fail while reading values back, then save a change to an extra field | The save goes through; a warning says the extra details could not be read back; the bar does not say "Unsaved changes", and the next save of the name sends no extra fields |
 | Open a variable product counting stock on itself, sell one variation drawing on it, then save the product's description | Saved, with no conflict |
 
 **After any plugin update, check one screen that changed.** Every module is
@@ -351,6 +355,8 @@ works at checkout, and nothing in the portal can tell you that.
 | Make a coupon in wp-admin expiring on the 10th, then open it in the portal | The portal shows the 9th as its last day; checkout refuses it from the start of the 10th |
 | A coupon the 1.1 portal saved with the 10th | Shows the 9th after updating. Set the 10th again and it works all through the 10th |
 | A store whose clocks change; set the last day to the day they change | The coupon works through the whole of that day |
+| A store in Santiago (the clocks go forward at midnight); set the last day to the day they go forward | Checkout refuses the coupon from midnight at the end of that day, not an hour later; the editor still shows that day as the last |
+| Make a presenter filter throw after a coupon save (a snippet on `kanzoo_store_manager_coupon_detail`), then save an edit, then create a coupon | The edit says "Coupon saved." and opens the coupon afresh; the create says "Coupon created." and goes to the list; nothing is created twice |
 | Change a fixed discount of 150 to a percentage without touching the amount | Refused with the message on the amount; wp-admin shows the coupon unchanged |
 | On a store whose prices use a decimal comma, type 50,5 as the amount | Saved as 50.5; checkout takes 50.5 off |
 | Set a smallest spend of 50,5 and a largest of 20 | Refused on the largest spend |
@@ -388,10 +394,16 @@ which is happening.
 | Change the filter, then open an order | The run is the new filter's, not the old one's |
 | Press Print on an order | The navigation, the buttons and the status control are absent from the page; what was bought and both addresses are on it |
 | With HPOS on, search a word that matches 25 orders | All 25 are found, not WooCommerce's default ten |
+| With HPOS off, search a word that matches more than 500 orders | Says it stopped at the cap, and the orders shown are the newest, not the oldest |
+| With HPOS on, search a common word that matches more than 500 orders, then filter to On hold | The on-hold matches are found even when they are older than the newest 500 |
 | With HPOS on and a plugin that adds matches to an order search (by tracking number, say) | Its matches appear in the portal's search too |
 | Leave a block checkout part-filled, with HPOS off and then on | The checkout draft is not listed, not found by a search, and "Draft" is not a status filter |
 | Trash an order in wp-admin, then open its portal address | Not found; the list and a search leave it out |
-| Add a plugin or snippet that refuses a status change from a save hook, then change the status in the portal | "Your store did not accept that change"; the status is unchanged, and the order's history has WooCommerce's note saying why |
+| Start a new order in wp-admin and leave it unsaved, then open its id at `/manage/orders/{id}/` | Not found; it cannot be given a note or moved on |
+| An order in a status a plugin registers (a custom fulfilment status, say) | Listed, opens, and can be moved on |
+| Add a plugin or snippet that refuses a status change from a save hook, then change the status in the portal | "Your store did not accept that change, so the order kept its status", with the warning that stock or the customer's email may already have happened; the order's history has WooCommerce's note saying why |
+| A store that moves an order straight from processing to completed, then set processing in the portal | Accepted, not reported as refused |
+| Make a presenter filter throw after a status change (a snippet on `kanzoo_store_manager_order_detail`), then add a note for the customer | The screen shows the order and says "Note added."; the note box is empty, and the customer received one email |
 | Restrict orders one by one with the `kanzoo_store_manager_can` filter | An order it refuses cannot be opened, moved on or given a note; the filter receives that order's id |
 
 ### Stock
@@ -428,6 +440,12 @@ the real query on the real data, and the variation-aware ones especially.
 | Count a line, search for another code and count that, then clear the search | Both counts are still there, still outlined; one press saves both |
 | With counts waiting, click another section, then close the tab | Asked before leaving; the browser warns before closing |
 | Change a product counting its own stock and one of its variations, then save once | Both save; neither is refused as changed elsewhere |
+| Count more than 100 lines, across several searches, then press Save once | Every line saves; the network tab shows requests of at most 100 lines, products before variations |
+| Count a line, sell that item through the storefront, search for something else, save, then search for the line again | The message above the bar named the refused line; back in view it says "In the store now:" with the current number, and saving again puts in the typed count |
+| Type into a line again while its save is still on its way, then save | It saves; it is not refused as changed elsewhere |
+| Count a line, then set the same number in wp-admin, then bring the line back into view | It stops waiting; the bar no longer counts it |
+| Trash a product in wp-admin, then save a count for it or one of its variations from a screen opened before | Refused: the item is in the trash; the stock is unchanged |
+| `PATCH /inventory/{id}` twice in a row, the second with the version the first answered with | Both save |
 | Deactivate the plugin behind a product's type, then change its stock here | Refused; the product's type is intact in wp-admin afterwards |
 | Two products with the same name, across a page boundary, sorted by name | Each appears exactly once |
 
@@ -446,6 +464,7 @@ the real query on the real data, and the variation-aware ones especially.
 | Sign in as a role that can read but not edit products | Export is offered; Import is not |
 | Import a file naming a product that person cannot edit | That row is refused, showing its code but not the product's name; the rest apply |
 | Preview a file with a stock column, sell one of those products through the storefront, then press Make these changes | That row is left alone and says the stock changed after the preview; the other rows apply, and the result stays on screen until closed |
+| Import a row with a quantity and a regular and sale price for a product with variations that does not count stock | The row's note names both the quantity and the price, and the price reason once |
 | Import a file holding a variation's code | That row says the code belongs to one option of a product, and where its stock is changed |
 
 ### Customers
@@ -482,6 +501,9 @@ the screen has to say so rather than reading as "no customers".
 | Press it again | Nothing is created, and no existing price is reset |
 | Mark four sets of five values for variations, then generate | Refused with the number of combinations, and nothing is created |
 | Edit one variation's price and save | Only that variation changes — check the others in wp-admin |
+| Save a variation's stock, then save it again without reloading | Both save; the second is not refused as changed elsewhere |
+| Create a variation, then count its stock without reloading | Saves |
+| Change only a variation's extra field in two tabs, saving one after the other | The second is refused as changed elsewhere |
 | Edit a variation in two tabs and save both | The second is refused with "changed somewhere else" |
 | Sell a variation through the storefront, then save a stock change from an open screen | Refused rather than overwriting the sale |
 | Give a variation its own photo | The storefront shows it when that combination is chosen |
@@ -531,10 +553,15 @@ the screen has to say so rather than reading as "no customers".
 | As a Store Manager, describe a photo you uploaded yourself | Saved; wp-admin shows the new alternative text |
 | As a Store Manager, look at a photo an administrator uploaded | No *Describe this photo* button, and `PATCH /media/{id}` for it answers 403 |
 | As a Store Manager, open the photo picker | The administrator's photos are listed too |
+| As an administrator, start a draft product and upload photos to it; then, as a Store Manager, add one more photo to its gallery and save | Saved; the administrator's photos are accepted and listed in the picker |
+| As a Store Manager, try to use a photo an administrator uploaded to an unpublished blog post | Not listed, and refused if its id is sent by hand |
 | Add a "File, such as a PDF" field, upload a PDF, save | The editor shows its name, kind and size with a link; wp-admin holds the attachment's id |
+| Set a file field to jpg and png, upload a picture, then open its file picker | The picture is listed there, and choosing it saves |
 | Upload a web page renamed to `.pdf` into a file field | Refused as a kind of file the store does not accept; nothing new is in the uploads folder |
 | With a plugin that allows SVG uploads, upload an SVG into a file or photo field, as an administrator | Refused all the same |
 | Upload a file larger than the server's `upload_max_filesize` | "That file is too large", naming the limit — not "not an image" |
+| Upload a file larger than the server's `post_max_size`, with `upload_max_filesize` the same | "That file is too large. The most this store accepts is …", not "No file was received" |
+| Behind nginx, upload a file larger than `client_max_body_size`, as a photo and into a file field | "That file is too large for this store to accept", not "Something went wrong"; a file field keeps the file it had |
 | An ACF file field set to PDF and 1 MB | The picker offers only PDFs; a 2 MB PDF is refused, naming 1 MB |
 | An ACF date: open a product and save something else, then read the stored value | Still `Ymd` (20260923), exactly as before |
 | Change an ACF date in the portal, then sort products on it in the theme | Sorted correctly; the stored value is `Ymd` |
@@ -618,7 +645,7 @@ because each depends on WooCommerce behaviour a mock cannot reproduce.
 | `PATCH /products/{id}` with `customFields` naming an ACF field nobody approved | Ignored; the value in ACF is unchanged |
 | `PATCH /products/{id}` with `status: publish` on a trashed product | HTTP 404; the product stays in the trash |
 | `POST /products` with `type: grouped` or `type: ["variable"]` | Refused with a field error; nothing is created |
-| `PATCH /orders/{id}` with `status: processing` on a trashed order or a checkout draft | HTTP 404; the order is unchanged |
+| `PATCH /orders/{id}` with `status: processing` on a trashed order, a checkout draft or an `auto-draft` | HTTP 404; the order is unchanged, and no new-order email is sent |
 | `PATCH /media/{id}` as a Store Manager, on somebody else's upload | HTTP 403; the description is unchanged |
 | `PATCH /media/{id}` with a product's id | HTTP 403; nothing is written |
 | `POST /media` with `kind=file` and a `.php` or `.html` file | Refused; nothing new in the uploads folder |
