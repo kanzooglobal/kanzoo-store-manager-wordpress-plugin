@@ -12,9 +12,14 @@ const fail = (m) => results.push(['FAIL', m]);
   const consoleErrors = [];
   const failed = [];
 
+  // The browser logs every non-2xx answer. 4xx ones are expected throughout;
+  // 500s only while a check below provokes them on purpose.
+  let provokingServerErrors = false;
+
   page.on('console', (m) => {
     const text = m.text();
-    if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(text)) {
+    const expected = provokingServerErrors ? /status of [45]\d\d/ : /status of 4\d\d/;
+    if (m.type() === 'error' && !(/Failed to load resource/.test(text) && expected.test(text))) {
       consoleErrors.push(text);
     }
   });
@@ -320,6 +325,103 @@ const fail = (m) => results.push(['FAIL', m]);
 
   const customerFlagOff = await page.$$eval('.kzsm-note--customer', (n) => n.length);
   customerFlagOff === 0 ? pass('a team note is not marked as sent to the customer') : fail('the note was marked as emailed');
+
+  // ---- A change saved but not shown is not offered again ----
+  // The store made the change and only showing the order afterwards failed.
+  // Called a failure, it invites the same change again, and a note sent to the
+  // customer would reach them twice. The store makes the change here (the
+  // request goes through) and the page is told it could not be shown.
+  const savedNotShown = JSON.stringify({
+    code: 'kzsm_saved_not_shown',
+    message: 'Your change was saved, but this page could not show it. Reload the page to see it, rather than making the change again.',
+    data: { status: 500 },
+  });
+  const unreadable = JSON.stringify({ code: 'kzsm_unexpected_error', message: 'Something went wrong.', data: { status: 500 } });
+  const toastText = () => page.$$eval('.kzsm-toast__body', (n) => n.map((x) => x.textContent.trim()).join(' | '));
+  let orderReadFails = false;
+  let notePosts = 0;
+
+  provokingServerErrors = true;
+
+  await page.route('**/v1/orders/5000**', async (route) => {
+    const request = route.request();
+
+    if (request.method() === 'GET') {
+      return orderReadFails
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: unreadable })
+        : route.continue();
+    }
+
+    if (request.url().endsWith('/notes')) notePosts++;
+
+    await route.fetch();
+    await route.fulfill({ status: 500, contentType: 'application/json', body: savedNotShown });
+  });
+
+  await page.goto(BASE + '/manage/orders/5000/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-order-status', { timeout: 6000 });
+
+  const moveTo = async (status) => {
+    await page.selectOption('#kzsm-order-status', status);
+    await page.click('.kzsm-editor__side .kzsm-button--primary');
+    await page.waitForSelector('.kzsm-modal', { timeout: 4000 });
+    await page.click('.kzsm-modal__actions .kzsm-button--primary');
+    await page.waitForTimeout(700);
+  };
+
+  await moveTo('on-hold');
+
+  const shownAfterSave = await page.textContent('.kzsm-editor__side');
+  const alertsAfterSave = await page.$$eval('.kzsm-alert', (n) => n.map((x) => x.textContent).join(' | '));
+  shownAfterSave.includes('currently On hold') && !alertsAfterSave.includes('could not be saved') && (await toastText()).includes('Order updated')
+    ? pass('a status change saved but not shown is read back and shown as made')
+    : fail('after a saved-but-not-shown status change the side said ' + JSON.stringify(shownAfterSave.slice(0, 120)) + ', alerts ' + JSON.stringify(alertsAfterSave));
+
+  orderReadFails = true;
+  await moveTo('processing');
+
+  const savedNotice = await page.textContent('.kzsm-page .kzsm-alert').catch(() => '');
+  savedNotice.includes('Your change was saved') && !savedNotice.includes('could not be saved')
+    ? pass('when the order still cannot be read, the page says the change was saved')
+    : fail('the notice read ' + JSON.stringify(savedNotice));
+
+  // A note, with the order read back.
+  orderReadFails = false;
+  await page.goto(BASE + '/manage/orders/5000/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-order-note', { timeout: 6000 });
+
+  await page.fill('#kzsm-order-note', 'Parcel handed to the courier.');
+  await page.check('#kzsm-order-note-customer');
+  await page.click('.kzsm-editor__main .kzsm-button--secondary');
+  await page.waitForTimeout(700);
+
+  const courierNotes = await page.$$eval('.kzsm-note p:first-child', (n) => n.map((x) => x.textContent.trim()).filter((t) => t === 'Parcel handed to the courier.'));
+  courierNotes.length === 1 && (await page.inputValue('#kzsm-order-note')) === '' && (await toastText()).includes('Note added')
+    ? pass('a note saved but not shown is read back, shown once, and the box is emptied')
+    : fail('notes matching: ' + courierNotes.length + ', box ' + JSON.stringify(await page.inputValue('#kzsm-order-note')));
+
+  // A note, with the order still unreadable afterwards: nothing is left to
+  // send a second time.
+  orderReadFails = true;
+  notePosts = 0;
+  await page.fill('#kzsm-order-note', 'Refund on its way.');
+  await page.check('#kzsm-order-note-customer');
+  await page.click('.kzsm-editor__main .kzsm-button--secondary');
+  await page.waitForTimeout(700);
+
+  const boxAfter = await page.inputValue('#kzsm-order-note');
+  const tickedAfter = await page.isChecked('#kzsm-order-note-customer');
+  const noteNotice = await page.textContent('.kzsm-page .kzsm-alert').catch(() => '');
+
+  await page.click('.kzsm-editor__main .kzsm-button--secondary');
+  await page.waitForTimeout(500);
+
+  boxAfter === '' && !tickedAfter && noteNotice.includes('Your change was saved') && notePosts === 1
+    ? pass('a note saved but not shown cannot be sent to the customer a second time')
+    : fail('box ' + JSON.stringify(boxAfter) + ', ticked ' + tickedAfter + ', notice ' + JSON.stringify(noteNotice) + ', posts ' + notePosts);
+
+  await page.unroute('**/v1/orders/5000**');
+  provokingServerErrors = false;
 
   // ---- Working through the run, rather than back to the list each time ----
   await page.goto(BASE + '/manage/orders/5003/', { waitUntil: 'networkidle' });

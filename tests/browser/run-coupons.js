@@ -12,9 +12,14 @@ const fail = (m) => results.push(['FAIL', m]);
   const consoleErrors = [];
   const failed = [];
 
+  // The browser logs every non-2xx answer. 4xx ones are expected throughout;
+  // 500s only while a check below provokes them on purpose.
+  let provokingServerErrors = false;
+
   page.on('console', (m) => {
     const text = m.text();
-    if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(text)) {
+    const expected = provokingServerErrors ? /status of [45]\d\d/ : /status of 4\d\d/;
+    if (m.type() === 'error' && !(/Failed to load resource/.test(text) && expected.test(text))) {
       consoleErrors.push(text);
     }
   });
@@ -212,6 +217,57 @@ const fail = (m) => results.push(['FAIL', m]);
   couponConflict.includes('Someone else changed this coupon') && !couponConflict.includes('product')
     ? pass('a coupon changed elsewhere is called a coupon')
     : fail('conflict alert was ' + JSON.stringify(couponConflict));
+
+  // ---- A save that was made but could not be shown ----
+  // The store saved the coupon and only showing it afterwards failed. Left on
+  // the form, an edited coupon still says it is unsaved and a new one invites
+  // being created again, so the page goes to what was stored. The request goes
+  // through, so the store really makes the change, and the page is told it
+  // could not be shown.
+  const savedNotShown = JSON.stringify({
+    code: 'kzsm_saved_not_shown',
+    message: 'Your change was saved, but this page could not show it. Reload the page to see it, rather than making the change again.',
+    data: { status: 500 },
+  });
+  const answerSavedNotShown = (method) => async (route) => {
+    if (route.request().method() !== method) return route.continue();
+    await route.fetch();
+    await route.fulfill({ status: 500, contentType: 'application/json', body: savedNotShown });
+  };
+  const toastText = () => page.$$eval('.kzsm-toast__body', (n) => n.map((x) => x.textContent.trim()).join(' | '));
+
+  provokingServerErrors = true;
+
+  await page.goto(BASE + '/manage/coupons/7001/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-code', { timeout: 6000 });
+  await page.route('**/v1/coupons/7001', answerSavedNotShown('PATCH'));
+  await page.fill('#kzsm-usageLimit', '40');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(900);
+  await page.unroute('**/v1/coupons/7001');
+
+  const editedBar = await page.textContent('.kzsm-savebar').catch(() => '');
+  const editedLimit = await page.inputValue('#kzsm-usageLimit').catch(() => '');
+  editedBar.includes('All changes saved') && editedLimit === '40' && (await toastText()).includes('Coupon saved')
+    ? pass('an edit saved but not shown is read back and no longer called unsaved')
+    : fail('save bar ' + JSON.stringify(editedBar) + ', limit ' + JSON.stringify(editedLimit) + ', toasts ' + JSON.stringify(await toastText()));
+
+  await page.goto(BASE + '/manage/coupons/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-code', { timeout: 6000 });
+  await page.route('**/v1/coupons', answerSavedNotShown('POST'));
+  await page.fill('#kzsm-code', 'winter10');
+  await page.fill('#kzsm-amount', '10');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await settle();
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/coupons');
+
+  const listedCodes = await page.$$eval('.kzsm-table tbody .kzsm-code', (n) => n.map((x) => x.textContent.trim())).catch(() => []);
+  /\/manage\/coupons\/$/.test(page.url()) && listedCodes.includes('winter10') && (await toastText()).includes('Coupon created')
+    ? pass('a new coupon saved but not shown leaves the form for the list, where it is')
+    : fail('after creating, url ' + page.url() + ', codes ' + JSON.stringify(listedCodes));
+
+  provokingServerErrors = false;
 
   // ---- A used-up coupon explains itself ----
   await page.goto(BASE + '/manage/coupons/7003/', { waitUntil: 'networkidle' });
