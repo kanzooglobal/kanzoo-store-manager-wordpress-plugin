@@ -239,6 +239,18 @@ final class VariationsController extends AbstractController {
 			);
 		}
 
+		/*
+		 * Saving a product whose type's plugin is switched off would turn it
+		 * into a simple product for good, since WooCommerce stores the type of
+		 * the object it saves. The product editor refuses that already; the
+		 * options are saved with the product, so they are refused the same way.
+		 */
+		$unavailable = ( new ProductWriter() )->assert_type_is_intact( $product );
+
+		if ( null !== $unavailable ) {
+			return $unavailable;
+		}
+
 		try {
 			$result = $this->attribute_writer->replace( $product, $body['attributes'] );
 
@@ -617,6 +629,16 @@ final class VariationsController extends AbstractController {
 			return $this->error(
 				'kzsm_product_not_found',
 				__( 'We could not find that product.', 'kanzoo-store-manager' ),
+				404
+			);
+		}
+
+		// A trashed product is not offered anywhere, and neither are its
+		// options or variations; see ProductsController::resolve_product().
+		if ( 'trash' === $product->get_status() ) {
+			return $this->error(
+				'kzsm_product_not_found',
+				__( 'This product is in the trash, so it cannot be opened or changed here.', 'kanzoo-store-manager' ),
 				404
 			);
 		}

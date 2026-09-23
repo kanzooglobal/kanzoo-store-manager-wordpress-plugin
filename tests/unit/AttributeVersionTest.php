@@ -160,6 +160,38 @@ final class AttributeVersionTest extends TestCase {
 	}
 
 	/**
+	 * A product whose type's plugin is switched off loads as a simple product.
+	 * Saving its options would store it as one for good, so it is refused.
+	 */
+	public function test_a_product_whose_type_is_unavailable_is_not_saved(): void {
+		$product = $this->stored();
+
+		WC_Test_State::$type_terms[42] = 'subscription';
+
+		$result = $this->save_with_colour( $this->version() );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_type_unavailable', $result->get_error_code() );
+		$this->assertSame( 0, $product->save_count );
+		$this->assertArrayNotHasKey( 'colour', $product->get_attributes() );
+	}
+
+	/**
+	 * A trashed product's options are not open to change.
+	 */
+	public function test_a_trashed_product_has_no_options_to_change(): void {
+		$product = $this->stored();
+
+		$product->seed( 'status', 'trash' );
+
+		$result = $this->save_with_colour( '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 404, $result->get_error_data()['status'] );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
 	 * The variations of a type another plugin builds on products with
 	 * variations carry settings this portal does not know, so they are not
 	 * offered for editing here.

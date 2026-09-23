@@ -421,6 +421,23 @@ final class ProductSavePipelineTest extends TestCase {
 	}
 
 	/**
+	 * A trashed product cannot be published straight out of the trash by an
+	 * ordinary save, which would skip WordPress's own restore.
+	 */
+	public function test_a_trashed_product_cannot_be_changed(): void {
+		$product = $this->stored();
+
+		$product->seed( 'status', 'trash' );
+
+		$result = $this->controller()->update_product( $this->request( array( 'status' => 'publish' ), 42 ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 404, $result->get_error_data()['status'] );
+		$this->assertSame( 0, $product->save_count );
+		$this->assertSame( 'trash', $product->get_status() );
+	}
+
+	/**
 	 * A stale screen cannot save its custom fields over newer work.
 	 */
 	public function test_a_custom_field_only_save_from_a_stale_screen_is_refused(): void {

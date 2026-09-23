@@ -1080,6 +1080,21 @@ final class ProductsController extends AbstractController {
 			);
 		}
 
+		/*
+		 * A trashed product is not in any list here, and it is not editable
+		 * either. WordPress still lets its editor change it, so a request for
+		 * one could otherwise publish it straight out of the trash with an
+		 * ordinary save. That skips WordPress's own restore, which is what
+		 * brings a product's variations back out of the trash with it.
+		 */
+		if ( 'trash' === $product->get_status() ) {
+			return $this->error(
+				'kzsm_product_not_found',
+				__( 'This product is in the trash, so it cannot be opened or changed here.', 'kanzoo-store-manager' ),
+				404
+			);
+		}
+
 		return $product;
 	}
 

@@ -452,7 +452,7 @@ final class ProductWriter {
 	 *
 	 * @return \WP_Error|null
 	 */
-	private function assert_type_is_intact( \WC_Product $product ): ?\WP_Error {
+	public function assert_type_is_intact( \WC_Product $product ): ?\WP_Error {
 		$terms = get_the_terms( $product->get_id(), 'product_type' );
 		$slug  = is_array( $terms ) && isset( $terms[0]->slug ) ? (string) $terms[0]->slug : 'simple';
 
