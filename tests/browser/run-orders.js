@@ -83,6 +83,140 @@ const fail = (m) => results.push(['FAIL', m]);
   await settle();
   (await page.$$('.kzsm-table tbody tr')).length === 14 ? pass('clear filters restores the list') : fail('clearing did not restore the list');
 
+  // ---- Getting into an order ----
+  // A store manager reported being unable to open an order on a list where
+  // every order number was already a link. It was a link the colour of the
+  // text beside it, in a row that did nothing, next to no other way in.
+  const linkColour = await page.$eval(
+    '.kzsm-table tbody tr:first-child td:first-child a.kzsm-table__primary',
+    (n) => getComputedStyle(n).color
+  );
+  const textColour = await page.$eval(
+    '.kzsm-table tbody tr:first-child td:nth-child(2) .kzsm-table__primary',
+    (n) => getComputedStyle(n).color
+  );
+  linkColour !== textColour
+    ? pass('the order number is drawn as a link, not as body text')
+    : fail('the order number is the same colour as the text beside it (' + linkColour + ')');
+
+  const rowCursor = await page.$eval('.kzsm-table tbody tr:first-child', (n) => getComputedStyle(n).cursor);
+  rowCursor === 'pointer' ? pass('a row that opens an order shows it under the pointer') : fail('row cursor was ' + rowCursor);
+
+  const openers = await page.$$eval('.kzsm-table tbody td[data-column="actions"] a.kzsm-button', (n) =>
+    n.map((x) => ({ text: x.textContent.trim(), label: x.getAttribute('aria-label') }))
+  );
+  openers.length === 14 && openers.every((o) => o.text === 'Open')
+    ? pass('every row offers a button that says what it does')
+    : fail('open buttons were ' + JSON.stringify(openers.slice(0, 3)));
+  openers.every((o) => /^Open order \S+$/.test(o.label || ''))
+    ? pass('each open button names its own order')
+    : fail('open button labels were ' + JSON.stringify(openers.map((o) => o.label).slice(0, 3)));
+
+  const firstNumber = (await page.textContent('.kzsm-table tbody tr:first-child td:first-child a')).trim();
+
+  // Clicking the row is what people try first, so the row has to answer.
+  await page.click('.kzsm-table tbody tr:first-child td[data-column="total"]');
+  await page.waitForSelector('#kzsm-order-status', { timeout: 6000 }).catch(() => {});
+  const fromRow = await page.textContent('.kzsm-topbar__title').catch(() => '');
+  fromRow.includes(firstNumber)
+    ? pass('clicking anywhere in the row opens that order')
+    : fail('a row click landed on ' + JSON.stringify(fromRow) + ', not ' + firstNumber);
+
+  // Back to the list by address, not by history: a click that did nothing
+  // leaves the history somewhere else, and the suite should report that check
+  // as failed rather than walk off the screen and die.
+  await page.goto(BASE + '/manage/orders/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-table tbody tr', { timeout: 6000 });
+
+  const openButton = page.locator('.kzsm-table tbody tr:first-child td[data-column="actions"] a');
+
+  if ((await openButton.count()) === 1) {
+    await openButton.click();
+    await page.waitForSelector('#kzsm-order-status', { timeout: 6000 }).catch(() => {});
+    const fromButton = await page.textContent('.kzsm-topbar__title').catch(() => '');
+    fromButton.includes(firstNumber)
+      ? pass('the open button opens that order')
+      : fail('the open button landed on ' + JSON.stringify(fromButton));
+
+    // One click is one step. A row that answered a click meant for the button
+    // inside it would navigate twice, and Back would then go nowhere.
+    await page.goBack();
+    await settle();
+    (await page.$('.kzsm-table tbody tr')) !== null
+      ? pass('opening from the button leaves one step to come back through')
+      : fail('Back from the order did not return to the list');
+  } else {
+    fail('the row carries no button to open the order');
+  }
+
+  await page.goto(BASE + '/manage/orders/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-table tbody tr', { timeout: 6000 });
+
+  // A held modifier means "somewhere else", so the row must keep its hands off.
+  await page.click('.kzsm-table tbody tr:first-child td[data-column="total"]', { modifiers: [ 'Control' ] });
+  await page.waitForTimeout(250);
+  /\/manage\/orders\/$/.test(page.url())
+    ? pass('a modified click on a row is left alone')
+    : fail('a Ctrl-click on the row went to ' + page.url());
+
+  // Dragging across a customer's name to copy it is not a request to leave the
+  // page being copied from, so a click that ends a selection must not open one.
+  const nameBox = await page
+    .locator('.kzsm-table tbody tr:first-child td:nth-child(2) .kzsm-table__primary')
+    .boundingBox();
+  await page.mouse.move(nameBox.x + 2, nameBox.y + nameBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nameBox.x + nameBox.width - 2, nameBox.y + nameBox.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+
+  const dragged = await page.evaluate(() => String(window.getSelection() || ''));
+  dragged.length > 0 && /\/manage\/orders\/$/.test(page.url())
+    ? pass('selecting text in a row copies it rather than opening the order')
+    : fail(dragged.length === 0 ? 'the drag selected nothing, so the check proved nothing' : 'selecting text opened the order');
+
+  /*
+   * A row that opens a record must still let the controls inside it answer
+   * their own clicks. Nothing in an order row is such a control today, so the
+   * rule is proved against one put there for the purpose — the next screen to
+   * use a clickable row will have checkboxes and menus in it.
+   */
+  await page.evaluate(() => {
+    // Drop the selection the drag above left behind, so this check stands on
+    // its own rule rather than passing on the one before it.
+    const selection = window.getSelection();
+
+    if (selection) {
+      selection.removeAllRanges();
+    }
+
+    const cell = document.querySelector('.kzsm-table tbody tr:first-child td[data-column="total"]');
+    const probe = document.createElement('button');
+
+    probe.id = 'kzsm-probe';
+    probe.type = 'button';
+    probe.textContent = 'probe';
+    probe.addEventListener('click', () => {
+      window.__probeClicked = true;
+    });
+    cell.appendChild(probe);
+  });
+
+  await page.click('#kzsm-probe');
+  await page.waitForTimeout(250);
+
+  const probeClicked = await page.evaluate(() => window.__probeClicked === true);
+  const probeUrl = page.url();
+  probeClicked && /\/manage\/orders\/$/.test(probeUrl)
+    ? pass('a control inside a row answers its own click, and the row stays put')
+    : fail('a click on a control in the row ' + (probeClicked ? 'also went to ' + probeUrl : 'never reached the control'));
+
+  await page.goto(BASE + '/manage/orders/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-table tbody tr', { timeout: 6000 });
+
   // ---- The order screen ----
   await page.click('.kzsm-table tbody tr:first-child td:first-child a');
   await page.waitForSelector('#kzsm-order-status', { timeout: 6000 });
@@ -197,10 +331,10 @@ const fail = (m) => results.push(['FAIL', m]);
   await settle();
   await page.waitForSelector('.kzsm-table tbody tr');
 
-  const listedIds = await page.$$eval('.kzsm-table tbody a[data-path^="/orders/"]', (links) =>
+  const listedIds = await page.$$eval('.kzsm-table tbody td:first-child a[data-path^="/orders/"]', (links) =>
     links.map((a) => a.dataset.path));
 
-  await page.locator('.kzsm-table tbody a[data-path^="/orders/"]').nth(1).click();
+  await page.locator('.kzsm-table tbody td:first-child a[data-path^="/orders/"]').nth(1).click();
   await settle();
   await page.waitForTimeout(400);
 
@@ -233,7 +367,7 @@ const fail = (m) => results.push(['FAIL', m]);
 
   const processingCount = (await page.$$('.kzsm-table tbody tr')).length;
 
-  await page.locator('.kzsm-table tbody a[data-path^="/orders/"]').first().click();
+  await page.locator('.kzsm-table tbody td:first-child a[data-path^="/orders/"]').first().click();
   await settle();
   await page.waitForTimeout(400);
 

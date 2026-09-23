@@ -12,14 +12,19 @@ import { sprintf } from '../core/format.js';
 /**
  * A button.
  *
- * @param {Object} options `label`, `variant`, `size`, `iconName`, `onClick`,
- *                         `href`, `disabled`, `type`, `block`.
+ * `ariaLabel` replaces the visible label for assistive technology, for the
+ * short labels a table repeats down a column: five buttons all called "Open"
+ * are announced out of their row and are then all the same button.
+ *
+ * @param {Object} options `label`, `ariaLabel`, `variant`, `size`, `iconName`,
+ *                         `onClick`, `href`, `disabled`, `type`, `block`.
  *
  * @return {HTMLElement} Button or link styled as a button.
  */
 export function button( options = {} ) {
 	const {
 		label,
+		ariaLabel = '',
 		variant = 'secondary',
 		size = '',
 		iconName = '',
@@ -48,6 +53,7 @@ export function button( options = {} ) {
 			{
 				class: className,
 				href,
+				...( ariaLabel ? { 'aria-label': ariaLabel } : {} ),
 				...( path !== undefined ? { dataset: { path } } : {} ),
 				...( disabled ? { 'aria-disabled': 'true' } : {} ),
 			},
@@ -55,7 +61,11 @@ export function button( options = {} ) {
 		);
 	}
 
-	return el( 'button', { class: className, type, disabled, onClick }, children );
+	return el(
+		'button',
+		{ class: className, type, disabled, onClick, ...( ariaLabel ? { 'aria-label': ariaLabel } : {} ) },
+		children
+	);
 }
 
 /**
@@ -221,6 +231,53 @@ function columnClass( column ) {
 }
 
 /**
+ * Controls that answer a click themselves, and must never be treated as a
+ * click on the row around them.
+ */
+const SELF_HANDLED = 'a, button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="checkbox"]';
+
+/**
+ * Open the record a row stands for, when the click was meant for the row.
+ *
+ * The row does not know any paths of its own: it finds the link the row
+ * already carries and clicks that, so navigation keeps going through the one
+ * route it always did, unsaved-changes guard and all.
+ *
+ * @param {MouseEvent}  event Click event.
+ * @param {HTMLElement} tr    The row.
+ */
+function openRow( event, tr ) {
+	if ( event.defaultPrevented || event.button !== 0 ) {
+		return;
+	}
+
+	// A held modifier means open in a new tab or window. Leave it to the link.
+	if ( event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
+		return;
+	}
+
+	if ( event.target.closest && event.target.closest( SELF_HANDLED ) ) {
+		return;
+	}
+
+	/*
+	 * Somebody dragging across a customer's name to copy it is not asking to
+	 * leave the page they are copying from.
+	 */
+	const selection = window.getSelection ? window.getSelection() : null;
+
+	if ( selection && ! selection.isCollapsed && selection.anchorNode && tr.contains( selection.anchorNode ) ) {
+		return;
+	}
+
+	const link = tr.querySelector( 'a[data-path]' );
+
+	if ( link ) {
+		link.click();
+	}
+}
+
+/**
  * A data table.
  *
  * A column may set `numeric` to align right, `nowrap` to keep short values such
@@ -229,13 +286,21 @@ function columnClass( column ) {
  * three lines instead of letting the table scroll; without `hideBelow` a wide
  * table pushes the columns that matter most off the side of a phone.
  *
+ * With `rowOpens`, clicking anywhere in a row opens whatever that row's first
+ * link opens — which is what everybody tries first, and what a list of orders
+ * or products offered nowhere until a store manager said they could not open
+ * an order at all. Rows without such a link are left alone, so a product
+ * somebody may not edit stays unclickable without the caller checking. The
+ * link itself remains the real target: it is what a keyboard reaches, what a
+ * screen reader announces, and what a middle click opens in a new tab.
+ *
  * @param {Object} options `columns` ([{key, label, numeric, nowrap, hideBelow,
- *                         render}]), `rows`, `caption`.
+ *                         render}]), `rows`, `caption`, `rowOpens`.
  *
  * @return {HTMLElement} Scrollable table.
  */
 export function table( options = {} ) {
-	const { columns = [], rows = [], caption } = options;
+	const { columns = [], rows = [], caption, rowOpens = false } = options;
 
 	const head = el(
 		'thead',
@@ -273,8 +338,8 @@ export function table( options = {} ) {
 	const body = el(
 		'tbody',
 		{},
-		rows.map( ( row ) =>
-			el(
+		rows.map( ( row ) => {
+			const tr = el(
 				'tr',
 				{},
 				columns.map( ( column ) =>
@@ -284,8 +349,15 @@ export function table( options = {} ) {
 						column.render ? column.render( row ) : row[ column.key ]
 					)
 				)
-			)
-		)
+			);
+
+			if ( rowOpens && tr.querySelector( 'a[data-path]' ) ) {
+				tr.classList.add( 'kzsm-table__row--opens' );
+				tr.addEventListener( 'click', ( event ) => openRow( event, tr ) );
+			}
+
+			return tr;
+		} )
 	);
 
 	return el(

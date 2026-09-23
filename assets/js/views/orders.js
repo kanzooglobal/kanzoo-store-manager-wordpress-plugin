@@ -399,8 +399,29 @@ function buildResults( context, rows, paging, refresh ) {
 					nowrap: true,
 					render: ( row ) => badge( row.statusLabel, statusTone( row.status ), true ),
 				},
+
+				/*
+				 * Orders were the one list with nothing in the row that looked
+				 * like a way in. Products and coupons both end in an actions
+				 * menu; this ends in the one action an order has.
+				 */
+				{
+					key: 'actions',
+					label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
+					nowrap: true,
+					render: ( row ) =>
+						button( {
+							label: strings.openOrder,
+							ariaLabel: sprintf( strings.openOrderNumber, row.number ),
+							variant: 'secondary',
+							size: 'sm',
+							href: router.href( `/orders/${ row.id }` ),
+							path: `/orders/${ row.id }`,
+						} ),
+				},
 			],
 			rows,
+			rowOpens: true,
 		} )
 	);
 }

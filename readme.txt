@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 9.3
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,12 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.1.1 =
+* An order can be opened by clicking its row, and every row now carries an Open
+  button. The order number was already a link, but it was drawn in the colour of
+  the text beside it, so nothing on the screen said an order could be opened at
+  all. Order numbers and product names are now drawn as links.
 
 = 1.1.0 =
 * Descriptions are written as words rather than as markup: a formatting bar for

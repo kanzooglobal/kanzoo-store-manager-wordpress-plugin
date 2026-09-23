@@ -384,6 +384,9 @@ final class Strings {
 			'orderQueuePrevious'          => __( 'Previous', 'kanzoo-store-manager' ),
 			'orderQueueNext'              => __( 'Next', 'kanzoo-store-manager' ),
 			'printOrder'                  => __( 'Print', 'kanzoo-store-manager' ),
+			'openOrder'                   => __( 'Open', 'kanzoo-store-manager' ),
+			/* translators: %s: order number. */
+			'openOrderNumber'             => __( 'Open order %s', 'kanzoo-store-manager' ),
 			'searchOrders'                => __( 'Search orders', 'kanzoo-store-manager' ),
 			'searchOrdersPlaceholder'     => __( 'Order number, name or email', 'kanzoo-store-manager' ),
 			'ordersFrom'                  => __( 'Placed on or after', 'kanzoo-store-manager' ),

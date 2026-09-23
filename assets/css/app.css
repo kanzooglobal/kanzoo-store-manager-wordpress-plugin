@@ -1161,6 +1161,32 @@
 	color: var(--kzsm-text);
 }
 
+/*
+ * The thing that opens the record has to look like it opens the record.
+ *
+ * `.kzsm-table__primary` is a class, and so out-specifies the zero-specificity
+ * anchor reset above: an order number inherited body text colour with no
+ * underline, which made it indistinguishable from the customer name beside it.
+ * A store manager reported being unable to open an order at all, on a list
+ * where every order number was already a link.
+ */
+a.kzsm-table__primary {
+	color: var(--kzsm-accent-text);
+}
+
+a.kzsm-table__primary:hover,
+a.kzsm-table__primary:focus-visible {
+	text-decoration: underline;
+}
+
+/*
+ * A row that opens a record says so under the pointer. The hover tint above
+ * already lights the row up; this is what tells you the light means something.
+ */
+.kzsm-table__row--opens {
+	cursor: pointer;
+}
+
 .kzsm-table__meta {
 	display: block;
 	font-size: var(--kzsm-text-sm);
