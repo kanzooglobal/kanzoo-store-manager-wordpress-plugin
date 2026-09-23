@@ -221,6 +221,17 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('the chosen product is sent when the coupon is saved')
     : fail('the save carried ' + JSON.stringify(couponBody));
 
+  // Opened again, the product is still shown by name. The names arrive as a
+  // list of {id, name}, and reading that list by product id is a different
+  // thing from reading it by position.
+  await page.goto(BASE + '/manage/coupons/7001/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-picker', { timeout: 6000 });
+  const reopened = await page.$$eval('.kzsm-chosen__item', (nodes) => nodes.map((n) => n.textContent.trim()));
+  reopened.length === 1 && /cotton/i.test(reopened[0])
+    ? pass('a saved product restriction is shown by name when the coupon is opened again')
+    : fail('reopened chips were ' + JSON.stringify(reopened));
+
   // Categories are a few dozen things, so they are offered whole.
   await page.selectOption('#kzsm-categories-choose', { index: 1 });
   await page.waitForTimeout(300);

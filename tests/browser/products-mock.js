@@ -1255,6 +1255,11 @@ function handle(method, path, query, body) {
       Object.keys(body).forEach(key => { if (key !== 'version') updated[key] = body[key]; });
       if ('code' in body) updated.code = String(body.code).toLowerCase();
       updated.typeLabel = (DISCOUNT_TYPES.find(t => t.value === updated.discountType) || {}).label;
+      // Mirrors CouponPresenter::product_names: a list of {id, name}, in the
+      // coupon's order, leaving out products that no longer exist.
+      const namesFor = (ids) => (ids || []).map(id => products.find(p => p.id === Number(id))).filter(Boolean).map(p => ({ id: p.id, name: p.name }));
+      updated.productNames = namesFor(updated.products);
+      updated.excludedProductNames = namesFor(updated.excludedProducts);
       updated.version = `${Number(String(updated.version).split(':')[0]) + 1}:${updated.usageCount}`;
       coupons[index] = updated;
 

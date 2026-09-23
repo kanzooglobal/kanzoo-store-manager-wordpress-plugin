@@ -294,7 +294,10 @@ export default {
 		 * @return {Node} Picker.
 		 */
 		const productsPicker = ( key, namesKey ) => {
-			const names = baseline[ namesKey ] || {};
+			// The server sends a list of {id, name}; look names up by id, not
+			// by position in that list.
+			const listed = Array.isArray( baseline[ namesKey ] ) ? baseline[ namesKey ] : [];
+			const names = new Map( listed.map( ( entry ) => [ Number( entry.id ), entry.name ] ) );
 
 			return productPicker( {
 				id: `kzsm-${ key }-search`,
@@ -304,7 +307,7 @@ export default {
 					// A product that has since been deleted still has an id on
 					// the coupon; showing it as an id is better than dropping
 					// it silently, which would quietly widen the discount.
-					label: names[ productId ] || names[ String( productId ) ] || sprintf( strings.productNumber, String( productId ) ),
+					label: names.get( Number( productId ) ) || sprintf( strings.productNumber, String( productId ) ),
 				} ) ),
 				labels: {
 					search: strings.searchProducts,
