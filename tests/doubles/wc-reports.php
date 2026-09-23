@@ -119,3 +119,58 @@ namespace Automattic\WooCommerce\Admin\API\Reports\Products {
 		}
 	}
 }
+
+namespace Automattic\WooCommerce\Admin\API\Reports\Revenue {
+
+	use Automattic\WooCommerce\Admin\API\Reports\Test_Queries;
+
+	if ( ! class_exists( Query::class ) ) {
+		/**
+		 * WooCommerce's revenue statistics query.
+		 */
+		class Query { // phpcs:ignore
+
+			/**
+			 * The totals the next query answers with.
+			 *
+			 * @var array<string, mixed>
+			 */
+			public static array $totals = array();
+
+			/**
+			 * Query arguments.
+			 *
+			 * @var array<string, mixed>
+			 */
+			private array $args;
+
+			/**
+			 * Record the query.
+			 *
+			 * @param array<string, mixed> $args Arguments.
+			 */
+			public function __construct( $args = array() ) {
+				$this->args = $args;
+
+				Test_Queries::$built[] = array(
+					'class' => static::class,
+					'name'  => null,
+					'args'  => $args,
+				);
+			}
+
+			/**
+			 * The seeded totals, limited to the fields asked for, as the data
+			 * store limits its columns.
+			 */
+			public function get_data() {
+				$fields = isset( $this->args['fields'] ) && is_array( $this->args['fields'] ) ? $this->args['fields'] : array_keys( self::$totals );
+
+				return (object) array(
+					'totals'    => (object) array_intersect_key( self::$totals, array_flip( $fields ) ),
+					'intervals' => array(),
+				);
+			}
+		}
+	}
+}

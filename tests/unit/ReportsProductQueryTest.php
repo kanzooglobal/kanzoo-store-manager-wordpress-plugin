@@ -64,11 +64,53 @@ final class ReportsProductQueryTest extends TestCase {
 	}
 
 	/**
+	 * The average order is WooCommerce's own, which is taken before refunds.
+	 * Two orders of 100 with one refunded in the period average 100 in
+	 * WooCommerce Analytics; net sales over orders would say 50.
+	 */
+	public function test_the_average_order_is_woocommerces_own(): void {
+		\Automattic\WooCommerce\Admin\API\Reports\Revenue\Query::$totals = array(
+			'orders_count'    => 2,
+			'net_revenue'     => 100.0,
+			'refunds'         => 100.0,
+			'avg_order_value' => 100.0,
+		);
+
+		$totals = ( new ReportsQuery() )->totals_only( $this->range() );
+
+		$this->assertContains( 'avg_order_value', Test_Queries::$built[0]['args']['fields'] );
+		$this->assertSame( 100.0, $totals['averageOrder'] );
+	}
+
+	/**
+	 * With no orders there is no average, not a zero.
+	 */
+	public function test_no_orders_means_no_average(): void {
+		\Automattic\WooCommerce\Admin\API\Reports\Revenue\Query::$totals = array(
+			'orders_count'    => 0,
+			'net_revenue'     => 0.0,
+			'avg_order_value' => 0.0,
+		);
+
+		$this->assertNull( ( new ReportsQuery() )->totals_only( $this->range() )['averageOrder'] );
+	}
+
+	/**
 	 * Without either, there is no report rather than an error.
 	 */
 	public function test_no_query_means_no_report(): void {
 		$query = new ReportsQuery( array( 'Missing\\One', 'Missing\\Two' ) );
 
 		$this->assertNull( $query->top_products( $this->range(), 'net_revenue', 5 ) );
+		$this->assertFalse( $query->is_available() );
+	}
+
+	/**
+	 * A WooCommerce that has dropped the old product query still has reports.
+	 */
+	public function test_reports_do_not_depend_on_the_old_product_query(): void {
+		$query = new ReportsQuery( array( '\\Automattic\\WooCommerce\\Admin\\API\\Reports\\GenericQuery', 'Missing\\OldQuery' ) );
+
+		$this->assertTrue( $query->is_available() );
 	}
 }

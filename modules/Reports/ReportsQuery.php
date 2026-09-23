@@ -45,6 +45,32 @@ final class ReportsQuery {
 	private const PRODUCTS_QUERY = '\Automattic\WooCommerce\Admin\API\Reports\Products\Query';
 
 	/**
+	 * The figures read from WooCommerce's revenue statistics.
+	 *
+	 * WooCommerce's own default list, plus its average order value. That one
+	 * is asked for rather than worked out here because WooCommerce averages
+	 * over orders before their refunds, and net sales after refunds divided by
+	 * the order count gives a different number whenever a refund falls in the
+	 * period: two orders of 100, one refunded, is 100 in WooCommerce Analytics
+	 * and would be 50 here.
+	 *
+	 * @var array<int, string>
+	 */
+	private const REVENUE_FIELDS = array(
+		'orders_count',
+		'num_items_sold',
+		'total_sales',
+		'coupons',
+		'coupons_count',
+		'refunds',
+		'taxes',
+		'shipping',
+		'net_revenue',
+		'gross_sales',
+		'avg_order_value',
+	);
+
+	/**
 	 * WooCommerce's background import coordinator.
 	 */
 	private const REPORTS_SYNC = '\Automattic\WooCommerce\Admin\ReportsSync';
@@ -97,7 +123,19 @@ final class ReportsQuery {
 	 * sales and no sales data are very different things to be told.
 	 */
 	public function is_available(): bool {
-		return class_exists( self::REVENUE_QUERY ) && class_exists( self::PRODUCTS_QUERY );
+		if ( ! class_exists( self::REVENUE_QUERY ) ) {
+			return false;
+		}
+
+		// Either product query will do; a WooCommerce that has removed the old
+		// one still has its reports.
+		foreach ( $this->product_queries as $class ) {
+			if ( class_exists( $class ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -317,6 +355,7 @@ final class ReportsQuery {
 		}
 
 		$class = self::REVENUE_QUERY;
+		$args += array( 'fields' => self::REVENUE_FIELDS );
 
 		try {
 			$query = new $class( $args );
@@ -337,9 +376,10 @@ final class ReportsQuery {
 	/**
 	 * Normalise a totals row.
 	 *
-	 * The average order value is WooCommerce's own definition — net sales
-	 * divided by the number of orders — computed here so a range with no
-	 * orders reports no average rather than a division by zero.
+	 * The average order value is WooCommerce's own figure (see REVENUE_FIELDS).
+	 * A range with no orders reports no average rather than a zero, and if a
+	 * filter has taken the figure out of WooCommerce's answer, net sales over
+	 * orders stands in for it.
 	 *
 	 * @param mixed $totals Totals object from WooCommerce.
 	 *
@@ -360,7 +400,7 @@ final class ReportsQuery {
 			'shipping'     => isset( $row['shipping'] ) ? (float) $row['shipping'] : 0.0,
 			'orders'       => $orders,
 			'itemsSold'    => isset( $row['num_items_sold'] ) ? (int) $row['num_items_sold'] : 0,
-			'averageOrder' => $orders > 0 ? $net / $orders : null,
+			'averageOrder' => $orders > 0 ? ( isset( $row['avg_order_value'] ) ? (float) $row['avg_order_value'] : $net / $orders ) : null,
 		);
 	}
 

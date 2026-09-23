@@ -645,7 +645,7 @@ final class Strings {
 			'statOrdersPlaced'            => __( 'Orders', 'kanzoo-store-manager' ),
 			'statOrdersPlacedHint'        => __( 'Orders placed in this period', 'kanzoo-store-manager' ),
 			'statAverageOrder'            => __( 'Average order', 'kanzoo-store-manager' ),
-			'statAverageOrderHint'        => __( 'Sales divided by the number of orders', 'kanzoo-store-manager' ),
+			'statAverageOrderHint'        => __( 'What an order came to on average, before any refunds', 'kanzoo-store-manager' ),
 			'statItemsSold'               => __( 'Items sold', 'kanzoo-store-manager' ),
 			'statItemsSoldHint'           => __( 'Items across all of those orders', 'kanzoo-store-manager' ),
 			/* translators: %s: the same figure for the period before. */
