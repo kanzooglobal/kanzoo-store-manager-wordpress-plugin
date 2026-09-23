@@ -145,6 +145,8 @@ final class Assets {
 			$json ? $json : '{}' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with tag, ampersand and quote escaping above.
 		);
 
+		self::print_import_map();
+
 		// phpcs:disable WordPress.WP.EnqueuedResources.NonEnqueuedScript -- See the note in print_head(); the portal has no wp_head() pipeline.
 		printf(
 			'<script type="module" src="%s"></script>' . "\n",
@@ -156,6 +158,102 @@ final class Assets {
 		 * Fires at the end of the portal document body.
 		 */
 		do_action( 'kanzoo_store_manager_footer' );
+	}
+
+	/**
+	 * Point every module at a versioned URL.
+	 *
+	 * Only the entry point carried a version. Everything it imports —
+	 * `./views/product-editor.js`, `../core/dom.js`, all thirty-odd of them —
+	 * is a bare relative specifier, so the browser resolved it to the same URL
+	 * it had before and served whatever it already had. A host with long
+	 * cache headers, or a caching plugin, would keep serving the old portal
+	 * after an update while the new PHP ran underneath it: the navigation
+	 * changed, the screens did not. That is the worst shape a caching bug can
+	 * take, because the plugin looks updated.
+	 *
+	 * An import map fixes it without a build step and without touching a single
+	 * import statement. Each module's plain URL is mapped to the same URL with
+	 * the version on it, so the specifier the code writes and the URL the
+	 * browser fetches can differ.
+	 *
+	 * A browser too old for import maps ignores it and behaves exactly as
+	 * before — no worse, and no error.
+	 */
+	private static function print_import_map(): void {
+		$map = self::module_map();
+
+		if ( array() === $map ) {
+			return;
+		}
+
+		$json = wp_json_encode( array( 'imports' => $map ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES );
+
+		if ( ! $json ) {
+			return;
+		}
+
+		printf(
+			'<script type="importmap">%s</script>' . "\n",
+			$json // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with tag, ampersand and quote escaping above.
+		);
+	}
+
+	/**
+	 * Every shipped module, mapped from its plain URL to its versioned one.
+	 *
+	 * Built by walking the directory rather than from a list, because a list is
+	 * a second place to remember and the one that gets forgotten. Held for the
+	 * request and cached per plugin version, so the walk happens once after an
+	 * update rather than on every page.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function module_map(): array {
+		static $map = null;
+
+		if ( null !== $map ) {
+			return $map;
+		}
+
+		$key    = 'kzsm_module_map_' . KZSM_VERSION;
+		$cached = get_transient( $key );
+
+		if ( is_array( $cached ) ) {
+			$map = $cached;
+
+			return $map;
+		}
+
+		$root = KZSM_PLUGIN_DIR . 'assets/js';
+		$map  = array();
+
+		if ( ! is_dir( $root ) ) {
+			return $map;
+		}
+
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) );
+
+		foreach ( $files as $file ) {
+			if ( ! $file->isFile() || 'js' !== strtolower( $file->getExtension() ) ) {
+				continue;
+			}
+
+			$relative = 'js/' . str_replace( '\\', '/', substr( $file->getPathname(), strlen( $root ) + 1 ) );
+			$plain    = self::url( $relative );
+
+			$map[ $plain ] = self::versioned_url( $relative );
+		}
+
+		/*
+		 * Not cached while SCRIPT_DEBUG is on: there the version is the file's
+		 * own modification time, which is the whole point of that setting.
+		 */
+		if ( ! ( defined( 'SCRIPT_DEBUG' ) && constant( 'SCRIPT_DEBUG' ) ) ) {
+			set_transient( $key, $map, DAY_IN_SECONDS );
+		}
+
+		return $map;
 	}
 
 	/**

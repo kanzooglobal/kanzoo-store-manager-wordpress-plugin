@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 9.3
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,30 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.1.0 =
+* Descriptions are written as words rather than as markup: a formatting bar for
+  bold, italic, headings, lists and links, with the code still reachable. A
+  description built by a page builder, or holding a shortcode, keeps the plain
+  box and says why, so that nothing rewrites work it cannot rebuild exactly.
+* Customers: who has bought, how often, how much they have spent and what they
+  ordered, searchable by the address they ordered with. Read-only.
+* Orders are worked through as a run: Previous and Next follow whatever the list
+  was showing, with a Print button that produces a packing slip.
+* Stock is saved a shelf at a time instead of a line at a time.
+* Products can be moved to Published, Draft, Pending review or the trash several
+  at once from the list, after being told how many and to what.
+* A coupon's products and categories can be chosen in the portal.
+* The catalogue exports to a spreadsheet, and prices, sale prices, stock and
+  status import back onto products that already exist — previewed row by row
+  before anything is written, never creating or deleting.
+* Advanced Custom Fields: a multi-value select is no longer flattened to a
+  single value on save, fields from groups attached by category, product type,
+  template or to a single product no longer go missing, and the settings screen
+  lists every ACF field with whether it will appear in the portal.
+* Every module is now served with the plugin version on it. Before this, only
+  the entry point was, so a host with long cache headers could keep serving the
+  previous portal after an update.
 
 = 1.0.0 =
 * Foundation: portal routing, authentication guard, WordPress admin

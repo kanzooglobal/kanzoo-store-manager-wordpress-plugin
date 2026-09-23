@@ -300,6 +300,36 @@ const pass = (m) => { results.push(['ok  ', m]); };
   await page.waitForTimeout(300);
   await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/portal-account.png', fullPage: true });
 
+  // ---- Every module is served with the plugin's version on it ----
+  // Only the entry point used to be. Everything it imports is a bare relative
+  // specifier, so a host with long cache headers kept serving the previous
+  // portal after an update while the new PHP ran underneath it — the
+  // navigation changed and the screens did not, which is the worst shape a
+  // caching bug can take, because the plugin looks updated.
+  const moduleRequests = [];
+  page.on('request', (r) => {
+    if (/\/assets\/js\/.*\.js/.test(r.url())) moduleRequests.push(r.url().split('/assets/js/')[1]);
+  });
+
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  await page.waitForTimeout(500);
+
+  const unversioned = moduleRequests.filter((u) => !/\?ver=/.test(u));
+
+  moduleRequests.length > 5 && unversioned.length === 0
+    ? pass(`all ${moduleRequests.length} modules are served with a version`)
+    : fail('served without a version: ' + JSON.stringify(unversioned.slice(0, 5)));
+
+  // The version served has to be the plugin's own, not one written twice.
+  const headerVersion = (await (await page.request.get(BASE + '/plugin/kanzoo-store-manager.php')).text())
+    .match(/^ \* Version:\s+([0-9.]+)/m);
+  const servedVersion = (moduleRequests[0] || '').match(/\?ver=([0-9.]+)/);
+
+  headerVersion && servedVersion && headerVersion[1] === servedVersion[1]
+    ? pass(`the version served (${servedVersion[1]}) is the one in the plugin header`)
+    : fail(`header says ${headerVersion && headerVersion[1]}, served ${servedVersion && servedVersion[1]}`);
+
   consoleErrors.length === 0 ? pass('no console errors') : fail('console errors: ' + JSON.stringify(consoleErrors.slice(0, 5)));
   failedRequests.length === 0 ? pass('no failed network requests') : fail('failed requests: ' + JSON.stringify(failedRequests.slice(0, 5)));
   dialogs.length === 0 ? pass('no script dialogs triggered (no XSS execution)') : fail('dialogs fired: ' + JSON.stringify(dialogs));

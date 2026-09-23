@@ -728,6 +728,38 @@ const pass = (m) => results.push(['ok  ', m]);
   const sourceValue = await page.locator('.kzsm-richtext').last().locator('textarea').inputValue();
   sourceValue.includes('<p>') ? pass('the code is there for anyone who wants it') : fail('the code box held ' + JSON.stringify(sourceValue));
 
+  // ---- Content that relied on WordPress to add its paragraphs ----
+  // A great many descriptions are stored as runs of text with blank lines and
+  // no <p> anywhere, because WordPress inserts the paragraphs on the way out.
+  // HTML collapses those newlines to spaces, so without this the two paragraphs
+  // would show as one run-on line and saving would lose the break the customer
+  // currently sees.
+  const paragraphs = await page.evaluate(async () => {
+    const m = await import('/plugin/assets/js/ui/richtext.js');
+
+    return {
+      blankLines: m.toEditable('<em>One</em>\n\nTwo'),
+      alreadyBlocks: m.toEditable('<p>One</p><p>Two</p>'),
+      singleLine: m.toEditable('Just one line'),
+      singleNewline: m.toEditable('One\nTwo'),
+    };
+  });
+
+  paragraphs.blankLines === '<p><em>One</em></p><p>Two</p>'
+    ? pass('a blank line becomes a paragraph, as WordPress would render it')
+    : fail('blank lines gave ' + JSON.stringify(paragraphs.blankLines));
+
+  paragraphs.alreadyBlocks === '<p>One</p><p>Two</p>'
+    ? pass('markup that already says where its paragraphs are is left alone')
+    : fail('block markup was rewritten to ' + JSON.stringify(paragraphs.alreadyBlocks));
+
+  paragraphs.singleLine === 'Just one line'
+    ? pass('a single line is not wrapped in anything') : fail('one line gave ' + JSON.stringify(paragraphs.singleLine));
+
+  paragraphs.singleNewline === '<p>One<br>Two</p>'
+    ? pass('a single newline becomes a line break, as WordPress would render it')
+    : fail('a newline gave ' + JSON.stringify(paragraphs.singleNewline));
+
   // ---- A description this cannot rebuild is left alone ----
   await page.goto(BASE + '/manage/products/104/', { waitUntil: 'networkidle' });
   await settle();

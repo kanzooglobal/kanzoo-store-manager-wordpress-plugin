@@ -131,21 +131,28 @@ final class Strings {
 			'moveToTrash'                 => __( 'Move to trash', 'kanzoo-store-manager' ),
 
 			// Choosing several products on the list and doing one thing to all of them.
+			/* translators: %s: the product's name. */
 			'selectProduct'               => __( 'Select %s', 'kanzoo-store-manager' ),
 			'selectEveryProductHere'      => __( 'Select every product on this page', 'kanzoo-store-manager' ),
 			'bulkOneSelected'             => __( '1 product selected', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products are ticked. */
 			'bulkManySelected'            => __( '%s products selected', 'kanzoo-store-manager' ),
 			'bulkChooseStatus'            => __( 'Move to…', 'kanzoo-store-manager' ),
 			'bulkChooseStatusFirst'       => __( 'Choose what to move these products to first.', 'kanzoo-store-manager' ),
 			'bulkApply'                   => __( 'Apply', 'kanzoo-store-manager' ),
 			'bulkClearSelection'          => __( 'Clear selection', 'kanzoo-store-manager' ),
 			'bulkStatusTitle'             => __( 'Change these products?', 'kanzoo-store-manager' ),
+			/* translators: 1: how many products, 2: the status they will be moved to. */
 			'bulkStatusText'              => __( '%1$s products will be moved to %2$s. Nothing else about them changes.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products were updated. */
 			'bulkStatusChanged'           => __( '%s products updated.', 'kanzoo-store-manager' ),
 			'bulkTrashTitle'              => __( 'Move these products to trash?', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products will be moved to trash. */
 			'bulkTrashText'               => __( '%s products will be moved to trash. Customers will no longer see them. You can put them back from the WordPress admin.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products were moved to trash. */
 			'bulkTrashed'                 => __( '%s products moved to trash.', 'kanzoo-store-manager' ),
 			'bulkPartlyDoneTitle'         => __( 'Some products were not changed', 'kanzoo-store-manager' ),
+			/* translators: 1: how many products changed, 2: how many could not. */
 			'bulkPartlyDoneText'          => __( '%1$s changed. %2$s could not be, and each one is named below.', 'kanzoo-store-manager' ),
 			'statusPublished'             => __( 'Published', 'kanzoo-store-manager' ),
 			'statusDraft'                 => __( 'Draft', 'kanzoo-store-manager' ),
@@ -160,8 +167,10 @@ final class Strings {
 			// Taking the catalogue out to a spreadsheet, and bringing numbers back.
 			'exportLabel'                 => __( 'Export', 'kanzoo-store-manager' ),
 			'exportFilename'              => __( 'products.csv', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products were written to the file. */
 			'exportDone'                  => __( '%s products exported.', 'kanzoo-store-manager' ),
 			'exportNothing'               => __( 'There is nothing to export with these filters.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products were written to the file. */
 			'exportTruncated'             => __( 'The first %s products were exported. Narrow the list with the filters to export the rest.', 'kanzoo-store-manager' ),
 			'importLabel'                 => __( 'Import', 'kanzoo-store-manager' ),
 			'importTitle'                 => __( 'Update products from a spreadsheet', 'kanzoo-store-manager' ),
@@ -171,9 +180,12 @@ final class Strings {
 			'importEmpty'                 => __( 'That file has a heading row and nothing under it.', 'kanzoo-store-manager' ),
 			'importNeedsSku'              => __( 'That file needs a column called sku, so each row can be matched to a product.', 'kanzoo-store-manager' ),
 			'importPreviewTitle'          => __( 'Nothing has changed yet', 'kanzoo-store-manager' ),
+			/* translators: 1: how many products would change, 2: how many rows could not be used. */
 			'importPreviewText'           => __( '%1$s products would change. %2$s of the rows could not be used, and each one says why. Nothing is saved until you choose to make these changes.', 'kanzoo-store-manager' ),
 			'importAppliedTitle'          => __( 'Done', 'kanzoo-store-manager' ),
+			/* translators: 1: how many products were changed, 2: how many rows could not be used. */
 			'importAppliedText'           => __( '%1$s products were changed. %2$s of the rows could not be used.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many products were updated. */
 			'importDone'                  => __( '%s products updated from the spreadsheet.', 'kanzoo-store-manager' ),
 			'importNothingToDoTitle'      => __( 'Nothing to change', 'kanzoo-store-manager' ),
 			'importNothingToDoText'       => __( 'Every product in that file already matches what the shop holds.', 'kanzoo-store-manager' ),
@@ -322,10 +334,13 @@ final class Strings {
 			'noStockMatchesTitle'         => __( 'Nothing matches', 'kanzoo-store-manager' ),
 			'noStockMatchesText'          => __( 'Try a different word, or clear the filters to see everything.', 'kanzoo-store-manager' ),
 			'stockSaved'                  => __( 'Stock updated.', 'kanzoo-store-manager' ),
+			/* translators: %s: how many lines were saved. */
 			'stockLinesSaved'             => __( '%s lines saved.', 'kanzoo-store-manager' ),
 			'stockOneLineWaiting'         => __( '1 line to save', 'kanzoo-store-manager' ),
+			/* translators: %s: how many lines are waiting to be saved. */
 			'stockLinesWaiting'           => __( '%s lines to save', 'kanzoo-store-manager' ),
 			'stockPartlySavedTitle'       => __( 'Some lines were not saved', 'kanzoo-store-manager' ),
+			/* translators: 1: how many lines saved, 2: how many could not. */
 			'stockPartlySavedText'        => __( '%1$s saved. %2$s could not be, and each one says why. Your typing on those lines has been kept.', 'kanzoo-store-manager' ),
 			'discardChanges'              => __( 'Discard', 'kanzoo-store-manager' ),
 			'stockLivesOnVariations'      => __( 'Stock is kept on each variation below.', 'kanzoo-store-manager' ),
@@ -364,6 +379,7 @@ final class Strings {
 
 			// Working through the run of orders the list was showing.
 			'allOrders'                   => __( 'all orders', 'kanzoo-store-manager' ),
+			/* translators: 1: this order's place in the run, 2: how many orders are in it, 3: what the run is, such as “Processing”. */
 			'orderQueuePosition'          => __( '%1$s of %2$s in %3$s', 'kanzoo-store-manager' ),
 			'orderQueuePrevious'          => __( 'Previous', 'kanzoo-store-manager' ),
 			'orderQueueNext'              => __( 'Next', 'kanzoo-store-manager' ),
@@ -496,7 +512,9 @@ final class Strings {
 			'notTheseCategories'          => __( 'Never these categories', 'kanzoo-store-manager' ),
 			'notTheseCategoriesHelp'      => __( 'The code never discounts products in these categories.', 'kanzoo-store-manager' ),
 			'addCategory'                 => __( 'Add a category…', 'kanzoo-store-manager' ),
+			/* translators: %s: the name of the thing being removed. */
 			'removeFromList'              => __( 'Remove %s', 'kanzoo-store-manager' ),
+			/* translators: %s: the product's number, used when its name is not known. */
 			'productNumber'               => __( 'Product %s', 'kanzoo-store-manager' ),
 			'usageLimit'                  => __( 'Times it can be used in total', 'kanzoo-store-manager' ),
 			'usageLimitHelp'              => __( 'Leave empty or zero for no limit.', 'kanzoo-store-manager' ),

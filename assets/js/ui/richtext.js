@@ -79,6 +79,59 @@ export function canEditVisually( html ) {
 }
 
 /**
+ * Block-level elements, whose presence means the markup already says where the
+ * paragraphs are.
+ */
+const BLOCKS = 'p, div, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table, figure';
+
+/**
+ * Put explicit paragraphs into content that was relying on WordPress to add them.
+ *
+ * A great many descriptions are stored as plain runs of text with blank lines
+ * between them and no `<p>` anywhere, because WordPress inserts the paragraphs
+ * when the page is rendered. In a text box that reads correctly. In an editor
+ * that shows formatted content it does not: HTML collapses those newlines to
+ * spaces, so two paragraphs appear as one run-on line, and saving from there
+ * would lose the break the customer currently sees.
+ *
+ * So the same rule WordPress applies on the way out is applied here on the way
+ * in: a blank line starts a paragraph, a single newline is a line break. The
+ * result renders identically, and the field is still only written when somebody
+ * edits it — so a description nobody touches is stored exactly as it was.
+ *
+ * @param {string} html Stored markup.
+ *
+ * @return {string} Markup with its paragraphs made explicit.
+ */
+export function toEditable( html ) {
+	const text = String( html || '' );
+
+	if ( text.trim() === '' ) {
+		return text;
+	}
+
+	const holder = document.createElement( 'div' );
+
+	holder.innerHTML = text;
+
+	// Markup that already says where its paragraphs are is left alone.
+	if ( holder.querySelector( BLOCKS ) ) {
+		return text;
+	}
+
+	if ( ! /\n\s*\n/.test( text ) && ! /\n/.test( text ) ) {
+		return text;
+	}
+
+	return text
+		.split( /\n\s*\n/ )
+		.map( ( block ) => block.trim() )
+		.filter( ( block ) => block !== '' )
+		.map( ( block ) => `<p>${ block.replace( /\n/g, '<br>' ) }</p>` )
+		.join( '' );
+}
+
+/**
  * A description field: formatting bar and editor, or the plain box.
  *
  * @param {Object} options `id`, `value`, `rows`, `onChange`, `strings`.
@@ -115,7 +168,7 @@ export function richText( options = {} ) {
 		style: { minHeight: `${ rows * 1.6 }em` },
 	} );
 
-	surface.innerHTML = value;
+	surface.innerHTML = toEditable( value );
 
 	let showingSource = false;
 

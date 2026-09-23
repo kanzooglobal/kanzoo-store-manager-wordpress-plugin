@@ -48,6 +48,16 @@ later.
   instead of `/manage/`. Any other permalink setting gives it a proper one. The
   Diagnostics tab says which you have.
 
+### Updating it later
+
+Upload the new zip the same way and let WordPress replace the old copy. Your
+settings, the Store Manager role and all your data are kept.
+
+Every file the portal loads carries the plugin's version, so a browser cannot
+keep running the previous version's screens. If your site sits behind a caching
+plugin or a CDN, clear that cache once after an update — it caches files by
+address, and it is the one layer the plugin cannot reach.
+
 ## Turning it on
 
 1. **Check WooCommerce is active.** The plugin needs WooCommerce 7.1 or newer.

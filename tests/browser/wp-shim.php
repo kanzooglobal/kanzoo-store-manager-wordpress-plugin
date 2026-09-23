@@ -10,7 +10,20 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'KZSM_PLUGIN_DIR', dirname( __DIR__, 2 ) . '/' );
 define( 'KZSM_PLUGIN_URL', '/plugin/' );
 define( 'KZSM_PLUGIN_BASENAME', 'kanzoo-store-manager/kanzoo-store-manager.php' );
-define( 'KZSM_VERSION', '1.0.0' );
+/*
+ * Read from the plugin header rather than repeated here. A second copy of the
+ * version is a second thing to remember on a release, and the one that gets
+ * forgotten — which would make the harness test a cache-busting version that
+ * is not the one a site would serve.
+ */
+define(
+	'KZSM_VERSION',
+	( static function (): string {
+		$header = (string) file_get_contents( dirname( __DIR__, 2 ) . '/kanzoo-store-manager.php' );
+
+		return preg_match( '/^ \* Version:\s+([0-9.]+)/m', $header, $found ) ? $found[1] : '0';
+	} )()
+);
 define( 'KZSM_PLUGIN_FILE', KZSM_PLUGIN_DIR . 'kanzoo-store-manager.php' );
 
 $GLOBALS['options'] = array(
@@ -50,6 +63,14 @@ function do_action( $h, ...$a ) {}
 function add_action( ...$a ) {}
 function add_filter( ...$a ) {}
 function get_option( $k, $d = false ) { return $GLOBALS['options'][ $k ] ?? $d; }
+
+// Transients. The harness is a fresh process per request, so a cache that
+// remembers nothing is the honest stand-in: every request rebuilds, which is
+// also the state a real site is in immediately after an update.
+if ( ! defined( 'DAY_IN_SECONDS' ) ) { define( 'DAY_IN_SECONDS', 86400 ); }
+function get_transient( $k ) { return false; }
+function set_transient( $k, $v, $ttl = 0 ) { return true; }
+function delete_transient( $k ) { return true; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['options'][ $k ] = $v; return true; }
 function get_bloginfo( $k, $f = '' ) { return 'name' === $k ? $GLOBALS['options']['blogname'] : '6.6'; }
 function home_url( $p = '/' ) { $b = 'http://localhost:8765'; return ( '' === $p ) ? $b : $b . '/' . ltrim( (string) $p, '/' ); }

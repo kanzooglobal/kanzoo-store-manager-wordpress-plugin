@@ -230,6 +230,13 @@ at once, and its worst cases are colours nobody would think to try.
 | Rename a product and save, without touching its description | The description is not written at all; check it in wp-admin, byte for byte |
 | Paste from a word processor into the description | The words arrive; the word processor's markup does not |
 | Press "Edit the code" | The stored HTML appears, and edits made there survive switching back |
+| Open a description stored as text with blank lines and no `<p>` | It shows as separate paragraphs, not one run-on line |
+| Save that one, then view the product | It reads the same on the shop as it did before |
+
+**After any plugin update, check one screen that changed.** Every module is
+served with the plugin version on it, so a browser cannot keep running the
+previous portal's screens — but a caching plugin or CDN in front of the site may
+still need its own cache cleared once.
 
 ### Coupons
 

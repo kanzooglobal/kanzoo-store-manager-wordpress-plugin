@@ -586,6 +586,28 @@ bare element belongs in `:where()`. `[hidden]` and `:focus-visible` are the
 deliberate exceptions: those are enforcement, not defaults, and they keep their
 specificity and their `!important`.
 
+### Every module carries the plugin's version
+
+`app.js` is enqueued with `?ver=`. Nothing it imports was, because every import
+in the codebase is a bare relative specifier — `./views/product-editor.js`,
+`../core/dom.js` — which the browser resolves to the same URL it had before the
+update and serves from whatever it already holds.
+
+On a host with long cache headers, or behind a caching plugin, that produced the
+worst shape a caching bug can take: the new PHP ran, so the navigation and the
+settings screen changed, while the browser kept running the previous portal's
+screens. The plugin looked updated.
+
+`Assets::print_import_map()` maps every shipped module's plain URL to the same
+URL with the version on it, so the specifier the code writes and the URL the
+browser fetches can differ without touching a single `import` statement or
+adding a build step. The map is built by walking `assets/js` rather than from a
+list, and cached per plugin version. A browser too old for import maps ignores
+it and behaves exactly as before — no worse, and no error.
+
+`run-shell.js` asserts that every module request carries a version, and that the
+version served is the one in the plugin header.
+
 ### The one rule about hook callbacks
 
 **A callback handed to WordPress must not declare a required scalar parameter
@@ -911,6 +933,16 @@ nothing else. Both halves are enforced independently.
   the alternative is several hundred lines of Range surgery whose bugs would land
   on exactly the content this is protecting. A `richtext` custom field is still a
   text area whose contents pass through `wp_kses_post()`.
+
+  Content stored without block markup — runs of text separated by blank lines,
+  which WordPress turns into paragraphs on the way out — has those paragraphs
+  made explicit when the editor opens. HTML collapses newlines to spaces, so
+  without it two paragraphs show as one run-on line and saving loses a break the
+  customer can currently see. The rule applied is WordPress's own: a blank line
+  starts a paragraph, a single newline is a line break. Markup that already says
+  where its paragraphs are is untouched, and since the field is only written
+  when somebody edits it, a description nobody touches is stored exactly as it
+  was.
 - **A coupon's product and category restrictions are edited with a picker.**
   Products are searched, because a catalogue is thousands of things; categories
   are offered whole, because a shop has a few dozen. A product that has since
