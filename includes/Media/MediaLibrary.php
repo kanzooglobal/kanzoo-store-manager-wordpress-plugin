@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * Queries the attachments the portal may offer, and decides which it accepts.
  *
  * The query is deliberately narrow. The kinds of file are chosen here rather
- * than taken from the request — images, or documents of a type this site
+ * than taken from the request — images, or files of a type this site
  * accepts and this class considers safe — so no parameter can widen this into
  * a listing of everything in the library, and the page size is capped here as
  * well as at the controller. The library is shared across the whole site.
@@ -137,9 +137,12 @@ final class MediaLibrary {
 	/**
 	 * A page of attachments of one kind, newest first.
 	 *
-	 * Files are the documents a store keeps — everything this site accepts
-	 * and this class considers safe, other than images, which have their own
-	 * picker — narrowed to the types in `types` when a field accepts only some.
+	 * Files are whatever a file field takes: everything this site accepts
+	 * and this class considers safe, narrowed to the types in `types` when a
+	 * field accepts only some. Images are among them. A file field may hold
+	 * a logo or a size chart, the upload and the save both accept one, and a
+	 * file field has no photo picker to fall back on, so leaving images out
+	 * here made a file uploaded to such a field impossible to choose again.
 	 *
 	 * @param array<string, mixed> $args `page`, `per_page`, `search`, `mine`, `kind`, `types`.
 	 *
@@ -152,9 +155,10 @@ final class MediaLibrary {
 		$is_file  = self::KIND_FILE === ( $args['kind'] ?? self::KIND_IMAGE );
 		$types    = $is_file ? self::allowed_types( self::KIND_FILE, (array) ( $args['types'] ?? array() ) ) : array();
 
-		$documents = array_values( array_unique( array_filter( $types, static fn ( string $mime ) => 0 !== strpos( $mime, 'image/' ) ) ) );
+		$mimes = array_values( array_unique( $types ) );
 
-		if ( $is_file && array() === $documents ) {
+		// A field whose types the site refuses takes nothing, and an empty list would ask for everything.
+		if ( $is_file && array() === $mimes ) {
 			return array(
 				'items'    => array(),
 				'total'    => 0,
@@ -166,7 +170,7 @@ final class MediaLibrary {
 		$query_args = array(
 			'post_type'              => 'attachment',
 			'post_status'            => 'inherit',
-			'post_mime_type'         => $is_file ? $documents : 'image',
+			'post_mime_type'         => $is_file ? $mimes : 'image',
 			'posts_per_page'         => $per_page,
 			'paged'                  => $page,
 			'orderby'                => 'date',

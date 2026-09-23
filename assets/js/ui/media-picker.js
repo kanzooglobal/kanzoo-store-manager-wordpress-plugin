@@ -6,10 +6,10 @@
  * product needs to find a picture, add a new one and say what is in it, and
  * everything else that modal offers is a distraction on the way.
  *
- * The photo picker lists only images and the file picker only documents of a
- * kind the field accepts, and the endpoint enforces both — the library is
- * shared with the rest of the site and may hold files that have nothing to do
- * with the shop.
+ * The photo picker lists only images and the file picker only files of a kind
+ * the field accepts, and the endpoint enforces both — the library is shared
+ * with the rest of the site and may hold files that have nothing to do with
+ * the shop.
  */
 
 import { el, replaceChildren } from '../core/dom.js';
@@ -301,8 +301,8 @@ export function uploadFile( context, file, options = {} ) {
 /**
  * Choose a file already in the library.
  *
- * Lists documents, not photos — those have their own picker — and only ones
- * the person may see and the field accepts; the server decides both.
+ * Lists only files the person may see and the field accepts, pictures
+ * included when the field takes them; the server decides both.
  *
  * @param {Object} context View context.
  * @param {Object} options `types`, the extensions the field accepts.

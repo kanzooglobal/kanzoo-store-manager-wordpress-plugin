@@ -395,7 +395,49 @@ final class FileFieldsTest extends TestCase {
 
 		$this->assertContains( 401, $ids );
 		$this->assertNotContains( 402, $ids );
-		$this->assertNotContains( 403, $ids, 'Photos have their own picker.' );
+		$this->assertNotContains( 403, $ids, 'The field takes PDFs only.' );
 		$this->assertNotContains( 404, $ids, 'The field takes PDFs only.' );
+	}
+
+	/**
+	 * A file field that takes pictures lists the pictures it takes.
+	 *
+	 * A field for a logo or a size chart accepts a JPEG, from an upload and
+	 * on the save, and a file field has no photo picker. Leaving images out
+	 * of the file picker made such a field's own upload impossible to choose
+	 * again, and the picker said there were no files yet straight after it.
+	 */
+	public function test_a_file_field_lists_the_pictures_it_takes(): void {
+		$GLOBALS['kzsm_test_caps'][] = 'edit_others_products';
+
+		$library = new MediaLibrary( new MediaPresenter() );
+
+		$pictures = array_column(
+			$library->run(
+				array(
+					'kind'  => MediaLibrary::KIND_FILE,
+					'types' => array( 'jpg', 'png' ),
+				)
+			)['items'],
+			'id'
+		);
+
+		$this->assertSame( array( 403 ), $pictures );
+		$this->assertTrue( $library->validate_file_ids( $pictures, MediaLibrary::allowed_types( MediaLibrary::KIND_FILE, array( 'jpg', 'png' ) ) ), 'What is listed is what the save accepts.' );
+
+		$anything = array_column( $library->run( array( 'kind' => MediaLibrary::KIND_FILE ) )['items'], 'id' );
+
+		sort( $anything );
+
+		$this->assertSame( array( 401, 403, 404 ), $anything, 'A field that takes any file lists pictures too, and never a web page.' );
+
+		$refused = $library->run(
+			array(
+				'kind'  => MediaLibrary::KIND_FILE,
+				'types' => array( 'php' ),
+			)
+		);
+
+		$this->assertSame( array(), $refused['items'], 'A field whose only type the site refuses lists nothing, not everything.' );
 	}
 }
