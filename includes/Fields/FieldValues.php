@@ -460,7 +460,7 @@ final class FieldValues {
 	}
 
 	/**
-	 * The rendered records for any image or gallery fields an object holds.
+	 * The rendered records for any image, gallery or file fields an object holds.
 	 *
 	 * Every stored id gets a record, in order. One the library can no longer
 	 * show — deleted, or not an image — gets a record saying so rather than
@@ -488,6 +488,13 @@ final class FieldValues {
 				$media[ $key ] = (int) $values[ $key ] > 0 ? $this->image_or_gap( (int) $values[ $key ] ) : null;
 			} elseif ( 'gallery' === $type ) {
 				$media[ $key ] = array_map( array( $this, 'image_or_gap' ), array_map( 'intval', (array) $values[ $key ] ) );
+			} elseif ( 'file' === $type ) {
+				$id = (int) $values[ $key ];
+
+				$media[ $key ] = $id > 0 ? ( $this->media->file( $id ) ?? array(
+					'id'      => $id,
+					'missing' => true,
+				) ) : null;
 			}
 		}
 

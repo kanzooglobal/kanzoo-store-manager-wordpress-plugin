@@ -12,13 +12,13 @@ namespace Kanzoo\StoreManager\Media;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Queries the image attachments the portal may offer.
+ * Queries the attachments the portal may offer, and decides which it accepts.
  *
- * The query is deliberately narrow. The mime type is forced to images rather
- * than taken from the request, so no parameter can widen this into a listing of
- * every private document on the site, and the page size is capped here as well
- * as at the controller. A store manager picking a product photo has no reason
- * to see anything else, and the library is shared across the whole site.
+ * The query is deliberately narrow. The kinds of file are chosen here rather
+ * than taken from the request — images, or documents of a type this site
+ * accepts and this class considers safe — so no parameter can widen this into
+ * a listing of everything in the library, and the page size is capped here as
+ * well as at the controller. The library is shared across the whole site.
  */
 final class MediaLibrary {
 
@@ -26,6 +26,95 @@ final class MediaLibrary {
 	 * Largest page this class will build, whatever it is asked for.
 	 */
 	private const MAX_PER_PAGE = 60;
+
+	/**
+	 * Photographs.
+	 */
+	public const KIND_IMAGE = 'image';
+
+	/**
+	 * Any file a store keeps with a product: a care sheet, a manual, a
+	 * certificate.
+	 */
+	public const KIND_FILE = 'file';
+
+	/**
+	 * Extensions never accepted, whatever the site allows.
+	 *
+	 * A file in the uploads directory is served from the shop's own address.
+	 * Anything a browser would run there — a page, a script, an SVG drawing
+	 * with a script in it — or a server might execute is refused, even on a
+	 * site that lets administrators upload it in the WordPress admin: the
+	 * portal's users are not administrators.
+	 *
+	 * Kept as one string, split when used, so the list reads as a list.
+	 */
+	private const BLOCKED_EXTENSIONS = 'php php3 php4 php5 php7 php8 phtml phar pht phps htm html shtml xhtml xht svg svgz xml xsl xslt js mjs cjs jsx vbs vbe wsf wsh hta swf exe com bat cmd msi dll scr sh bash cgi pl py rb jar class asp aspx jsp htaccess';
+
+	/**
+	 * Mime types never accepted, for the same reason, matched anywhere in the type.
+	 */
+	private const BLOCKED_MIME = '#html|javascript|ecmascript|php|x-httpd|x-sh|shellscript|msdownload|msdos-program|x-executable|java|shockwave|vbscript|svg|[/+]xml$#i';
+
+	/**
+	 * The files of a kind this site accepts, as get_allowed_mime_types() lists them.
+	 *
+	 * The site's own list is the starting point, so a type the site has
+	 * switched off stays off. Types this class considers unsafe are taken out
+	 * of it, and a field that accepts only some types — an ACF file field set
+	 * to PDF — narrows it further: `$only` can only take types away.
+	 *
+	 * @param string             $kind One of the KIND_ constants.
+	 * @param array<int, string> $only Extensions to keep, lowercase without the dot; empty for all.
+	 *
+	 * @return array<string, string> Extension patterns, `jpg|jpeg`, and their mime types.
+	 */
+	public static function allowed_types( string $kind, array $only = array() ): array {
+		$only    = array_filter( array_map( static fn ( $extension ) => strtolower( ltrim( trim( (string) $extension ), '.' ) ), $only ) );
+		$allowed = array();
+
+		foreach ( get_allowed_mime_types() as $pattern => $mime ) {
+			$mime       = (string) $mime;
+			$extensions = explode( '|', strtolower( (string) $pattern ) );
+
+			if ( 1 === preg_match( self::BLOCKED_MIME, $mime ) || array() !== array_intersect( $extensions, explode( ' ', self::BLOCKED_EXTENSIONS ) ) ) {
+				continue;
+			}
+
+			if ( self::KIND_IMAGE === $kind && 0 !== strpos( $mime, 'image/' ) ) {
+				continue;
+			}
+
+			if ( array() !== $only ) {
+				$extensions = array_values( array_intersect( $extensions, $only ) );
+			}
+
+			if ( array() !== $extensions ) {
+				$allowed[ implode( '|', $extensions ) ] = $mime;
+			}
+		}
+
+		return $allowed;
+	}
+
+	/**
+	 * Whether a file's extension and type are both on a list of allowed types.
+	 *
+	 * @param array<string, string> $types     From allowed_types().
+	 * @param string                $extension File extension.
+	 * @param string                $mime      Mime type.
+	 */
+	public static function type_allowed( array $types, string $extension, string $mime ): bool {
+		$extension = strtolower( $extension );
+
+		foreach ( $types as $pattern => $type ) {
+			if ( $type === $mime && in_array( $extension, explode( '|', (string) $pattern ), true ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	/**
 	 * Attachment presenter.
@@ -44,9 +133,13 @@ final class MediaLibrary {
 	}
 
 	/**
-	 * A page of image attachments, newest first.
+	 * A page of attachments of one kind, newest first.
 	 *
-	 * @param array<string, mixed> $args `page`, `per_page`, `search`, `mine`.
+	 * Files are the documents a store keeps — everything this site accepts
+	 * and this class considers safe, other than images, which have their own
+	 * picker — narrowed to the types in `types` when a field accepts only some.
+	 *
+	 * @param array<string, mixed> $args `page`, `per_page`, `search`, `mine`, `kind`, `types`.
 	 *
 	 * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int}
 	 */
@@ -54,11 +147,24 @@ final class MediaLibrary {
 		$page     = max( 1, (int) ( $args['page'] ?? 1 ) );
 		$per_page = max( 1, min( self::MAX_PER_PAGE, (int) ( $args['per_page'] ?? 24 ) ) );
 		$search   = trim( (string) ( $args['search'] ?? '' ) );
+		$is_file  = self::KIND_FILE === ( $args['kind'] ?? self::KIND_IMAGE );
+		$types    = $is_file ? self::allowed_types( self::KIND_FILE, (array) ( $args['types'] ?? array() ) ) : array();
+
+		$documents = array_values( array_unique( array_filter( $types, static fn ( string $mime ) => 0 !== strpos( $mime, 'image/' ) ) ) );
+
+		if ( $is_file && array() === $documents ) {
+			return array(
+				'items'    => array(),
+				'total'    => 0,
+				'page'     => $page,
+				'per_page' => $per_page,
+			);
+		}
 
 		$query_args = array(
 			'post_type'              => 'attachment',
 			'post_status'            => 'inherit',
-			'post_mime_type'         => 'image',
+			'post_mime_type'         => $is_file ? $documents : 'image',
 			'posts_per_page'         => $per_page,
 			'paged'                  => $page,
 			'orderby'                => 'date',
@@ -93,7 +199,7 @@ final class MediaLibrary {
 				continue;
 			}
 
-			$item = $this->presenter->item( (int) $post->ID );
+			$item = $is_file ? $this->presenter->file( (int) $post->ID ) : $this->presenter->item( (int) $post->ID );
 
 			if ( null !== $item ) {
 				$items[] = $item;
@@ -105,6 +211,86 @@ final class MediaLibrary {
 			'total'    => (int) $query->found_posts,
 			'page'     => $page,
 			'per_page' => $per_page,
+		);
+	}
+
+	/**
+	 * Whether every id is a file of an allowed type the current user may attach.
+	 *
+	 * The file-field counterpart of validate_ids(). A file is judged by its
+	 * extension and its stored type together, as WordPress judged it when it
+	 * was uploaded, against the types the field accepts; and by its size,
+	 * when the field sets a largest one.
+	 *
+	 * @param array<int, int>       $attachment_ids Attachment ids.
+	 * @param array<string, string> $types          From allowed_types().
+	 * @param int                   $max_bytes      Largest file accepted, or 0 for any.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public function validate_file_ids( array $attachment_ids, array $types, int $max_bytes = 0 ) {
+		foreach ( $attachment_ids as $attachment_id ) {
+			$attachment_id = (int) $attachment_id;
+
+			if ( $attachment_id <= 0 || 'attachment' !== get_post_type( $attachment_id ) ) {
+				return new \WP_Error(
+					'kzsm_invalid_file',
+					__( 'That file is no longer in your library. Please choose again.', 'kanzoo-store-manager' )
+				);
+			}
+
+			// Asked first, so a file the person may not see is not described.
+			if ( ! current_user_can( 'read_post', $attachment_id ) ) {
+				return new \WP_Error(
+					'kzsm_invalid_file',
+					__( 'That file is not available to you.', 'kanzoo-store-manager' )
+				);
+			}
+
+			$extension = (string) pathinfo( (string) get_attached_file( $attachment_id ), PATHINFO_EXTENSION );
+
+			if ( ! self::type_allowed( $types, $extension, (string) get_post_mime_type( $attachment_id ) ) ) {
+				return new \WP_Error( 'kzsm_invalid_file', self::not_accepted( $types ) );
+			}
+
+			$size = MediaPresenter::file_size( $attachment_id );
+
+			if ( $max_bytes > 0 && $size > $max_bytes ) {
+				return new \WP_Error(
+					'kzsm_invalid_file',
+					sprintf(
+						/* translators: %s: the largest file allowed, such as "2 MB". */
+						__( 'That file is too large for this field. The most it takes is %s.', 'kanzoo-store-manager' ),
+						size_format( $max_bytes )
+					)
+				);
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Why a file of the wrong kind was refused, naming the kinds that are not.
+	 *
+	 * @param array<string, string> $types From allowed_types().
+	 */
+	public static function not_accepted( array $types ): string {
+		$extensions = array();
+
+		foreach ( array_keys( $types ) as $pattern ) {
+			$extensions[] = strtoupper( explode( '|', (string) $pattern )[0] );
+		}
+
+		// A short list helps; the whole of a site's list would not.
+		if ( array() === $extensions || count( $extensions ) > 8 ) {
+			return __( 'That kind of file cannot be added here.', 'kanzoo-store-manager' );
+		}
+
+		return sprintf(
+			/* translators: %s: the kinds of file accepted, such as "PDF, DOCX". */
+			__( 'That kind of file cannot be added here. It takes %s.', 'kanzoo-store-manager' ),
+			implode( ', ', $extensions )
 		);
 	}
 

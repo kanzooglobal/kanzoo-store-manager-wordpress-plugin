@@ -14,7 +14,7 @@ use Kanzoo\StoreManager\Rest\AbstractController;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Serves the image picker and the upload it offers.
+ * Serves the photo and file pickers and the uploads they offer.
  *
  * There is deliberately no delete endpoint. The media library is shared with
  * the rest of the site, so an image a store manager considers finished with may
@@ -77,12 +77,24 @@ final class MediaController extends AbstractController {
 							'default'           => '',
 							'sanitize_callback' => 'sanitize_text_field',
 						),
+						'kind'     => $this->kind_arg(),
+						'types'    => $this->types_arg(),
 					),
 				),
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'upload_media' ),
 					'permission_callback' => $this->permission_for( 'media.upload' ),
+					'args'                => array(
+						'kind'    => $this->kind_arg(),
+						'types'   => $this->types_arg(),
+						'maxSize' => array(
+							'description'       => __( 'The largest file the field it is for takes, in bytes.', 'kanzoo-store-manager' ),
+							'type'              => 'integer',
+							'default'           => 0,
+							'sanitize_callback' => 'absint',
+						),
+					),
 				),
 			)
 		);
@@ -109,6 +121,59 @@ final class MediaController extends AbstractController {
 	}
 
 	/**
+	 * The `kind` argument: a photograph, or any other file.
+	 *
+	 * An enum, so nothing but the two kinds the server knows can be asked
+	 * for; what each accepts is decided in MediaLibrary, never here.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function kind_arg(): array {
+		return array(
+			'description' => __( 'What kind of file: a photo, or any other file.', 'kanzoo-store-manager' ),
+			'type'        => 'string',
+			'enum'        => array( MediaLibrary::KIND_IMAGE, MediaLibrary::KIND_FILE ),
+			'default'     => MediaLibrary::KIND_IMAGE,
+		);
+	}
+
+	/**
+	 * The `types` argument: file extensions to narrow a file listing or upload to.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function types_arg(): array {
+		return array(
+			'description'       => __( 'The file extensions a field takes, separated by commas.', 'kanzoo-store-manager' ),
+			'type'              => 'string',
+			'default'           => '',
+			'sanitize_callback' => 'sanitize_text_field',
+		);
+	}
+
+	/**
+	 * The requested kind, which can only be one the server knows.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 */
+	private function kind( \WP_REST_Request $request ): string {
+		return MediaLibrary::KIND_FILE === $request->get_param( 'kind' ) ? MediaLibrary::KIND_FILE : MediaLibrary::KIND_IMAGE;
+	}
+
+	/**
+	 * The requested extensions, as a list; it can only narrow what is accepted.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return array<int, string>
+	 */
+	private function types( \WP_REST_Request $request ): array {
+		$types = preg_split( '/[\s,]+/', strtolower( (string) $request->get_param( 'types' ) ) );
+
+		return array_values( array_filter( is_array( $types ) ? $types : array(), static fn ( string $type ) => 1 === preg_match( '/^\.?[a-z0-9]{1,10}$/', $type ) ) );
+	}
+
+	/**
 	 * A page of images.
 	 *
 	 * @param \WP_REST_Request $request Request.
@@ -122,6 +187,8 @@ final class MediaController extends AbstractController {
 					'page'     => (int) $request->get_param( 'page' ),
 					'per_page' => min( self::MAX_PER_PAGE, (int) $request->get_param( 'per_page' ) ),
 					'search'   => (string) $request->get_param( 'search' ),
+					'kind'     => $this->kind( $request ),
+					'types'    => $this->types( $request ),
 				)
 			);
 		} catch ( \Throwable $exception ) {
@@ -141,7 +208,7 @@ final class MediaController extends AbstractController {
 	}
 
 	/**
-	 * Store an uploaded image.
+	 * Store an uploaded photo or file.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 *
@@ -150,16 +217,22 @@ final class MediaController extends AbstractController {
 	public function upload_media( \WP_REST_Request $request ) {
 		$files = $request->get_file_params();
 
-		if ( empty( $files['file'] ) ) {
+		if ( empty( $files['file'] ) || ! is_array( $files['file'] ) ) {
 			return $this->error(
 				'kzsm_no_file',
-				__( 'No image was received. Please choose a file and try again.', 'kanzoo-store-manager' ),
+				__( 'No file was received. Please choose a file and try again.', 'kanzoo-store-manager' ),
 				400
 			);
 		}
 
 		try {
-			$result = $this->uploader->handle( 'file', (string) $request->get_param( 'alt' ) );
+			$result = $this->uploader->handle(
+				$files['file'],
+				(string) $request->get_param( 'alt' ),
+				$this->kind( $request ),
+				$this->types( $request ),
+				(int) $request->get_param( 'maxSize' )
+			);
 		} catch ( \Throwable $exception ) {
 			return $this->unexpected( $exception, 'Uploading media failed' );
 		}

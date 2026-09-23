@@ -285,8 +285,24 @@ final class FieldSanitizer {
 				break;
 
 			case 'image':
-			case 'file':
 				$error = $this->media->validate_ids( array( (int) $this->scalar( $value ) ) );
+
+				if ( is_wp_error( $error ) ) {
+					return (string) $error->get_error_message();
+				}
+
+				break;
+
+			case 'file':
+				/*
+				 * Any file the site accepts and the library considers safe,
+				 * narrowed to the types and size the field's owner set.
+				 */
+				$error = $this->media->validate_file_ids(
+					array( (int) $this->scalar( $value ) ),
+					MediaLibrary::allowed_types( MediaLibrary::KIND_FILE, (array) ( $rules['mimeTypes'] ?? array() ) ),
+					(int) ( $rules['maxSize'] ?? 0 )
+				);
 
 				if ( is_wp_error( $error ) ) {
 					return (string) $error->get_error_message();

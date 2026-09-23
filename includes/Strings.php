@@ -246,6 +246,22 @@ final class Strings {
 			'save'                        => __( 'Save', 'kanzoo-store-manager' ),
 			'couldNotSave'                => __( 'That could not be saved', 'kanzoo-store-manager' ),
 
+			// Files a custom field holds: a care sheet, a manual, a certificate.
+			'uploadFile'                  => __( 'Upload a file', 'kanzoo-store-manager' ),
+			'replaceFile'                 => __( 'Replace file', 'kanzoo-store-manager' ),
+			'removeFile'                  => __( 'Remove file', 'kanzoo-store-manager' ),
+			'chooseFile'                  => __( 'Choose from your files', 'kanzoo-store-manager' ),
+			'noFileChosen'                => __( 'No file chosen yet', 'kanzoo-store-manager' ),
+			'fileNoLongerAvailable'       => __( 'This file is no longer in your library. Remove it or choose another.', 'kanzoo-store-manager' ),
+			/* translators: %s: the kinds of file a field takes, such as "PDF, DOCX". */
+			'fileKindsAccepted'           => __( 'Takes %s files.', 'kanzoo-store-manager' ),
+			'yourFiles'                   => __( 'Your files', 'kanzoo-store-manager' ),
+			'searchFiles'                 => __( 'Search files', 'kanzoo-store-manager' ),
+			'useThisFile'                 => __( 'Use this file', 'kanzoo-store-manager' ),
+			'noFilesYet'                  => __( 'No files yet', 'kanzoo-store-manager' ),
+			'noFilesYetText'              => __( 'Upload a file here and it will be kept in your library.', 'kanzoo-store-manager' ),
+			'noFilesMatchText'            => __( 'Try a different word.', 'kanzoo-store-manager' ),
+
 			// Custom fields an administrator approved.
 			'notSet'                      => __( 'Not set', 'kanzoo-store-manager' ),
 			'nothingChosen'               => __( 'Nothing chosen', 'kanzoo-store-manager' ),

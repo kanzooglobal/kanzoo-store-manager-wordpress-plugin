@@ -21,8 +21,9 @@ import {
 	card,
 	button,
 	iconButton,
+	setBusy,
 } from '../ui/components.js';
-import { pickImages } from '../ui/media-picker.js';
+import { pickImages, pickFiles, uploadFile } from '../ui/media-picker.js';
 import { richText } from '../ui/richtext.js';
 import { sprintf } from '../core/format.js';
 
@@ -48,6 +49,7 @@ const DRAWN = [
 	'checkbox_group',
 	'image',
 	'gallery',
+	'file',
 ];
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
@@ -437,6 +439,9 @@ function renderField( context, definition, values, media, set, controls, strings
 		case 'gallery':
 			return renderImages( context, definition, id, values, media, set, controls, strings, readOnly );
 
+		case 'file':
+			return renderFile( context, definition, id, media, set, controls, strings, readOnly );
+
 		case 'text': {
 			/*
 			 * A time picker's value is shown in the browser's own time box
@@ -733,6 +738,160 @@ function renderImages( context, definition, id, values, media, set, controls, st
 		description ? el( 'p', { class: 'kzsm-help' }, description ) : null,
 		el( 'p', { class: 'kzsm-error', hidden: true } )
 	);
+}
+
+/**
+ * A file field: a care sheet, a manual, a certificate.
+ *
+ * Shown by name, kind and size, with a link to open it, never as the number it
+ * is stored under. Nothing here assumes the file is a photo. It can be
+ * uploaded, chosen from the files already in the library, replaced or
+ * removed; the server decides what is accepted, and says why when it is not.
+ *
+ * @param {Object}   context    View context.
+ * @param {Object}   definition Field schema.
+ * @param {string}   id         Control id.
+ * @param {Object}   media      File records by key.
+ * @param {Function} set        Records a change.
+ * @param {Object}   controls   Control registry.
+ * @param {Object}   strings    Translated text.
+ * @param {boolean}  readOnly   Whether the field may be edited.
+ *
+ * @return {Node} Field node.
+ */
+function renderFile( context, definition, id, media, set, controls, strings, readOnly ) {
+	const { key, label, description } = definition;
+	const rules = definition.validation || {};
+	const types = Array.isArray( rules.mimeTypes ) ? rules.mimeTypes.map( String ) : [];
+	const slot = el( 'div', { class: 'kzsm-stack' } );
+	const errorNode = el( 'p', { class: 'kzsm-error', hidden: true } );
+	let held = media[ key ] || null;
+
+	const node = el(
+		'div',
+		{ class: 'kzsm-field', id },
+		el( 'span', { class: 'kzsm-label' }, label ),
+		slot,
+		description ? el( 'p', { class: 'kzsm-help' }, description ) : null,
+		types.length ? el( 'p', { class: 'kzsm-help' }, sprintf( strings.fileKindsAccepted, types.map( ( type ) => type.toUpperCase() ).join( ', ' ) ) ) : null,
+		errorNode
+	);
+
+	const showError = ( message ) => setFieldError( node, message );
+
+	/*
+	 * A hidden file input rather than a styled one, as in the photo picker:
+	 * the button beside it is what the person presses.
+	 */
+	const picker = el( 'input', {
+		type: 'file',
+		class: 'kzsm-sr-only',
+		tabindex: -1,
+		'aria-hidden': 'true',
+		accept: types.map( ( type ) => `.${ type }` ).join( ',' ),
+	} );
+
+	const choose = ( record ) => {
+		held = record;
+		set( key, record ? record.id : '' );
+		showError( '' );
+		draw();
+	};
+
+	const draw = () => {
+		const summary = ( () => {
+			if ( ! held ) {
+				return el( 'p', { class: 'kzsm-help' }, strings.noFileChosen );
+			}
+
+			if ( held.missing ) {
+				return el( 'p', { class: 'kzsm-help' }, strings.fileNoLongerAvailable );
+			}
+
+			return el(
+				'div',
+				{ style: { display: 'flex', gap: '0.75rem', alignItems: 'center' } },
+				held.icon ? el( 'img', { src: held.icon, alt: '', width: 24, height: 32 } ) : null,
+				el(
+					'div',
+					{},
+					el( 'a', { href: held.url, target: '_blank', rel: 'noopener noreferrer' }, held.filename || held.title ),
+					el( 'p', { class: 'kzsm-help' }, [ held.typeLabel, held.sizeLabel ].filter( Boolean ).join( ' · ' ) )
+				)
+			);
+		} )();
+
+		if ( readOnly ) {
+			replaceChildren( slot, summary );
+
+			return;
+		}
+
+		const uploadButton = button( {
+			label: held ? strings.replaceFile : strings.uploadFile,
+			variant: 'secondary',
+			iconName: 'upload',
+			onClick: () => picker.click(),
+		} );
+
+		picker.onchange = async () => {
+			const file = picker.files && picker.files[ 0 ];
+
+			if ( ! file ) {
+				return;
+			}
+
+			setBusy( uploadButton, true );
+			showError( '' );
+
+			try {
+				choose( await uploadFile( context, file, { types, maxSize: rules.maxSize || 0 } ) );
+			} catch ( error ) {
+				// What was there stays; the reason is shown on the field.
+				showError( error.message || strings.genericError );
+			} finally {
+				setBusy( uploadButton, false );
+				picker.value = '';
+			}
+		};
+
+		replaceChildren(
+			slot,
+			summary,
+			el(
+				'div',
+				{ class: 'kzsm-photo__actions' },
+				uploadButton,
+				button( {
+					label: strings.chooseFile,
+					variant: 'ghost',
+					iconName: 'search',
+					onClick: async () => {
+						const picked = await pickFiles( context, { types } );
+
+						if ( picked ) {
+							choose( picked );
+						}
+					},
+				} ),
+				held
+					? button( {
+						label: strings.removeFile,
+						variant: 'ghost',
+						iconName: 'close',
+						// No file is sent as nothing, the way it is stored.
+						onClick: () => choose( null ),
+					} )
+					: null,
+				picker
+			)
+		);
+	};
+
+	draw();
+	controls[ key ] = slot;
+
+	return node;
 }
 
 /**

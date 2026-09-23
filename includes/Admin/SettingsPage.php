@@ -1169,6 +1169,7 @@ final class SettingsPage {
 			'checkbox'       => __( 'Tick box', 'kanzoo-store-manager' ),
 			'image'          => __( 'Image', 'kanzoo-store-manager' ),
 			'gallery'        => __( 'Several images', 'kanzoo-store-manager' ),
+			'file'           => __( 'File, such as a PDF', 'kanzoo-store-manager' ),
 		);
 	}
 

@@ -35,7 +35,8 @@ const fail = (m) => results.push(['FAIL', m]);
     const bodies = [];
     const listener = (request) => {
       if (['PATCH', 'POST'].includes(request.method()) && pattern.test(request.url())) {
-        try { bodies.push(JSON.parse(request.postData() || '{}')); } catch (e) { bodies.push({ raw: request.postData() }); }
+        const raw = request.postDataBuffer() ? request.postDataBuffer().toString('utf8') : '';
+        try { bodies.push(JSON.parse(raw || '{}')); } catch (e) { bodies.push({ raw }); }
       }
     };
     page.on('request', listener);
@@ -299,6 +300,78 @@ const fail = (m) => results.push(['FAIL', m]);
   const ownLabels = await page.$$eval('.kzsm-editor__side .kzsm-photo-grid button[aria-label]', (nodes) => nodes.map((node) => node.getAttribute('aria-label')));
   ownLabels.length > 0 && ownLabels.every((label) => !label.includes('%')) && ownLabels.includes('Move photo 1 later')
     ? pass('photo buttons say which photo they move') : fail('labels were ' + JSON.stringify(ownLabels));
+
+  // ---- A file field takes a file, and shows it as one ----
+  await install({
+    fields: [{ key: 'care_sheet', label: 'Care sheet', type: 'file', validation: { mimeTypes: ['pdf'], maxSize: 2097152 } }],
+    values: { 100: { care_sheet: '' } },
+  });
+
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-label:text-is("Care sheet")', { timeout: 6000 });
+  const fileField = page.locator('.kzsm-field', { has: page.locator('.kzsm-label:text-is("Care sheet")') }).first();
+  const fileInput = fileField.locator('input[type="file"]');
+  const fileError = () => fileField.locator('.kzsm-error').evaluate((node) => (node.hidden ? '' : node.textContent.trim()));
+
+  (await fileField.locator('input[type="text"], input[type="number"]').count()) === 0
+    && (await fileField.textContent()).includes('No file chosen yet') && (await fileField.textContent()).includes('Takes PDF files.')
+    ? pass('a file field is not a box for a number, and says what it takes') : fail('file field was ' + (await fileField.textContent()));
+  if ((await fileInput.count()) === 0) {
+    fail('the file field has no file chooser, so nothing else about it can be checked');
+  } else {
+    (await fileInput.getAttribute('accept')) === '.pdf' ? pass('the file chooser offers the kinds the field takes') : fail('accept was ' + (await fileInput.getAttribute('accept')));
+
+    const pdf = (name, size = 2000) => ({ name, mimeType: 'application/pdf', buffer: Buffer.alloc(size, 'a') });
+    await fileInput.setInputFiles(pdf('care.pdf'));
+    await page.waitForTimeout(600);
+    const asked = ((await (await page.request.get(API + '__fixture/uploads')).json()).data || [])[0] || {};
+    asked.kind === 'file' && asked.types === 'pdf' && asked.maxSize === '2097152' && asked.filename === 'care.pdf'
+      ? pass('an upload for a file field asks for a file, of the kinds and size the field takes') : fail('upload asked for ' + JSON.stringify(asked));
+    const shown = await fileField.textContent();
+    shown.includes('care.pdf') && shown.includes('PDF file') && (await fileField.locator('a[href$="care.pdf"]').count()) === 1
+      ? pass('an uploaded file is shown by name and kind, with a link to open it') : fail('after upload the field showed ' + shown);
+
+    let fileWrites = capture(/products\/100$/);
+    await page.click('.kzsm-savebar .kzsm-button--primary');
+    await page.waitForTimeout(600);
+    fileWrites.stop();
+    const firstId = ((fileWrites.bodies[0] || {}).customFields || {}).care_sheet;
+    typeof firstId === 'number' && firstId > 0 ? pass('the file is saved to the field by its id') : fail('save sent ' + JSON.stringify(fileWrites.bodies));
+
+    // Something that could run is refused, and what was there stays.
+    await fileInput.setInputFiles({ name: 'shell.php', mimeType: 'application/x-php', buffer: Buffer.from('<?php echo 1;') });
+    await page.waitForTimeout(600);
+    (await fileError()).includes('cannot be added here') && (await fileField.textContent()).includes('care.pdf')
+      ? pass('a file of a kind the field does not take is refused, saying so, and the file stays') : fail('error was ' + JSON.stringify(await fileError()));
+
+    await fileInput.setInputFiles(pdf('huge.pdf', 3 * 1024 * 1024));
+    await page.waitForTimeout(600);
+    (await fileError()).includes('too large') ? pass('a file too large says it is too large') : fail('error was ' + JSON.stringify(await fileError()));
+
+    // Replaced, then removed.
+    await fileInput.setInputFiles(pdf('care-v2.pdf'));
+    await page.waitForTimeout(600);
+    (await fileField.textContent()).includes('care-v2.pdf') && (await fileError()) === ''
+      ? pass('a file can be replaced, and the error goes') : fail('after replacing the field showed ' + (await fileField.textContent()));
+    await fileField.locator('button:has-text("Remove file")').click();
+    fileWrites = capture(/products\/100$/);
+    await page.click('.kzsm-savebar .kzsm-button--primary');
+    await page.waitForTimeout(600);
+    fileWrites.stop();
+    ((fileWrites.bodies[0] || {}).customFields || {}).care_sheet === ''
+      ? pass('removing the file saves the field empty') : fail('save sent ' + JSON.stringify(fileWrites.bodies));
+
+    // Chosen from the files already in the library.
+    await fileField.locator('button:has-text("Choose from your files")').click();
+    await page.waitForSelector('[role="dialog"] [role="option"]', { timeout: 4000 });
+    const offered = await page.$$eval('[role="dialog"] [role="option"]', (nodes) => nodes.map((node) => node.textContent));
+    offered.some((text) => text.includes('care-guide.pdf')) && !offered.some((text) => text.includes('warranty.docx'))
+      ? pass('choosing from the library lists the files the field takes') : fail('offered ' + JSON.stringify(offered));
+    await page.click('[role="dialog"] [role="option"]:has-text("care-guide.pdf")');
+    await page.click('[role="dialog"] button:has-text("Use this file")');
+    await page.waitForTimeout(300);
+    (await fileField.textContent()).includes('care-guide.pdf') ? pass('a file from the library can be chosen') : fail('after choosing the field showed ' + (await fileField.textContent()));
+  }
 
   // ---- A photo can be described only by somebody who may change it ----
   await page.request.post(API + '__reset');

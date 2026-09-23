@@ -82,6 +82,64 @@ final class MediaPresenter {
 	}
 
 	/**
+	 * Present one attachment as a file, or null when there is none.
+	 *
+	 * Any kind of file, a photo included, and never assumed to be one: what a
+	 * person needs to recognise a document is its name, what kind of file it
+	 * is and how large, and a link to open it.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function file( int $attachment_id ): ?array {
+		if ( $attachment_id <= 0 || 'attachment' !== get_post_type( $attachment_id ) ) {
+			return null;
+		}
+
+		$filename  = (string) wp_basename( (string) get_attached_file( $attachment_id ) );
+		$extension = strtoupper( (string) pathinfo( $filename, PATHINFO_EXTENSION ) );
+		$size      = self::file_size( $attachment_id );
+		$mime      = (string) get_post_mime_type( $attachment_id );
+
+		return array(
+			'id'        => $attachment_id,
+			'title'     => (string) get_the_title( $attachment_id ),
+			'filename'  => $filename,
+			'mime'      => $mime,
+			'typeLabel' => '' === $extension
+				? __( 'File', 'kanzoo-store-manager' )
+				/* translators: %s: a file extension in capitals, such as PDF. */
+				: sprintf( __( '%s file', 'kanzoo-store-manager' ), $extension ),
+			'size'      => $size,
+			'sizeLabel' => $size > 0 ? (string) size_format( $size ) : '',
+			'url'       => (string) wp_get_attachment_url( $attachment_id ),
+			'icon'      => (string) wp_mime_type_icon( $attachment_id ),
+			'isImage'   => 0 === strpos( $mime, 'image/' ),
+		);
+	}
+
+	/**
+	 * How large an attachment's file is, in bytes, or 0 when it is not known.
+	 *
+	 * WordPress records the size when a file is uploaded; for a file uploaded
+	 * before it did, the file on disk is asked instead.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 */
+	public static function file_size( int $attachment_id ): int {
+		$meta = wp_get_attachment_metadata( $attachment_id );
+
+		if ( is_array( $meta ) && isset( $meta['filesize'] ) ) {
+			return (int) $meta['filesize'];
+		}
+
+		$path = (string) get_attached_file( $attachment_id );
+
+		return '' !== $path && is_file( $path ) ? (int) filesize( $path ) : 0;
+	}
+
+	/**
 	 * Present a list of attachment ids, dropping any that are not usable.
 	 *
 	 * @param array<int, int> $attachment_ids Attachment ids, in order.

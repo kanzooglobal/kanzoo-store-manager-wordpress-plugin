@@ -854,6 +854,26 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			$rules['maxLength'] = (int) $acf_field['maxlength'];
 		}
 
+		/*
+		 * The types and largest size an ACF file field accepts. ACF keeps the
+		 * types as a list of extensions, "pdf, docx", and the size in
+		 * megabytes unless a unit is given.
+		 */
+		if ( 'file' === $acf_type ) {
+			$types = preg_split( '/[\s,]+/', strtolower( (string) ( $acf_field['mime_types'] ?? '' ) ) );
+			$types = array_values( array_filter( array_map( static fn ( string $type ) => ltrim( $type, '.' ), is_array( $types ) ? $types : array() ) ) );
+
+			if ( array() !== $types ) {
+				$rules['mimeTypes'] = $types;
+			}
+
+			$bytes = self::bytes( $acf_field['max_size'] ?? '' );
+
+			if ( $bytes > 0 ) {
+				$rules['maxSize'] = $bytes;
+			}
+		}
+
 		// How many photos a gallery must and may hold, as ACF enforces it.
 		if ( 'gallery' === $acf_type ) {
 			if ( isset( $acf_field['min'] ) && (int) $acf_field['min'] > 0 ) {
@@ -900,6 +920,28 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 		}
 
 		return $rules;
+	}
+
+	/**
+	 * An ACF file size setting in bytes, or 0 when there is none.
+	 *
+	 * @param mixed $setting "2", "2 MB", "500 KB" or empty.
+	 */
+	private static function bytes( $setting ): int {
+		if ( ! is_scalar( $setting ) || 1 !== preg_match( '/^\s*(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?\s*$/i', (string) $setting, $parts ) ) {
+			return 0;
+		}
+
+		$units = array(
+			'b'  => 1,
+			'kb' => 1024,
+			'mb' => 1048576,
+			'gb' => 1073741824,
+		);
+
+		$unit = strtolower( $parts[2] ?? '' );
+
+		return (int) round( (float) $parts[1] * $units[ '' === $unit ? 'mb' : $unit ] );
 	}
 
 	/**
