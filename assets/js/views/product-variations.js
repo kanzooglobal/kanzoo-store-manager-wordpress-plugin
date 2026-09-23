@@ -114,6 +114,10 @@ export default {
 		const listSlot = el( 'div', { class: 'kzsm-stack' } );
 		const noticeSlot = el( 'div' );
 
+		// Kept and updated on every redraw, so it still counts after
+		// variations are created or deleted.
+		const countNode = el( 'p', { class: 'kzsm-toolbar__count', role: 'status' } );
+
 		/**
 		 * Reload the list from the server.
 		 */
@@ -128,6 +132,8 @@ export default {
 		 * Redraw every row.
 		 */
 		const draw = () => {
+			countNode.textContent = sprintf( strings.variationCount, variations.length, limits.maxVariations || 0 );
+
 			if ( variations.length === 0 ) {
 				replaceChildren(
 					listSlot,
@@ -730,11 +736,7 @@ export default {
 			el(
 				'div',
 				{ class: 'kzsm-toolbar' },
-				el(
-					'p',
-					{ class: 'kzsm-toolbar__count', role: 'status' },
-					sprintf( strings.variationCount, variations.length, limits.maxVariations || 0 )
-				),
+				countNode,
 				button( {
 					label: strings.manageOptionSets,
 					variant: 'secondary',

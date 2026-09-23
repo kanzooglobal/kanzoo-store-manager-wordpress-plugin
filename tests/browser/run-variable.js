@@ -146,6 +146,8 @@ const fail = (m) => results.push(['FAIL', m]);
   }
   const cards = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
   cards.length === 2 ? pass('one variation per value was created') : fail('variation cards were ' + JSON.stringify(cards));
+  const toolbarCount = (await page.textContent('.kzsm-toolbar__count').catch(() => '')) || '';
+  /^2 of /.test(toolbarCount.trim()) ? pass('the count above the list follows what was created') : fail('the count said ' + JSON.stringify(toolbarCount));
 
   await page.goto(BASE + `/manage/products/${id}/`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });
