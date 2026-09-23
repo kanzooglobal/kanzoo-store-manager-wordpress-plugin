@@ -168,6 +168,122 @@ final class MediaPermissionsTest extends TestCase {
 	}
 
 	/**
+	 * A shop whose administrator uploaded photos to a product nobody has
+	 * published yet, and to a blog post nobody has published either.
+	 *
+	 * WordPress gives an uploaded file the status of the post it was
+	 * uploaded to, so all of these are as private as their drafts, and
+	 * reading somebody else's needs edit_others_posts, which the Store
+	 * Manager role does not have.
+	 */
+	private function add_drafts_with_photos(): void {
+		$draft = new \WC_Product_Simple( 500 );
+
+		$draft->seed( 'status', 'draft' );
+		WC_Test_State::$products[500] = $draft;
+
+		$variation = new \WC_Product_Variation( 510 );
+
+		$variation->seed( 'parent_id', 500 );
+		WC_Test_State::$products[510] = $variation;
+
+		WP_Media_Test_State::$posts[600] = array(
+			'type'   => 'post',
+			'status' => 'draft',
+			'author' => 9,
+		);
+
+		// Each photo, and the post it was uploaded to.
+		$uploads = array(
+			501 => 500,
+			502 => 500,
+			511 => 510,
+			601 => 600,
+		);
+
+		foreach ( $uploads as $id => $parent ) {
+			WP_Media_Test_State::add(
+				$id,
+				'image/jpeg',
+				array(
+					'title'  => 'Draft photo ' . $id,
+					'author' => 9,
+					'parent' => $parent,
+				)
+			);
+		}
+
+		WP_Media_Test_State::add(
+			503,
+			'application/pdf',
+			array(
+				'title'  => 'Care sheet',
+				'file'   => '/uploads/2026/09/care-sheet.pdf',
+				'author' => 9,
+				'parent' => 500,
+			)
+		);
+
+		$GLOBALS['kzsm_test_caps'][] = 'edit_others_products';
+	}
+
+	/**
+	 * The photos on a draft product the person may edit can be used on it.
+	 *
+	 * Opening the draft and adding one photo sends the whole gallery, the
+	 * administrator's photos included. Refusing those left the draft
+	 * impossible to finish, and the picker hid them.
+	 */
+	public function test_photos_on_a_draft_product_the_person_may_edit_can_be_used(): void {
+		$this->add_drafts_with_photos();
+		$GLOBALS['kzsm_test_object_caps']['edit_post'][500] = true;
+
+		$this->assertFalse( current_user_can( 'read_post', 501 ), 'WordPress would not let them read it as such.' );
+
+		$library = new MediaLibrary( new MediaPresenter() );
+
+		$this->assertTrue( $library->validate_ids( array( 501, 502, 301 ) ) );
+		$this->assertTrue( $library->validate_ids( array( 511 ) ), 'A variation\'s photo belongs to its product.' );
+		$this->assertTrue( $library->validate_file_ids( array( 503 ), MediaLibrary::allowed_types( MediaLibrary::KIND_FILE ) ) );
+
+		$listed = array_column( $library->run()['items'], 'id' );
+
+		$this->assertContains( 501, $listed );
+		$this->assertContains( 511, $listed );
+	}
+
+	/**
+	 * Without permission to edit that product, they stay out of reach.
+	 */
+	public function test_photos_on_a_draft_product_the_person_may_not_edit_stay_private(): void {
+		$this->add_drafts_with_photos();
+		$GLOBALS['kzsm_test_object_caps']['edit_post'][500] = false;
+
+		$library = new MediaLibrary( new MediaPresenter() );
+
+		$this->assertInstanceOf( \WP_Error::class, $library->validate_ids( array( 501 ) ) );
+		$this->assertInstanceOf( \WP_Error::class, $library->validate_ids( array( 511 ) ) );
+		$this->assertNotContains( 501, array_column( $library->run()['items'], 'id' ) );
+	}
+
+	/**
+	 * A photo uploaded to somebody else's unpublished blog post is still
+	 * refused, and still not listed: only a product makes it the shop's.
+	 */
+	public function test_a_photo_on_an_unpublished_post_stays_private(): void {
+		$this->add_drafts_with_photos();
+		$GLOBALS['kzsm_test_caps'][] = 'edit_post';
+
+		$library = new MediaLibrary( new MediaPresenter() );
+
+		$refused = $library->validate_ids( array( 601 ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $refused );
+		$this->assertSame( 'One of those images is not available to you.', $refused->get_error_message() );
+		$this->assertNotContains( 601, array_column( $library->run()['items'], 'id' ) );
+	}
+
+	/**
 	 * A photo the person may not see is never listed.
 	 */
 	public function test_a_photo_the_person_may_not_see_is_not_listed(): void {

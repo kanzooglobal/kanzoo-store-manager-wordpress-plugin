@@ -1362,6 +1362,10 @@ if ( ! function_exists( 'get_post_type' ) ) {
 			return 'attachment';
 		}
 
+		if ( class_exists( 'WP_Media_Test_State' ) && isset( WP_Media_Test_State::$posts[ (int) $id ] ) ) {
+			return (string) WP_Media_Test_State::$posts[ (int) $id ]['type'];
+		}
+
 		$product = WC_Test_State::$products[ (int) $id ] ?? null;
 
 		if ( ! $product ) {

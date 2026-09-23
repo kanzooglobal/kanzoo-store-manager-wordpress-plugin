@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Media;
 
+use Kanzoo\StoreManager\Permissions;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -194,8 +196,8 @@ final class MediaLibrary {
 		$items = array();
 
 		foreach ( $query->posts as $post ) {
-			// A private upload that belongs to somebody else is not listed.
-			if ( ! current_user_can( 'read_post', (int) $post->ID ) ) {
+			// Nothing the person may not use is listed, such as somebody else's private upload.
+			if ( ! self::may_use( (int) $post->ID ) ) {
 				continue;
 			}
 
@@ -206,6 +208,12 @@ final class MediaLibrary {
 			}
 		}
 
+		/*
+		 * Counted by the query, before the check above. What that check
+		 * leaves out is only somebody else's uploads to pages or posts that
+		 * are not published, and counting those exactly would mean loading
+		 * every file in the library on every page.
+		 */
 		return array(
 			'items'    => $items,
 			'total'    => (int) $query->found_posts,
@@ -240,7 +248,7 @@ final class MediaLibrary {
 			}
 
 			// Asked first, so a file the person may not see is not described.
-			if ( ! current_user_can( 'read_post', $attachment_id ) ) {
+			if ( ! self::may_use( $attachment_id ) ) {
 				return new \WP_Error(
 					'kzsm_invalid_file',
 					__( 'That file is not available to you.', 'kanzoo-store-manager' )
@@ -268,6 +276,39 @@ final class MediaLibrary {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the current user may use an attachment: be offered it, and
+	 * attach it to something they are editing.
+	 *
+	 * WordPress's read_post decides for most of the library, and is what
+	 * refuses somebody else's private upload. On its own it also refused the
+	 * photos on a product nobody has published yet. WordPress gives an
+	 * uploaded file the status of the post it was uploaded to, so a photo an
+	 * administrator added to a draft product is as private as the draft, and
+	 * reading somebody else's needs edit_others_posts, which the Store
+	 * Manager role does not have. The draft could be opened but never
+	 * finished: saving its gallery refused the photos already in it. Whoever
+	 * may edit a product may use what was uploaded to it, so that is asked as
+	 * well. A file uploaded to somebody else's unpublished page or post is
+	 * still refused.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 */
+	private static function may_use( int $attachment_id ): bool {
+		if ( current_user_can( 'read_post', $attachment_id ) ) {
+			return true;
+		}
+
+		$parent = (int) wp_get_post_parent_id( $attachment_id );
+
+		// A variation is edited as part of its product.
+		if ( $parent > 0 && 'product_variation' === get_post_type( $parent ) ) {
+			$parent = (int) wp_get_post_parent_id( $parent );
+		}
+
+		return $parent > 0 && 'product' === get_post_type( $parent ) && Permissions::can( 'products.edit', $parent );
 	}
 
 	/**
@@ -323,12 +364,8 @@ final class MediaLibrary {
 				);
 			}
 
-			/*
-			 * read_post is the meta capability that decides whether this user
-			 * may see this attachment at all, which covers a private upload
-			 * belonging to somebody else.
-			 */
-			if ( ! current_user_can( 'read_post', $attachment_id ) ) {
+			// Covers a private upload belonging to somebody else.
+			if ( ! self::may_use( $attachment_id ) ) {
 				return new \WP_Error(
 					'kzsm_invalid_image',
 					__( 'One of those images is not available to you.', 'kanzoo-store-manager' )

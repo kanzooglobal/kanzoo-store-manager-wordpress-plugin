@@ -172,6 +172,10 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	 * That is how a private upload of somebody else's, or a photo only its
 	 * owner may edit, is modelled.
 	 *
+	 * Reading an attachment follows WordPress where it asks for more than
+	 * the allow-list's `read_post`: a file uploaded to a post that is not
+	 * public is as private as that post (see wp_test_read_post_needs()).
+	 *
 	 * @param string $capability Capability.
 	 * @param mixed  ...$args    Object id, for a meta capability.
 	 */
@@ -180,6 +184,14 @@ if ( ! function_exists( 'current_user_can' ) ) {
 
 		if ( $object > 0 && isset( $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ] ) ) {
 			return (bool) $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ];
+		}
+
+		$needs = 'read_post' === $capability && $object > 0 && function_exists( 'wp_test_read_post_needs' )
+			? wp_test_read_post_needs( $object )
+			: null;
+
+		if ( null !== $needs ) {
+			return in_array( $needs, $GLOBALS['kzsm_test_caps'] ?? array(), true );
 		}
 
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
