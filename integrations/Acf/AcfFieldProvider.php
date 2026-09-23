@@ -855,6 +855,15 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	private function rules( array $acf_field, string $acf_type ): array {
 		$rules = array();
 
+		/*
+		 * For ACF a required true/false is one that must be switched on: its
+		 * validate_value() refuses a required switch left off. Off is still an
+		 * answer for any other switch, so the portal is told which this is.
+		 */
+		if ( 'true_false' === $acf_type && ! empty( $acf_field['required'] ) ) {
+			$rules['mustBeOn'] = true;
+		}
+
 		if ( in_array( $acf_type, array( 'number', 'range' ), true ) ) {
 			if ( isset( $acf_field['min'] ) && '' !== $acf_field['min'] ) {
 				$rules['min'] = (float) $acf_field['min'];

@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Tests\Unit;
 
 use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\FieldSanitizer;
 use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -698,6 +699,33 @@ final class AcfFieldProviderTest extends TestCase {
 		\ACF_Test_State::$values[ '2219:' . $field->storage( 'key' ) ] = 'red';
 
 		$this->assertSame( array( 'red' ), $provider->get_value( 2219, $field ) );
+	}
+
+	/**
+	 * A required true/false has to be switched on, as ACF itself insists.
+	 * Any other switch may be left off.
+	 */
+	public function test_a_required_switch_has_to_be_on(): void {
+		$this->group_of(
+			array(
+				$this->field(
+					'true_false',
+					array(
+						'label'    => 'Safety sheet checked',
+						'required' => 1,
+					),
+					'safety_checked'
+				),
+				$this->field( 'true_false', array( 'label' => 'Gift wrap' ), 'gift_wrap' ),
+			)
+		);
+
+		$fields    = ( new AcfFieldProvider() )->get_fields( 2219 );
+		$sanitizer = new FieldSanitizer();
+
+		$this->assertNotSame( '', $sanitizer->validate( $fields[0], false ), 'A required switch left off is refused.' );
+		$this->assertSame( '', $sanitizer->validate( $fields[0], true ) );
+		$this->assertSame( '', $sanitizer->validate( $fields[1], false ), 'Off is an answer for any other switch.' );
 	}
 
 	/**

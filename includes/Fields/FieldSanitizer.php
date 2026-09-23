@@ -195,6 +195,11 @@ final class FieldSanitizer {
 			return __( 'Please fill this in.', 'kanzoo-store-manager' );
 		}
 
+		// A switch that has to be on, as a required ACF true/false does.
+		if ( 'toggle' === $type && ! empty( $rules['mustBeOn'] ) && ! Validator::to_bool( $value ) ) {
+			return __( 'Please switch this on.', 'kanzoo-store-manager' );
+		}
+
 		if ( $empty ) {
 			return '';
 		}
