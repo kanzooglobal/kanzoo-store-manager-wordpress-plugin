@@ -230,6 +230,21 @@ if ( ! function_exists( 'add_filter' ) ) {
 	}
 }
 
+if ( ! function_exists( 'add_action' ) ) {
+	/**
+	 * Record an action, as WordPress does: an action is a filter whose
+	 * return value nobody reads.
+	 *
+	 * @param string   $hook     Hook name.
+	 * @param callable $callback Callback.
+	 * @param int      $priority Priority.
+	 * @param int      $args     Accepted arguments.
+	 */
+	function add_action( $hook, $callback, $priority = 10, $args = 1 ): bool {
+		return add_filter( $hook, $callback, $priority, $args );
+	}
+}
+
 if ( ! function_exists( 'remove_filter' ) ) {
 	/**
 	 * Remove a filter.

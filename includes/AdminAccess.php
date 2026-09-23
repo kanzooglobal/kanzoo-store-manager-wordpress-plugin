@@ -38,6 +38,16 @@ final class AdminAccess {
 	 */
 	public function boot(): void {
 		add_action( 'admin_init', array( $this, 'maybe_redirect' ), 0 );
+
+		/*
+		 * A screen the person may not open never reaches `admin_init`:
+		 * WordPress checks the menu first and stops with its own "Sorry, you
+		 * are not allowed to access this page." That is most of wp-admin for
+		 * a store manager — Settings, Plugins, WooCommerce's settings, this
+		 * plugin's own — so an old bookmark showed WordPress's refusal instead
+		 * of the portal. WordPress announces the refusal just before it stops.
+		 */
+		add_action( 'admin_page_access_denied', array( $this, 'maybe_redirect' ), 0 );
 		add_filter( 'show_admin_bar', array( $this, 'filter_admin_bar' ) );
 		add_filter( 'login_redirect', array( $this, 'filter_login_redirect' ), 10, 3 );
 	}

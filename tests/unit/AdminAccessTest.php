@@ -69,6 +69,23 @@ final class AdminAccessTest extends TestCase {
 	}
 
 	/**
+	 * A screen the person may not open is redirected too.
+	 *
+	 * WordPress refuses those in its menu code, before `admin_init` runs, so
+	 * the redirect has to listen for the refusal as well.
+	 */
+	public function test_a_screen_wordpress_would_refuse_is_redirected_too(): void {
+		$access = new AdminAccess();
+		$access->boot();
+
+		$registered = $GLOBALS['kzsm_test_filters']['admin_page_access_denied'] ?? array();
+
+		unset( $GLOBALS['kzsm_test_filters'] );
+
+		$this->assertContains( array( $access, 'maybe_redirect' ), $registered );
+	}
+
+	/**
 	 * A Store Manager in wp-admin is sent to the portal.
 	 */
 	public function test_a_store_manager_in_wp_admin_is_sent_to_the_portal(): void {
