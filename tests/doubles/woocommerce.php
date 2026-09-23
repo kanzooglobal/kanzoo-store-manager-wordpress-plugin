@@ -82,6 +82,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $meta = array();
 
 	/**
+	 * Meta keys whose writes fail, to model a database that refuses one.
+	 *
+	 * @var array<string, bool>
+	 */
+	public static array $refuse_meta = array();
+
+	/**
 	 * Options.
 	 *
 	 * @var array<string, mixed>
@@ -96,6 +103,15 @@ final class WC_Test_State { // phpcs:ignore
 	public static int $next_id = 1000;
 
 	/**
+	 * How the next product save fails, if it does: `data` throws the
+	 * exception WooCommerce raises for a bad value, `zero` returns no id, and
+	 * `throw` raises something unexpected.
+	 *
+	 * @var string
+	 */
+	public static string $fail_save = '';
+
+	/**
 	 * Restore a clean slate.
 	 */
 	public static function reset(): void {
@@ -108,7 +124,9 @@ final class WC_Test_State { // phpcs:ignore
 		self::$orders        = array();
 		self::$coupon_codes  = array();
 		self::$meta          = array();
+		self::$refuse_meta   = array();
 		self::$next_id     = 1000;
+		self::$fail_save   = '';
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
 			'woocommerce_notify_no_stock_amount'  => 0,
@@ -213,6 +231,13 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		 * @var int
 		 */
 		public int $save_count = 0;
+
+		/**
+		 * The status each successful save stored, in order.
+		 *
+		 * @var array<int, string>
+		 */
+		public array $saved_statuses = array();
 
 		/**
 		 * Constructor.
@@ -376,7 +401,23 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		 * Save, applying the same prop alignment WooCommerce applies.
 		 */
 		public function save(): int {
+			if ( '' !== WC_Test_State::$fail_save ) {
+				$how                        = WC_Test_State::$fail_save;
+				WC_Test_State::$fail_save = '';
+
+				if ( 'data' === $how ) {
+					throw new WC_Data_Exception( 'Invalid or duplicated SKU.' );
+				}
+
+				if ( 'throw' === $how ) {
+					throw new RuntimeException( 'The database went away.' );
+				}
+
+				return 0;
+			}
+
 			++$this->save_count;
+			$this->saved_statuses[] = (string) $this->props['status'];
 
 			// WC_Product::validate_props(): stock fields are cleared when
 			// counting is off, and the status is derived when it is on.
@@ -734,6 +775,26 @@ if ( ! function_exists( 'wp_insert_term' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_delete_term' ) ) {
+	/**
+	 * Remove a term.
+	 *
+	 * @param int    $term_id  Term id.
+	 * @param string $taxonomy Taxonomy.
+	 */
+	function wp_delete_term( $term_id, $taxonomy ): bool { // phpcs:ignore
+		foreach ( WC_Test_State::$terms[ $taxonomy ] ?? array() as $index => $term ) {
+			if ( (int) $term->term_id === (int) $term_id ) {
+				unset( WC_Test_State::$terms[ $taxonomy ][ $index ] );
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
+
 if ( ! function_exists( 'get_option' ) ) {
 	/**
 	 * Read an option.
@@ -1068,6 +1129,15 @@ if ( ! function_exists( 'update_post_meta' ) ) {
 	 * @return bool
 	 */
 	function update_post_meta( $id, $key, $value ) {
+		if ( ! empty( WC_Test_State::$refuse_meta[ $key ] ) ) {
+			return false;
+		}
+
+		// WordPress returns false for a value that was already stored.
+		if ( array_key_exists( $key, WC_Test_State::$meta[ (int) $id ] ?? array() ) && WC_Test_State::$meta[ (int) $id ][ $key ] === $value ) {
+			return false;
+		}
+
 		WC_Test_State::$meta[ (int) $id ][ $key ] = $value;
 
 		return true;
@@ -1084,9 +1154,26 @@ if ( ! function_exists( 'delete_post_meta' ) ) {
 	 * @return bool
 	 */
 	function delete_post_meta( $id, $key ) {
+		if ( ! empty( WC_Test_State::$refuse_meta[ $key ] ) ) {
+			return false;
+		}
+
 		unset( WC_Test_State::$meta[ (int) $id ][ $key ] );
 
 		return true;
+	}
+}
+
+if ( ! function_exists( 'metadata_exists' ) ) {
+	/**
+	 * Whether an object has a meta key at all.
+	 *
+	 * @param string $type Object type.
+	 * @param int    $id   Object id.
+	 * @param string $key  Meta key.
+	 */
+	function metadata_exists( $type, $id, $key ): bool { // phpcs:ignore
+		return array_key_exists( $key, WC_Test_State::$meta[ (int) $id ] ?? array() );
 	}
 }
 

@@ -119,10 +119,26 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 		if ( '' === $value || array() === $value ) {
 			delete_post_meta( $object_id, $field->key() );
 
-			return true;
+			return metadata_exists( 'post', $object_id, $field->key() )
+				? new \WP_Error( 'kzsm_field_not_saved', __( 'That field could not be cleared.', 'kanzoo-store-manager' ) )
+				: true;
 		}
 
-		update_post_meta( $object_id, $field->key(), $value );
+		/*
+		 * update_post_meta() returns false both for a failed write and for a
+		 * value that was already stored, so a false is only a failure when the
+		 * value read back disagrees — the same test the ACF provider applies.
+		 */
+		if ( false === update_post_meta( $object_id, $field->key(), $value ) ) {
+			$stored = get_post_meta( $object_id, $field->key(), true );
+			$same   = is_array( $stored ) || is_array( $value )
+				? wp_json_encode( $stored ) === wp_json_encode( $value )
+				: (string) $stored === (string) $value;
+
+			if ( ! $same ) {
+				return new \WP_Error( 'kzsm_field_not_saved', __( 'That field could not be saved.', 'kanzoo-store-manager' ) );
+			}
+		}
 
 		return true;
 	}

@@ -444,6 +444,33 @@ function customValuesFor(p) {
   };
 }
 
+// Mirrors FieldValues::validate: only approved, editable fields; a new
+// product is checked in full, so a required field left out is caught.
+function customFieldErrors(submitted, isNew) {
+  const bad = {};
+  Object.keys(submitted || {}).forEach(key => {
+    const definition = CUSTOM_FIELDS.find(f => f.key === key);
+    if (!definition || definition.editable === false) return;
+    const value = submitted[key];
+    if (definition.required && (value === '' || value === null || (Array.isArray(value) && !value.length))) bad[key] = 'Please fill this in.';
+    if (definition.type === 'number' && value !== '' && Number(value) < 1) bad[key] = 'Please enter 1 or more.';
+  });
+  if (isNew) {
+    CUSTOM_FIELDS.forEach(definition => {
+      if (definition.required && definition.editable !== false && !(definition.key in (submitted || {}))) bad[definition.key] = 'Please fill this in.';
+    });
+  }
+  return bad;
+}
+
+// A value the harness uses to make storing a custom field fail, so the
+// all-or-nothing path can be exercised: nothing is written when it appears.
+const FAILING_VALUE = '__cannot_store__';
+
+function customWriteFails(submitted) {
+  return Object.values(submitted || {}).some(v => v === FAILING_VALUE);
+}
+
 function withPhotos(p) {
   return {
     ...p,
@@ -811,7 +838,9 @@ function handle(method, path, query, body) {
         { value: 'outofstock', label: 'Out of stock' }, { value: 'onbackorder', label: 'On backorder' },
       ],
       attributeVocabulary: VOCABULARY,
-      stockStatuses: STOCK_STATUSES, backorders: BACKORDERS, blank: BLANK,
+      stockStatuses: STOCK_STATUSES, backorders: BACKORDERS,
+      // Mirrors get_options: a new product starts with its custom fields.
+      blank: { ...BLANK, customFields: CUSTOM_FIELDS, customFieldSections: CUSTOM_SECTIONS, customFieldValues: { ...customValuesFor({}), material: '', certified: '' }, customFieldMedia: {} },
       creatableTypes: CREATABLE_TYPES, typeParts: TYPE_PARTS,
     } } };
   }
@@ -880,28 +909,27 @@ function handle(method, path, query, body) {
         return { status: 409, payload: { code: 'kzsm_product_conflict', message: 'This product was changed somewhere else while you were editing it.', data: { status: 409 } } };
       }
 
+      // Mirrors ProductsController::check_before_writing: every problem at
+      // once, the product's under `fields` and custom fields' apart.
       const errors = {};
       if ('name' in body && !String(body.name).trim()) errors.name = 'Please give this product a name.';
       if ('regularPrice' in body && body.regularPrice !== '' && Number.isNaN(Number(body.regularPrice))) errors.regularPrice = 'Please enter a number.';
       if ('salePrice' in body && body.salePrice !== '' && Number(body.salePrice) >= Number(body.regularPrice ?? products[index].regularPrice)) {
         errors.salePrice = 'The sale price must be lower than the regular price.';
       }
-      if (Object.keys(errors).length) {
-        return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+      Object.keys(body).forEach(key => {
+        const refusal = typeRefusal(products[index].type, key);
+        if (refusal) errors[key] = refusal;
+      });
+      const bad = customFieldErrors(body.customFields, false);
+      if (Object.keys(errors).length || Object.keys(bad).length) {
+        return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors, customFields: bad } } };
       }
 
-      if (body.customFields) {
-        const bad = {};
-        Object.keys(body.customFields).forEach(key => {
-          const definition = CUSTOM_FIELDS.find(f => f.key === key);
-          if (!definition || definition.editable === false) return;
-          if (definition.type === 'number' && body.customFields[key] !== '' && Number(body.customFields[key]) < 1) {
-            bad[key] = 'Please enter 1 or more.';
-          }
-        });
-        if (Object.keys(bad).length) {
-          return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: bad } } };
-        }
+      // All or nothing: a custom field that cannot be stored stops the save.
+      if (customWriteFails(body.customFields)) {
+        const failing = Object.keys(body.customFields).find(k => body.customFields[k] === FAILING_VALUE);
+        return { status: 500, payload: { code: 'kzsm_product_not_saved', message: 'Nothing was saved, because some of the extra details could not be stored. Please try again.', data: { status: 500, customFields: { [failing]: 'That field could not be saved.' } } } };
       }
 
       const updated = { ...products[index] };
@@ -954,10 +982,16 @@ function handle(method, path, query, body) {
     });
     if (!String(body.name || '').trim()) errors.name = 'Please give this product a name.';
     createdLog.push(body);
-    if (Object.keys(errors).length) {
-      return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
+    const bad = customFieldErrors(body.customFields, true);
+    if (Object.keys(errors).length || Object.keys(bad).length) {
+      return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors, customFields: bad } } };
     }
-    const { type: _ignored, ...fields } = body;
+    // Mirrors abandon_new_product: the draft made a moment ago is removed.
+    if (customWriteFails(body.customFields)) {
+      const failing = Object.keys(body.customFields).find(k => body.customFields[k] === FAILING_VALUE);
+      return { status: 500, payload: { code: 'kzsm_product_not_created', message: 'Nothing was saved, because some of the extra details could not be stored. Please try again.', data: { status: 500, customFields: { [failing]: 'That field could not be saved.' } } } };
+    }
+    const { type: _ignored, customFields: submittedCustom, ...fields } = body;
     const created = {
       ...BLANK, ...fields, id: nextId++, type,
       typeLabel: type === 'variable' ? 'Variable product' : 'Simple product',
@@ -967,6 +1001,7 @@ function handle(method, path, query, body) {
       version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: 'http://localhost:8765/product/new/',
     };
     created.statusLabel = (STATUSES.find(s => s.value === created.status) || {}).label;
+    if (submittedCustom) created.customFieldValues = { ...customValuesFor({}), ...submittedCustom };
     products.unshift(created);
     attributes[created.id] = [];
     variations[created.id] = [];

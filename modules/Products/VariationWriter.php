@@ -122,17 +122,61 @@ final class VariationWriter {
 	public function update( \WC_Product_Variable $product, \WC_Product_Variation $variation, array $submitted, string $version ) {
 		$fields = $this->managed_fields( $submitted );
 
-		if ( array() === $fields ) {
-			return $variation;
-		}
-
+		// Before the empty-save shortcut: a save of custom fields alone sends
+		// no managed fields, and must not skip the conflict check for that.
 		$conflict = $this->assert_version_matches( $variation, $version, $fields );
 
 		if ( null !== $conflict ) {
 			return $conflict;
 		}
 
+		if ( array() === $fields ) {
+			return $variation;
+		}
+
 		return $this->apply_and_save( $product, $variation, $fields );
+	}
+
+	/**
+	 * Check a create or an update, writing nothing.
+	 *
+	 * The same checks create() and update() make, stopping before anything is
+	 * stored, so the variation and its custom fields can be checked together.
+	 *
+	 * @param \WC_Product_Variable       $product   Parent product.
+	 * @param \WC_Product_Variation|null $variation The variation being changed, or null for a new one.
+	 * @param array<string, mixed>       $submitted Submitted body.
+	 * @param string                     $version   Version token the editor loaded.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public function check( \WC_Product_Variable $product, ?\WC_Product_Variation $variation, array $submitted, string $version = '' ) {
+		$fields = $this->managed_fields( $submitted );
+
+		if ( null === $variation ) {
+			$limit = $this->assert_room_for( $product, 1 );
+
+			if ( null !== $limit ) {
+				return $limit;
+			}
+
+			$variation = new \WC_Product_Variation();
+			$variation->set_parent_id( $product->get_id() );
+		} else {
+			$conflict = $this->assert_version_matches( $variation, $version, $fields );
+
+			if ( null !== $conflict ) {
+				return $conflict;
+			}
+		}
+
+		$validator = new Validator();
+
+		$this->validate( $validator, $product, $variation, $fields );
+
+		return $validator->has_errors()
+			? $validator->to_wp_error( 'kzsm_invalid_variation', __( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ) )
+			: true;
 	}
 
 	/**

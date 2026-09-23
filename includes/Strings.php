@@ -606,6 +606,8 @@ final class Strings {
 			'hasOptionsTitle'             => __( 'This product has options', 'kanzoo-store-manager' ),
 			'hasOptionsText'              => __( 'Prices and availability are set on each variation. Everything else on this page is edited and saved here.', 'kanzoo-store-manager' ),
 			'productTypeLabel'            => __( 'Kind of product', 'kanzoo-store-manager' ),
+			'savingState'                 => __( 'Saving…', 'kanzoo-store-manager' ),
+			'saveFailedState'             => __( 'Not saved', 'kanzoo-store-manager' ),
 			'newVariableHelp'             => __( 'Save the basics first. Next you add the options this product comes in, such as size or colour, and create a variation for each combination with its own price and stock. It stays a draft until you publish it.', 'kanzoo-store-manager' ),
 			'saveAndAddOptions'           => __( 'Save and add options', 'kanzoo-store-manager' ),
 			'variableProductCreated'      => __( 'Saved as a draft. Now add the options this product comes in.', 'kanzoo-store-manager' ),

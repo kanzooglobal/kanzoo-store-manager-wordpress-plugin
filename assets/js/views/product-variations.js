@@ -137,7 +137,7 @@ export default {
 							title: strings.noVariationsTitle,
 							text: attributes.length ? strings.noVariationsText : strings.noVariationAttributesText,
 							action: attributes.length
-								? button( { label: strings.createVariations, variant: 'primary', iconName: 'plus', onClick: () => generate() } )
+								? generateButton( strings.createVariations )
 								: button( {
 									label: strings.manageOptionSets,
 									variant: 'secondary',
@@ -396,7 +396,22 @@ export default {
 							errorSlot,
 							alert( { tone: 'warning', title: strings.conflictTitle, text: error.message } )
 						);
-					} else if ( error instanceof ApiError && Object.keys( error.fields ).length > 0 ) {
+					} else if (
+						error instanceof ApiError
+						&& ( Object.keys( error.fields ).length > 0 || Object.keys( ( error.data && error.data.customFields ) || {} ).length > 0 )
+					) {
+						// Custom field errors arrive under their own key, so a
+						// field sharing a name with one of the variation's own
+						// is never shown the other's message.
+						Object.keys( ( error.data && error.data.customFields ) || {} ).forEach( ( key ) => {
+							if ( ! setCustomFieldError( custom.controls, key, error.data.customFields[ key ] ) ) {
+								replaceChildren(
+									errorSlot,
+									alert( { tone: 'danger', title: error.status === 422 ? strings.checkFields : strings.couldNotSave, text: error.data.customFields[ key ] } )
+								);
+							}
+						} );
+
 						Object.keys( error.fields ).forEach( ( key ) => {
 							const control = controls[ key ];
 							const node = control && control.isConnected ? control.closest( '.kzsm-field' ) : null;
@@ -555,7 +570,37 @@ export default {
 		/**
 		 * Create every missing combination.
 		 */
+		const generating = { busy: false };
+
+		/**
+		 * A button that creates the missing variations.
+		 *
+		 * Marked so every one of them on the screen shows the work and refuses
+		 * a second press while it runs.
+		 *
+		 * @param {string} label Button text.
+		 *
+		 * @return {HTMLElement} Button.
+		 */
+		function generateButton( label ) {
+			const node = button( { label, variant: 'primary', iconName: 'plus', onClick: () => generate() } );
+
+			node.dataset.kzsmGenerate = '';
+
+			return node;
+		}
+
 		const generate = async () => {
+			/*
+			 * One request at a time. Two at once each work out the missing
+			 * combinations before either has saved any, and both create them.
+			 */
+			if ( generating.busy ) {
+				return;
+			}
+
+			generating.busy = true;
+			document.querySelectorAll( '[data-kzsm-generate]' ).forEach( ( node ) => setBusy( node, true ) );
 			replaceChildren( noticeSlot );
 
 			try {
@@ -573,6 +618,9 @@ export default {
 					noticeSlot,
 					alert( { tone: 'warning', title: strings.couldNotCreate, text: error.message || strings.genericError } )
 				);
+			} finally {
+				generating.busy = false;
+				document.querySelectorAll( '[data-kzsm-generate]' ).forEach( ( node ) => setBusy( node, false ) );
 			}
 		};
 
@@ -605,7 +653,7 @@ export default {
 					path: `/products/${ productId }/options`,
 				} ),
 				attributes.length
-					? button( { label: strings.createMissingVariations, variant: 'primary', iconName: 'plus', onClick: () => generate() } )
+					? generateButton( strings.createMissingVariations )
 					: null
 			),
 			section( { title: strings.variationsTitle, body: listSlot } )

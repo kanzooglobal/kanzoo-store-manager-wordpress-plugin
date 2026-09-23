@@ -21,6 +21,9 @@ export class ApiError extends Error {
 		this.code = details.code || 'kzsm_error';
 		this.status = details.status || 0;
 		this.fields = details.fields || {};
+		// Everything else the server said, such as errors against custom
+		// fields or the product a partly failed create left behind.
+		this.data = details.data || {};
 	}
 
 	/**
@@ -166,6 +169,7 @@ export class Api {
 			code: payload && payload.code ? payload.code : 'kzsm_error',
 			status: response.status,
 			fields: data.fields || {},
+			data,
 		} );
 	}
 

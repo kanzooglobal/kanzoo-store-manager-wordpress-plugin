@@ -82,7 +82,16 @@ final class ReservedKeys {
 			return true;
 		}
 
-		$reserved = in_array( $key, self::EXACT, true );
+		/*
+		 * Every key that starts with an underscore is refused. WordPress treats
+		 * those as protected metadata, and they are where WooCommerce keeps
+		 * the product itself — `_price`, `_sku`, `_stock`, `_regular_price` —
+		 * along with ACF's pointers to its field definitions. Writing one of
+		 * them by name goes around WooCommerce and leaves its lookup tables
+		 * describing a product that no longer exists. The list below it stays,
+		 * for the unprefixed keys that are just as internal.
+		 */
+		$reserved = 0 === strpos( $key, '_' ) || in_array( $key, self::EXACT, true );
 
 		if ( ! $reserved ) {
 			foreach ( self::PREFIXES as $prefix ) {

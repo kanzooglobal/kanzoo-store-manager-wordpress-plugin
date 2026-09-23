@@ -100,6 +100,13 @@ final class ProductWriter {
 	private MediaLibrary $media;
 
 	/**
+	 * Tags this write created, so a save that then fails can remove them.
+	 *
+	 * @var array<int, int>
+	 */
+	private array $created_tags = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param MediaLibrary|null $media Image library.
@@ -111,32 +118,20 @@ final class ProductWriter {
 	/**
 	 * Create a product.
 	 *
-	 * @param array<string, mixed> $submitted Raw submitted body.
+	 * @param array<string, mixed> $submitted     Raw submitted body.
+	 * @param bool                 $hold_as_draft Store it as a draft whatever status was asked for,
+	 *                                            because more must be saved before it is finished.
 	 *
 	 * @return \WC_Product|\WP_Error
 	 */
-	public function create( array $submitted ) {
+	public function create( array $submitted, bool $hold_as_draft = false ) {
 		$fields    = $this->managed_fields( $submitted );
 		$validator = new Validator();
+		$product   = $this->new_product_for( $submitted, $validator );
 
-		/*
-		 * The kind of product is chosen once, here, and never written again.
-		 * Each kind is created as its own WooCommerce class rather than made
-		 * simple and converted afterwards: converting means rewriting the type
-		 * term and hoping everything that type owns follows, which is exactly
-		 * the operation update() refuses to do by accident.
-		 */
-		$type = array_key_exists( 'type', $submitted )
-			? ( is_string( $submitted['type'] ) ? $submitted['type'] : '' )
-			: 'simple';
-
-		if ( ! in_array( $type, ProductTypes::CREATABLE, true ) ) {
-			$validator->add_error( 'type', __( 'Please choose one of the listed kinds of product.', 'kanzoo-store-manager' ) );
-
+		if ( null === $product ) {
 			return $validator->to_wp_error( 'kzsm_invalid_product', $this->invalid_message() );
 		}
-
-		$product = 'variable' === $type ? new \WC_Product_Variable() : new \WC_Product_Simple();
 
 		$this->validate( $validator, $fields, $product, true );
 
@@ -151,7 +146,109 @@ final class ProductWriter {
 			return $validator->to_wp_error( 'kzsm_invalid_product', $this->invalid_message() );
 		}
 
+		/*
+		 * Held back as a draft when more has to be saved before it is
+		 * finished. The requested status was still checked above — including
+		 * whether this person may publish at all — so releasing it afterwards
+		 * is not a second decision, only the end of the first.
+		 */
+		if ( $hold_as_draft ) {
+			$product->set_status( 'draft' );
+		}
+
 		return $this->persist( $product, $validator );
+	}
+
+	/**
+	 * Check a create or an update, writing nothing.
+	 *
+	 * Runs every check create() and update() would, in the same order —
+	 * the kind of product, the stored type, the version, every field — and
+	 * stops there. The save path calls this before anything is stored, so a
+	 * product and its custom fields are checked together and either both are
+	 * written or neither is.
+	 *
+	 * @param array<string, mixed> $submitted Raw submitted body.
+	 * @param \WC_Product|null     $product   The product being updated, or null for a create.
+	 * @param string               $version   Version token the client loaded.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public function check( array $submitted, ?\WC_Product $product = null, string $version = '' ) {
+		$fields    = $this->managed_fields( $submitted );
+		$validator = new Validator();
+
+		if ( null === $product ) {
+			$product = $this->new_product_for( $submitted, $validator );
+
+			if ( null === $product ) {
+				return $validator->to_wp_error( 'kzsm_invalid_product', $this->invalid_message() );
+			}
+
+			$this->validate( $validator, $fields, $product, true );
+		} else {
+			$type_error = $this->assert_type_is_intact( $product );
+
+			if ( null !== $type_error ) {
+				return $type_error;
+			}
+
+			$conflict = $this->assert_version_matches( $product, $version, $fields );
+
+			if ( null !== $conflict ) {
+				return $conflict;
+			}
+
+			$this->validate( $validator, $fields, $product, false );
+		}
+
+		return $validator->has_errors()
+			? $validator->to_wp_error( 'kzsm_invalid_product', $this->invalid_message() )
+			: true;
+	}
+
+	/**
+	 * Give a product that was held as a draft the status that was asked for.
+	 *
+	 * @param \WC_Product $product Product created by create( …, true ).
+	 * @param string      $status  The status the create asked for.
+	 *
+	 * @return \WC_Product|\WP_Error
+	 */
+	public function release( \WC_Product $product, string $status ) {
+		if ( 'draft' === $status || ! in_array( $status, ProductOptions::STATUSES, true ) ) {
+			return $product;
+		}
+
+		$product->set_status( $status );
+
+		return $this->persist( $product, new Validator() );
+	}
+
+	/**
+	 * The new, unsaved product a create asks for, or null.
+	 *
+	 * The kind of product is chosen once, here, and never written again. Each
+	 * kind is created as its own WooCommerce class rather than made simple and
+	 * converted afterwards: converting means rewriting the type term and
+	 * hoping everything that type owns follows, which is exactly the operation
+	 * update() refuses to do by accident.
+	 *
+	 * @param array<string, mixed> $submitted Raw submitted body.
+	 * @param Validator            $validator Error collector.
+	 */
+	private function new_product_for( array $submitted, Validator $validator ): ?\WC_Product {
+		$type = array_key_exists( 'type', $submitted )
+			? ( is_string( $submitted['type'] ) ? $submitted['type'] : '' )
+			: 'simple';
+
+		if ( ! in_array( $type, ProductTypes::CREATABLE, true ) ) {
+			$validator->add_error( 'type', __( 'Please choose one of the listed kinds of product.', 'kanzoo-store-manager' ) );
+
+			return null;
+		}
+
+		return 'variable' === $type ? new \WC_Product_Variable() : new \WC_Product_Simple();
 	}
 
 	/**
@@ -172,14 +269,20 @@ final class ProductWriter {
 
 		$fields = $this->managed_fields( $submitted );
 
-		if ( array() === $fields ) {
-			return $product;
-		}
-
+		/*
+		 * Checked before the empty-save shortcut, not after it. A save that
+		 * changes only custom fields sends no product fields at all, and used
+		 * to skip this check entirely — so a screen left open for an hour could
+		 * write its custom fields over a product somebody else had changed.
+		 */
 		$conflict = $this->assert_version_matches( $product, $version, $fields );
 
 		if ( null !== $conflict ) {
 			return $conflict;
+		}
+
+		if ( array() === $fields ) {
+			return $product;
 		}
 
 		$validator = new Validator();
@@ -483,6 +586,7 @@ final class ProductWriter {
 
 		$this->validate_sku( $validator, $fields, $product );
 		$this->validate_term_permissions( $validator, $fields );
+		$this->validate_new_tags( $validator, $fields );
 		$this->validate_categories( $validator, $fields );
 		$this->validate_images( $validator, $fields );
 	}
@@ -757,6 +861,8 @@ final class ProductWriter {
 	 * @param Validator            $validator Error collector.
 	 */
 	private function apply( \WC_Product $product, array $fields, Validator $validator ): void {
+		$this->created_tags = array();
+
 		if ( array_key_exists( 'name', $fields ) ) {
 			$product->set_name( sanitize_text_field( (string) $fields['name'] ) );
 		}
@@ -874,6 +980,53 @@ final class ProductWriter {
 	}
 
 	/**
+	 * Refuse tags that would have to be created by somebody who may not.
+	 *
+	 * Checked here, with everything else, because creating a tag is a write:
+	 * finding out halfway through the save used to leave the tags created
+	 * before the refusal sitting in the store, attached to nothing.
+	 *
+	 * @param Validator            $validator Error collector.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 */
+	private function validate_new_tags( Validator $validator, array $fields ): void {
+		if ( ! array_key_exists( 'tags', $fields ) ) {
+			return;
+		}
+
+		if ( ! is_array( $fields['tags'] ) ) {
+			$validator->add_error( 'tags', __( 'Please enter tags one at a time.', 'kanzoo-store-manager' ) );
+
+			return;
+		}
+
+		if ( current_user_can( 'manage_product_terms' ) ) {
+			return;
+		}
+
+		foreach ( $fields['tags'] as $raw ) {
+			if ( is_array( $raw ) || is_object( $raw ) ) {
+				continue;
+			}
+
+			$name = trim( sanitize_text_field( (string) $raw ) );
+
+			if ( '' === $name || strlen( $name ) > 200 || get_term_by( 'name', $name, 'product_tag' ) instanceof \WP_Term ) {
+				continue;
+			}
+
+			$validator->add_error(
+				'tags',
+				sprintf(
+					/* translators: %s: the tag the person typed. */
+					__( '“%s” is not an existing tag, and you do not have permission to create new ones.', 'kanzoo-store-manager' ),
+					$name
+				)
+			);
+		}
+	}
+
+	/**
 	 * Turn submitted tag names into term ids, creating the ones that are new.
 	 *
 	 * Tags travel as names because the editor lets someone type one that does
@@ -942,7 +1095,8 @@ final class ProductWriter {
 			}
 
 			if ( isset( $created['term_id'] ) ) {
-				$ids[] = (int) $created['term_id'];
+				$ids[]                = (int) $created['term_id'];
+				$this->created_tags[] = (int) $created['term_id'];
 			}
 		}
 
@@ -958,9 +1112,14 @@ final class ProductWriter {
 	 * @return \WC_Product|\WP_Error
 	 */
 	private function persist( \WC_Product $product, Validator $validator ) {
+		$created_tags       = $this->created_tags;
+		$this->created_tags = array();
+
 		try {
 			$id = $product->save();
 		} catch ( \WC_Data_Exception $exception ) {
+			$this->remove_tags( $created_tags );
+
 			/*
 			 * WooCommerce raises this for a duplicate SKU and a handful of
 			 * other invalid values. The message is WooCommerce's own and is
@@ -973,6 +1132,8 @@ final class ProductWriter {
 		}
 
 		if ( ! $id ) {
+			$this->remove_tags( $created_tags );
+
 			return new \WP_Error(
 				'kzsm_product_not_saved',
 				__( 'We could not save this product. Please try again.', 'kanzoo-store-manager' ),
@@ -985,6 +1146,21 @@ final class ProductWriter {
 		$saved = wc_get_product( $id );
 
 		return $saved instanceof \WC_Product ? $saved : $product;
+	}
+
+	/**
+	 * Remove tags created for a save that did not happen.
+	 *
+	 * Tags have to exist before the product can point at them, so they are
+	 * created during the save. When the save then fails, the tags it made are
+	 * taken away again rather than left in the store attached to nothing.
+	 *
+	 * @param array<int, int> $term_ids Tags created by the failed save.
+	 */
+	private function remove_tags( array $term_ids ): void {
+		foreach ( $term_ids as $term_id ) {
+			wp_delete_term( $term_id, 'product_tag' );
+		}
 	}
 
 	/**

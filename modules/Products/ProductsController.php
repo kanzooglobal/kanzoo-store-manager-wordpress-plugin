@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Products;
 
+use Kanzoo\StoreManager\Fields\FieldDefinition;
 use Kanzoo\StoreManager\Fields\FieldValues;
 use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Support\Logger;
@@ -383,7 +384,25 @@ final class ProductsController extends AbstractController {
 	 */
 	public function get_options() {
 		try {
-			return $this->respond( $this->options->all() );
+			$options = $this->options->all();
+
+			/*
+			 * A new product starts with the approved custom fields in front of
+			 * it, not after its first save. It used to start with none, so a
+			 * field the store needed on every product could only be filled in
+			 * by saving first and coming back — and a required one could not
+			 * be required at all.
+			 */
+			if ( isset( $options['blank'] ) && is_array( $options['blank'] ) ) {
+				$fields = $this->fields->payload( 0 );
+
+				$options['blank']['customFields']        = $fields['fields'];
+				$options['blank']['customFieldSections'] = $fields['sections'];
+				$options['blank']['customFieldValues']   = $fields['values'];
+				$options['blank']['customFieldMedia']    = $this->fields->media_for( $fields['values'], $fields['fields'] );
+			}
+
+			return $this->respond( $options );
 		} catch ( \Throwable $exception ) {
 			return $this->unexpected( $exception, 'Failed to build product options' );
 		}
@@ -409,6 +428,18 @@ final class ProductsController extends AbstractController {
 	/**
 	 * Create a product.
 	 *
+	 * Everything is checked before anything is written: the product's own
+	 * fields and its custom fields together, so the person sees every problem
+	 * at once and a refusal leaves nothing behind. Then:
+	 *
+	 * 1. The product is created. If it has custom fields to save and was asked
+	 *    to be published, it is created as a draft first, so there is never a
+	 *    moment when a half-finished product is on sale.
+	 * 2. Its custom fields are saved, all or nothing. If they fail, the product
+	 *    that was created a moment ago is removed again and the form keeps
+	 *    everything that was typed, so trying again starts clean.
+	 * 3. It is given the status that was asked for.
+	 *
 	 * @param \WP_REST_Request $request Request.
 	 *
 	 * @return \WP_REST_Response|\WP_Error
@@ -419,8 +450,17 @@ final class ProductsController extends AbstractController {
 
 		unset( $submitted['customFields'] );
 
+		$problem = $this->check_before_writing( $submitted, $custom, null, '' );
+
+		if ( null !== $problem ) {
+			return $problem;
+		}
+
+		$status = isset( $submitted['status'] ) && is_string( $submitted['status'] ) ? $submitted['status'] : 'draft';
+		$hold   = array() !== $custom && 'draft' !== $status;
+
 		try {
-			$result = $this->writer->create( $submitted );
+			$result = $this->writer->create( $submitted, $hold );
 		} catch ( \Throwable $exception ) {
 			return $this->unexpected( $exception, 'Failed to create a product' );
 		}
@@ -432,17 +472,37 @@ final class ProductsController extends AbstractController {
 		$field_errors = $this->save_custom_fields( $result->get_id(), $custom );
 
 		if ( array() !== $field_errors ) {
-			/*
-			 * The product exists by this point, so the response carries it
-			 * rather than pretending the create failed. The field errors sit
-			 * alongside it so the editor can show them against the fields they
-			 * belong to, on the product that was just made.
-			 */
-			return $this->respond(
-				array_merge( $this->detail_with_fields( $result ), array( 'fieldErrors' => $field_errors ) ),
-				array(),
-				201
-			);
+			return $this->abandon_new_product( $result, $field_errors );
+		}
+
+		if ( $hold ) {
+			try {
+				$released = $this->writer->release( $result, $status );
+			} catch ( \Throwable $exception ) {
+				Logger::error(
+					'Publishing a product held as a draft failed',
+					array(
+						'product_id' => $result->get_id(),
+						'exception'  => get_class( $exception ),
+					)
+				);
+
+				$released = new \WP_Error( 'kzsm_product_not_released' );
+			}
+
+			if ( is_wp_error( $released ) ) {
+				return $this->error(
+					'kzsm_product_kept_as_draft',
+					__( 'The product and all its details were saved, but it could not be published, so it has been kept as a draft. Open it and publish it from there.', 'kanzoo-store-manager' ),
+					500,
+					array(
+						'productId' => $result->get_id(),
+						'product'   => $this->detail_with_fields( $result ),
+					)
+				);
+			}
+
+			$result = $released;
 		}
 
 		return $this->respond( $this->detail_with_fields( $result ), array(), 201 );
@@ -450,6 +510,16 @@ final class ProductsController extends AbstractController {
 
 	/**
 	 * Update a product.
+	 *
+	 * Checked in full first, like a create. Then the custom fields are written,
+	 * all or nothing, and then the product; if the product then fails to save,
+	 * the custom fields are put back. Either the whole save happens or none of
+	 * it does, and the response says which.
+	 *
+	 * Custom fields go first because they are the part that can be undone: a
+	 * product save fires every plugin's hooks and cannot be taken back, a
+	 * field value can. Plugins that react to the product save also see the
+	 * product as it now is, custom fields included.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 *
@@ -468,42 +538,138 @@ final class ProductsController extends AbstractController {
 
 		unset( $submitted['version'], $submitted['customFields'] );
 
-		/*
-		 * Custom fields are validated before the product is touched, so a bad
-		 * value in one of them does not leave a half-applied save: the name is
-		 * written and then the request fails on a field the person cannot see
-		 * from the screen that reported the error.
-		 */
-		$field_errors = $this->validate_custom_fields( $product->get_id(), $custom );
+		$problem = $this->check_before_writing( $submitted, $custom, $product, $version );
+
+		if ( null !== $problem ) {
+			return $problem;
+		}
+
+		$undo         = array();
+		$field_errors = $this->save_custom_fields( $product->get_id(), $custom, $undo );
 
 		if ( array() !== $field_errors ) {
 			return $this->error(
-				'kzsm_invalid_product',
-				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
-				422,
-				array( 'fields' => $field_errors )
+				'kzsm_product_not_saved',
+				__( 'Nothing was saved, because some of the extra details could not be stored. Please try again.', 'kanzoo-store-manager' ),
+				500,
+				array( 'customFields' => $field_errors )
 			);
 		}
 
 		try {
 			$result = $this->writer->update( $product, $submitted, $version );
 		} catch ( \Throwable $exception ) {
+			$this->fields->undo( $product->get_id(), $undo );
+
 			return $this->unexpected( $exception, 'Failed to update a product', array( 'product_id' => $product->get_id() ) );
 		}
 
 		if ( is_wp_error( $result ) ) {
+			$this->fields->undo( $product->get_id(), $undo );
+
 			return $result;
 		}
 
-		$field_errors = $this->save_custom_fields( $result->get_id(), $custom );
+		return $this->respond( $this->detail_with_fields( $result ) );
+	}
 
-		if ( array() !== $field_errors ) {
-			return $this->respond(
-				array_merge( $this->detail_with_fields( $result ), array( 'fieldErrors' => $field_errors ) )
+	/**
+	 * Check a whole save — product fields and custom fields — writing nothing.
+	 *
+	 * A conflict or a product of a kind that cannot be loaded is reported on
+	 * its own, because nothing else about the save matters until it is dealt
+	 * with. Otherwise every field problem is gathered into one answer, the
+	 * product's under `fields` and the custom fields' under `customFields`,
+	 * kept apart so an ACF field that happens to be called `description`
+	 * cannot be mistaken for the product's description.
+	 *
+	 * @param array<string, mixed> $submitted Submitted product fields.
+	 * @param array<string, mixed> $custom    Submitted custom fields.
+	 * @param \WC_Product|null     $product   The product being updated, or null.
+	 * @param string               $version   Version token the client loaded.
+	 *
+	 * @return \WP_Error|null The error to respond with, or null when all is well.
+	 */
+	private function check_before_writing( array $submitted, array $custom, ?\WC_Product $product, string $version ): ?\WP_Error {
+		$is_new        = null === $product;
+		$custom_errors = $this->validate_custom_fields( $is_new ? 0 : $product->get_id(), $custom, $is_new );
+
+		if ( is_wp_error( $custom_errors ) ) {
+			return $custom_errors;
+		}
+
+		try {
+			$checked = $this->writer->check( $submitted, $product, $version );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Checking a product failed', array( 'product_id' => $is_new ? 0 : $product->get_id() ) );
+		}
+
+		if ( is_wp_error( $checked ) && 'kzsm_invalid_product' !== $checked->get_error_code() ) {
+			return $checked;
+		}
+
+		$data   = is_wp_error( $checked ) ? $checked->get_error_data() : array();
+		$fields = is_array( $data ) && isset( $data['fields'] ) && is_array( $data['fields'] ) ? $data['fields'] : array();
+
+		if ( array() === $fields && array() === $custom_errors ) {
+			return null;
+		}
+
+		return $this->error(
+			'kzsm_invalid_product',
+			__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
+			422,
+			array(
+				'fields'       => $fields,
+				'customFields' => $custom_errors,
+			)
+		);
+	}
+
+	/**
+	 * Undo a create whose custom fields could not be saved.
+	 *
+	 * The product was created moments earlier, as a draft, by this request, and
+	 * holds nothing that did not come from it. Removing it leaves the store as
+	 * it was and the form as the person filled it, so trying again is a clean
+	 * second attempt rather than a hunt for the half-made first one. If even
+	 * that fails, the draft is kept and the response says where it is.
+	 *
+	 * @param \WC_Product           $product      The product just created.
+	 * @param array<string, string> $field_errors Custom field errors.
+	 *
+	 * @return \WP_Error
+	 */
+	private function abandon_new_product( \WC_Product $product, array $field_errors ): \WP_Error {
+		$id      = $product->get_id();
+		$removed = false;
+
+		try {
+			$removed = (bool) $product->delete( true );
+		} catch ( \Throwable $exception ) {
+			$removed = false;
+		}
+
+		if ( $removed ) {
+			return $this->error(
+				'kzsm_product_not_created',
+				__( 'Nothing was saved, because some of the extra details could not be stored. Please try again.', 'kanzoo-store-manager' ),
+				500,
+				array( 'customFields' => $field_errors )
 			);
 		}
 
-		return $this->respond( $this->detail_with_fields( $result ) );
+		Logger::error( 'A new product whose custom fields failed could not be removed', array( 'product_id' => $id ) );
+
+		return $this->error(
+			'kzsm_product_kept_as_draft',
+			__( 'The product was saved as a draft, but some of its extra details could not be stored. Open it to add them again.', 'kanzoo-store-manager' ),
+			500,
+			array(
+				'customFields' => $field_errors,
+				'productId'    => $id,
+			)
+		);
 	}
 
 	/**
@@ -522,22 +688,28 @@ final class ProductsController extends AbstractController {
 	/**
 	 * Check submitted custom fields without writing anything.
 	 *
-	 * @param int                  $product_id Product id.
-	 * @param array<string, mixed> $custom     Submitted custom fields.
+	 * Fails closed. If checking the fields goes wrong — a provider throws, a
+	 * filter breaks — the save is refused, never waved through as having no
+	 * errors. That used to be exactly what happened: the exception was logged
+	 * and the empty list of errors it left behind read as "all valid".
 	 *
-	 * @return array<string, string>
+	 * @param int                  $product_id Product id, or 0 for a new product.
+	 * @param array<string, mixed> $custom     Submitted custom fields.
+	 * @param bool                 $is_new     Whether the product is being created.
+	 *
+	 * @return array<string, string>|\WP_Error
 	 */
-	private function validate_custom_fields( int $product_id, array $custom ): array {
-		if ( array() === $custom ) {
+	private function validate_custom_fields( int $product_id, array $custom, bool $is_new = false ) {
+		// On an existing product only what was sent is checked; a new one is
+		// checked in full, so a required field left empty is caught.
+		if ( array() === $custom && ! $is_new ) {
 			return array();
 		}
 
 		try {
 			return $this->fields->validate( $product_id, $custom );
 		} catch ( \Throwable $exception ) {
-			Logger::error( 'Validating custom fields failed: ' . $exception->getMessage(), array( 'product_id' => $product_id ) );
-
-			return array();
+			return $this->unexpected( $exception, 'Validating custom fields failed', array( 'product_id' => $product_id ) );
 		}
 	}
 
@@ -546,18 +718,27 @@ final class ProductsController extends AbstractController {
 	 *
 	 * @param int                  $product_id Product id.
 	 * @param array<string, mixed> $custom     Submitted custom fields.
+	 * @param array<int, mixed>    $undo       Filled with what to put back if a later step fails.
 	 *
 	 * @return array<string, string>
 	 */
-	private function save_custom_fields( int $product_id, array $custom ): array {
+	private function save_custom_fields( int $product_id, array $custom, array &$undo = array() ): array {
+		$undo = array();
+
 		if ( array() === $custom ) {
 			return array();
 		}
 
 		try {
-			return $this->fields->save( $product_id, $custom );
+			return $this->fields->save( $product_id, $custom, FieldDefinition::SCOPE_PRODUCT, $undo );
 		} catch ( \Throwable $exception ) {
-			Logger::error( 'Saving custom fields failed: ' . $exception->getMessage(), array( 'product_id' => $product_id ) );
+			Logger::error(
+				'Saving custom fields failed',
+				array(
+					'product_id' => $product_id,
+					'exception'  => get_class( $exception ),
+				)
+			);
 
 			return array( '__all__' => __( 'Some of the extra details could not be saved.', 'kanzoo-store-manager' ) );
 		}

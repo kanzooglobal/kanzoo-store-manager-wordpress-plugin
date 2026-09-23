@@ -1,0 +1,131 @@
+// Browser checks for how a product save behaves when something is wrong.
+// Throwaway harness, not plugin code.
+const { chromium } = require('playwright');
+
+const BASE = 'http://localhost:8765';
+const API = BASE + '/wp-json/kanzoo-store-manager/v1/';
+const FAILING = '__cannot_store__';
+const results = [];
+const pass = (m) => results.push(['ok  ', m]);
+const fail = (m) => results.push(['FAIL', m]);
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const consoleErrors = [];
+
+  page.on('console', (m) => {
+    const text = m.text();
+    // A refused save is an HTTP error the browser reports on its own.
+    if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of [45]\d\d/.test(text)) {
+      consoleErrors.push(text);
+    }
+  });
+  page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message));
+
+  const productCount = async () => {
+    const response = await page.request.get(API + 'products?per_page=100');
+    return (await response.json()).meta.pagination.total;
+  };
+  const fieldError = async (selector) => page.$eval(selector, (node) => {
+    const field = node.closest('.kzsm-field');
+    const error = field && field.querySelector('.kzsm-error');
+    return error && !error.hidden ? error.textContent.trim() : '';
+  }).catch(() => '');
+  const state = async () => (await page.textContent('.kzsm-savebar__state')).trim();
+
+  await page.request.post(API + '__reset');
+
+  // ---- A new product starts with its custom fields ----
+  await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  (await page.$('#kzsm-cf-material')) ? pass('a new product shows the approved custom fields before its first save') : fail('no custom fields on a new product');
+
+  // ---- Every problem at once, and nothing made ----
+  const before = await productCount();
+  await page.fill('#kzsm-cf-batch', '0');
+  await page.click('.kzsm-savebar .kzsm-button--secondary');
+  await page.waitForTimeout(600);
+
+  const nameError = await fieldError('#kzsm-name');
+  const batchError = await fieldError('#kzsm-cf-batch');
+  nameError && batchError
+    ? pass('a product field and a custom field are reported together')
+    : fail(`name error=${JSON.stringify(nameError)} batch error=${JSON.stringify(batchError)}`);
+  (await productCount()) === before ? pass('a refused create makes nothing') : fail('a product was created anyway');
+  page.url().endsWith('/manage/products/new/') ? pass('the form stays where it is') : fail('left the form for ' + page.url());
+
+  // ---- A custom field that cannot be stored ----
+  await page.fill('#kzsm-name', 'Stoneware jug');
+  await page.fill('#kzsm-cf-batch', '3');
+  await page.fill('#kzsm-cf-material', FAILING);
+  await page.click('.kzsm-savebar .kzsm-button--secondary');
+  await page.waitForTimeout(700);
+
+  const toasts = await page.$$eval('.kzsm-toast', (n) => n.map((x) => x.textContent.trim()));
+  toasts.some((t) => t.includes('Nothing was saved')) ? pass('a failed create says plainly that nothing was saved') : fail('toasts were ' + JSON.stringify(toasts));
+  (await productCount()) === before ? pass('nothing is left behind by a create that failed part way') : fail('a half-made product was left behind');
+  (await page.inputValue('#kzsm-name')) === 'Stoneware jug' ? pass('everything typed is still there to try again') : fail('the form lost what was typed');
+  (await fieldError('#kzsm-cf-material')) ? pass('the field that could not be stored is marked') : fail('the failing field was not marked');
+  (await state()) === 'Not saved' ? pass('the save bar says the save failed') : fail('save bar said ' + JSON.stringify(await state()));
+
+  // ---- An update that cannot be finished changes nothing ----
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  const originalName = await page.inputValue('#kzsm-name');
+
+  await page.fill('#kzsm-name', 'Renamed jug');
+  await page.fill('#kzsm-cf-material', FAILING);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  const stored = await (await page.request.get(API + 'products/100')).json();
+  stored.data.name === originalName ? pass('a save that could not be finished changed nothing') : fail('the name was saved as ' + JSON.stringify(stored.data.name));
+  (await state()) === 'Not saved' ? pass('and the save bar says so') : fail('save bar said ' + JSON.stringify(await state()));
+
+  // ---- While it saves ----
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.continue();
+  });
+  await page.fill('#kzsm-name', 'Slow jug');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(250);
+
+  (await state()) === 'Saving…' ? pass('the save bar says it is saving') : fail('while saving it said ' + JSON.stringify(await state()));
+  const trash = page.locator('.kzsm-savebar .kzsm-button--ghost');
+  (await trash.count()) === 0 || (await trash.isDisabled()) ? pass('nothing else on the bar can start during a save') : fail('trash was usable during a save');
+
+  await page.waitForTimeout(1100);
+  await page.unroute('**/v1/products/100');
+  (await state()) === 'All changes saved' ? pass('and says it is saved when it is') : fail('after saving it said ' + JSON.stringify(await state()));
+
+  // ---- A stale screen, changing only a custom field ----
+  await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+
+  // Somebody else saves the product meanwhile.
+  const current = await (await page.request.get(API + 'products/101')).json();
+  await page.request.patch(API + 'products/101', { data: { name: 'Changed elsewhere', version: current.data.version } });
+
+  await page.fill('#kzsm-cf-care', 'Hand wash only');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+
+  const conflict = await page.textContent('.kzsm-alert--warning').catch(() => '');
+  conflict ? pass('a stale screen cannot save even a custom field over newer work') : fail('the stale custom-field save was accepted');
+
+  consoleErrors.length === 0 ? pass('no console errors') : fail('console errors: ' + consoleErrors.join(' | '));
+
+  await browser.close();
+
+  let failed = 0;
+  for (const [status, message] of results) {
+    console.log(status, message);
+    if (status === 'FAIL') failed++;
+  }
+  console.log(`\n${results.length - failed}/${results.length} checks passed`);
+  process.exit(failed ? 1 : 0);
+})();

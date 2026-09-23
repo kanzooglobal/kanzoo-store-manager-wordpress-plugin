@@ -47,6 +47,19 @@ final class ReservedKeysTest extends TestCase {
 			'transient prefix'  => array( '_transient_something' ),
 			'rating count'      => array( '_wc_rating_count' ),
 			'attributes'        => array( '_product_attributes' ),
+
+			/*
+			 * WooCommerce keeps the product itself in underscored keys. Each
+			 * of these, approved as an extra field, would have been written
+			 * with update_post_meta() around WooCommerce entirely.
+			 */
+			'price'             => array( '_price' ),
+			'regular price'     => array( '_regular_price' ),
+			'sku'               => array( '_sku' ),
+			'stock'             => array( '_stock' ),
+			'stock status'      => array( '_stock_status' ),
+			'gallery'           => array( '_product_image_gallery' ),
+			'any underscore'    => array( '_care_instructions' ),
 			'sales total'       => array( 'total_sales' ),
 			'empty'             => array( '' ),
 			'whitespace'        => array( '   ' ),
@@ -71,11 +84,11 @@ final class ReservedKeysTest extends TestCase {
 	 */
 	public function provide_allowed(): array {
 		return array(
-			'artisan name' => array( 'artisan_name' ),
-			'material'     => array( 'material' ),
-			'underscored'  => array( '_care_instructions' ),
-			'acf key'      => array( 'field_5f3a1b2c3d4e5' ),
-			'country'      => array( 'country_of_origin' ),
+			'artisan name'     => array( 'artisan_name' ),
+			'material'         => array( 'material' ),
+			'inner underscore' => array( 'care_instructions_' ),
+			'acf key'          => array( 'field_5f3a1b2c3d4e5' ),
+			'country'          => array( 'country_of_origin' ),
 		);
 	}
 }

@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Modules\Products;
 
 use Kanzoo\StoreManager\Fields\FieldDefinition;
 use Kanzoo\StoreManager\Fields\FieldValues;
+use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Rest\AbstractController;
 
 defined( 'ABSPATH' ) || exit;
@@ -298,6 +299,12 @@ final class VariationsController extends AbstractController {
 		$body = $request->get_json_params();
 		$body = is_array( $body ) ? $body : array();
 
+		$problem = $this->check_before_writing( $product, null, $body, '' );
+
+		if ( null !== $problem ) {
+			return $problem;
+		}
+
 		try {
 			$result = $this->writer->create( $product, $body );
 		} catch ( \Throwable $exception ) {
@@ -310,11 +317,32 @@ final class VariationsController extends AbstractController {
 
 		$errors = $this->save_fields( $result->get_id(), $body );
 
-		return $this->respond( $this->with_fields( $result, $errors ), array(), 201 );
+		// A variation made moments ago by this request is taken away again,
+		// so a failure leaves no half-made option on the product.
+		if ( array() !== $errors ) {
+			$removed = $this->writer->delete( $product, $result );
+
+			if ( is_wp_error( $removed ) ) {
+				Logger::error( 'A new variation whose custom fields failed could not be removed', array( 'variation_id' => $result->get_id() ) );
+			}
+
+			return $this->error(
+				'kzsm_variation_not_created',
+				__( 'Nothing was saved, because some of the extra details could not be stored. Please try again.', 'kanzoo-store-manager' ),
+				500,
+				array( 'customFields' => $errors )
+			);
+		}
+
+		return $this->respond( $this->with_fields( $result ), array(), 201 );
 	}
 
 	/**
 	 * Change a variation.
+	 *
+	 * Checked in full first, then custom fields, then the variation, with the
+	 * custom fields put back if the variation fails to save — the same order,
+	 * for the same reasons, as a product update.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 *
@@ -333,30 +361,84 @@ final class VariationsController extends AbstractController {
 		$body    = is_array( $body ) ? $body : array();
 		$version = isset( $body['version'] ) ? (string) $body['version'] : '';
 
-		$field_errors = $this->validate_fields( $variation->get_id(), $body );
+		$problem = $this->check_before_writing( $product, $variation, $body, $version );
 
-		if ( array() !== $field_errors ) {
+		if ( null !== $problem ) {
+			return $problem;
+		}
+
+		$undo   = array();
+		$errors = $this->save_fields( $variation->get_id(), $body, $undo );
+
+		if ( array() !== $errors ) {
 			return $this->error(
-				'kzsm_invalid_variation',
-				__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
-				422,
-				array( 'fields' => $field_errors )
+				'kzsm_variation_not_saved',
+				__( 'Nothing was saved, because some of the extra details could not be stored. Please try again.', 'kanzoo-store-manager' ),
+				500,
+				array( 'customFields' => $errors )
 			);
 		}
 
 		try {
 			$result = $this->writer->update( $product, $variation, $body, $version );
 		} catch ( \Throwable $exception ) {
+			$this->fields->undo( $variation->get_id(), $undo );
+
 			return $this->unexpected( $exception, 'Failed to update a variation', array( 'variation_id' => $variation->get_id() ) );
 		}
 
 		if ( is_wp_error( $result ) ) {
+			$this->fields->undo( $variation->get_id(), $undo );
+
 			return $result;
 		}
 
-		$errors = $this->save_fields( $result->get_id(), $body );
+		return $this->respond( $this->with_fields( $result ) );
+	}
 
-		return $this->respond( $this->with_fields( $result, $errors ) );
+	/**
+	 * Check a variation save in full, writing nothing.
+	 *
+	 * @param \WC_Product_Variable       $product   Parent product.
+	 * @param \WC_Product_Variation|null $variation Variation, or null for a new one.
+	 * @param array<string, mixed>       $body      Submitted body.
+	 * @param string                     $version   Version token.
+	 *
+	 * @return \WP_Error|null
+	 */
+	private function check_before_writing( \WC_Product_Variable $product, ?\WC_Product_Variation $variation, array $body, string $version ): ?\WP_Error {
+		$custom_errors = $this->validate_fields( null === $variation ? 0 : $variation->get_id(), $body );
+
+		if ( is_wp_error( $custom_errors ) ) {
+			return $custom_errors;
+		}
+
+		try {
+			$checked = $this->writer->check( $product, $variation, $body, $version );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Checking a variation failed', array( 'product_id' => $product->get_id() ) );
+		}
+
+		if ( is_wp_error( $checked ) && 'kzsm_invalid_variation' !== $checked->get_error_code() ) {
+			return $checked;
+		}
+
+		$data   = is_wp_error( $checked ) ? $checked->get_error_data() : array();
+		$fields = is_array( $data ) && isset( $data['fields'] ) && is_array( $data['fields'] ) ? $data['fields'] : array();
+
+		if ( array() === $fields && array() === $custom_errors ) {
+			return null;
+		}
+
+		return $this->error(
+			'kzsm_invalid_variation',
+			__( 'Please check the highlighted fields and try again.', 'kanzoo-store-manager' ),
+			422,
+			array(
+				'fields'       => $fields,
+				'customFields' => $custom_errors,
+			)
+		);
 	}
 
 	/**
@@ -450,19 +532,24 @@ final class VariationsController extends AbstractController {
 	/**
 	 * Check a variation's submitted custom fields without writing anything.
 	 *
-	 * @param int                  $variation_id Variation id.
+	 * @param int                  $variation_id Variation id, or 0 for a new one.
 	 * @param array<string, mixed> $body         Submitted body.
 	 *
-	 * @return array<string, string>
+	 * @return array<string, string>|\WP_Error
 	 */
-	private function validate_fields( int $variation_id, array $body ): array {
+	private function validate_fields( int $variation_id, array $body ) {
 		$custom = isset( $body['customFields'] ) && is_array( $body['customFields'] ) ? $body['customFields'] : array();
 
 		if ( array() === $custom ) {
 			return array();
 		}
 
-		return $this->fields->validate( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION );
+		// Fails closed: a check that breaks refuses the save.
+		try {
+			return $this->fields->validate( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Validating variation fields failed', array( 'variation_id' => $variation_id ) );
+		}
 	}
 
 	/**
@@ -470,17 +557,31 @@ final class VariationsController extends AbstractController {
 	 *
 	 * @param int                  $variation_id Variation id.
 	 * @param array<string, mixed> $body         Submitted body.
+	 * @param array<int, mixed>    $undo         Filled with what to put back if a later step fails.
 	 *
 	 * @return array<string, string>
 	 */
-	private function save_fields( int $variation_id, array $body ): array {
+	private function save_fields( int $variation_id, array $body, array &$undo = array() ): array {
+		$undo   = array();
 		$custom = isset( $body['customFields'] ) && is_array( $body['customFields'] ) ? $body['customFields'] : array();
 
 		if ( array() === $custom ) {
 			return array();
 		}
 
-		return $this->fields->save( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION );
+		try {
+			return $this->fields->save( $variation_id, $custom, FieldDefinition::SCOPE_VARIATION, $undo );
+		} catch ( \Throwable $exception ) {
+			Logger::error(
+				'Saving variation fields failed',
+				array(
+					'variation_id' => $variation_id,
+					'exception'    => get_class( $exception ),
+				)
+			);
+
+			return array( '__all__' => __( 'Some of the extra details could not be saved.', 'kanzoo-store-manager' ) );
+		}
 	}
 
 	/**

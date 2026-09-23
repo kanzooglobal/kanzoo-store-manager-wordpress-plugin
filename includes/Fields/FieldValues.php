@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Fields;
 
 use Kanzoo\StoreManager\Media\MediaPresenter;
+use Kanzoo\StoreManager\Support\Logger;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -171,6 +172,25 @@ final class FieldValues {
 			}
 		}
 
+		/*
+		 * A new object has no stored values, so a required field the person
+		 * left alone is not in the request at all — and would otherwise never
+		 * be checked. On an existing one, a field nobody touched is left as it
+		 * is, filled in or not: refusing to save a price because some other
+		 * field was always empty would make the price unsaveable.
+		 *
+		 * Products only. Variations are mostly made in bulk from their option
+		 * sets, where there is no form to fill in, and a required field would
+		 * make every one of them impossible to create.
+		 */
+		if ( $object_id <= 0 && FieldDefinition::SCOPE_PRODUCT === $scope ) {
+			foreach ( $this->registry->definitions( 0, $scope ) as $definition ) {
+				if ( $definition->is_required() && $definition->is_editable_by_current_user() && ! array_key_exists( $definition->key(), $submitted ) && ! isset( $errors[ $definition->key() ] ) ) {
+					$errors[ $definition->key() ] = __( 'Please fill this in.', 'kanzoo-store-manager' );
+				}
+			}
+		}
+
 		return $errors;
 	}
 
@@ -216,10 +236,13 @@ final class FieldValues {
 	 * @param int                  $object_id Product or variation id.
 	 * @param array<string, mixed> $submitted Raw submitted custom fields.
 	 * @param string               $scope     Field scope.
+	 * @param array<int, mixed>    $undo      Filled with the values the save replaced, for undo().
 	 *
 	 * @return array<string, string> Field errors, keyed by field key. Empty on success.
 	 */
-	public function save( int $object_id, array $submitted, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
+	public function save( int $object_id, array $submitted, string $scope = FieldDefinition::SCOPE_PRODUCT, ?array &$undo = null ): array {
+		$undo = array();
+
 		if ( $object_id <= 0 || array() === $submitted ) {
 			return array();
 		}
@@ -251,17 +274,79 @@ final class FieldValues {
 			return $errors;
 		}
 
+		/*
+		 * All or nothing. Each field's stored value is read before it is
+		 * written, and if any write fails the ones already made are put back,
+		 * so a failure part way through does not leave a product with some of
+		 * a save's changes and not others. The same record is handed back to
+		 * the caller, which puts these fields back too if the product itself
+		 * then fails to save.
+		 */
 		foreach ( $writes as $write ) {
 			list( $provider, $definition, $value ) = $write;
 
-			$result = $provider->save_value( $object_id, $definition, $value );
+			try {
+				$before = $provider->get_value( $object_id, $definition );
+				$result = $provider->save_value( $object_id, $definition, $value );
+			} catch ( \Throwable $exception ) {
+				Logger::error(
+					'A custom field could not be saved',
+					array(
+						'object_id' => $object_id,
+						'field'     => $definition->key(),
+						'provider'  => $definition->provider(),
+						'exception' => get_class( $exception ),
+					)
+				);
+
+				$result = new \WP_Error( 'kzsm_field_not_saved', __( 'That field could not be saved.', 'kanzoo-store-manager' ) );
+			}
 
 			if ( is_wp_error( $result ) ) {
 				$errors[ $definition->key() ] = (string) $result->get_error_message();
+
+				$this->undo( $object_id, $undo );
+				$undo = array();
+
+				return $errors;
 			}
+
+			$undo[] = array( $provider, $definition, $before );
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Put back the values a save replaced, newest first.
+	 *
+	 * Best effort by necessity: a value that cannot be put back is logged, not
+	 * retried, because a store that refuses the first write is unlikely to
+	 * accept the second.
+	 *
+	 * @param int                                                                               $object_id Product or variation id.
+	 * @param array<int, array{0: ProductFieldProviderInterface, 1: FieldDefinition, 2: mixed}> $undo Record from save().
+	 */
+	public function undo( int $object_id, array $undo ): void {
+		foreach ( array_reverse( $undo ) as $entry ) {
+			list( $provider, $definition, $before ) = $entry;
+
+			try {
+				$result = $provider->save_value( $object_id, $definition, $before );
+			} catch ( \Throwable $exception ) {
+				$result = new \WP_Error( 'kzsm_field_not_restored', get_class( $exception ) );
+			}
+
+			if ( is_wp_error( $result ) ) {
+				Logger::error(
+					'A custom field could not be put back after a failed save',
+					array(
+						'object_id' => $object_id,
+						'field'     => $definition->key(),
+					)
+				);
+			}
+		}
 	}
 
 	/**

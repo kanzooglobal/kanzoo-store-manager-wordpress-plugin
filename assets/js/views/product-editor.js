@@ -287,6 +287,24 @@ export default {
 		};
 
 		/**
+		 * Say that a save is running, or that it failed.
+		 *
+		 * Between pressing save and hearing back the indicator used to keep
+		 * saying "Unsaved changes", and after a failure it said the same —
+		 * two different situations shown as one, neither of them the truth.
+		 *
+		 * @param {string} which `saving` or `failed`.
+		 */
+		const showSaveState = ( which ) => {
+			if ( ! showing ) {
+				return;
+			}
+
+			stateDot.className = `kzsm-dot kzsm-dot--${ 'saving' === which ? 'saving' : 'unsaved' }`;
+			stateNode.textContent = 'saving' === which ? strings.savingState : strings.saveFailedState;
+		};
+
+		/**
 		 * Record a change and update the indicator.
 		 *
 		 * @param {string} key   Field key.
@@ -1222,6 +1240,30 @@ export default {
 			}
 		};
 
+		/**
+		 * Show errors against custom fields.
+		 *
+		 * Kept apart from the product's own errors, so a custom field that
+		 * happens to share a name with one of the product's fields cannot have
+		 * its error shown on the wrong control. A message with no field to sit
+		 * on is still shown.
+		 *
+		 * @param {Object} errors Errors keyed by custom field key.
+		 */
+		const applyCustomErrors = ( errors ) => {
+			const orphaned = [];
+
+			Object.keys( errors || {} ).forEach( ( key ) => {
+				if ( ! setCustomFieldError( custom.controls, key, errors[ key ] ) ) {
+					orphaned.push( errors[ key ] );
+				}
+			} );
+
+			if ( orphaned.length ) {
+				conflictSlot.appendChild( alert( { tone: 'warning', title: strings.checkFields, text: orphaned.join( ' ' ) } ) );
+			}
+		};
+
 		/*
 		 * `save` and `trash` are function declarations so the buttons above can
 		 * reference them; hoisting is deliberate, not accidental.
@@ -1249,10 +1291,18 @@ export default {
 			clearErrors();
 			state.busy = true;
 			setBusy( primaryButton, true );
+			showSaveState( 'saving' );
 
 			if ( draftButton ) {
 				draftButton.disabled = true;
 			}
+
+			// Nothing else on the bar may start while a save is running.
+			if ( trashButton ) {
+				trashButton.disabled = true;
+			}
+
+			let failed = false;
 
 			try {
 				let saved;
@@ -1267,8 +1317,14 @@ export default {
 						body[ key ] = draft[ key ];
 					} );
 
-					if ( Object.keys( customChanges ).length > 0 ) {
-						body.customFields = customChanges;
+					/*
+					 * Every custom field, not only the changed ones: a new
+					 * product has nothing stored yet, so a default nobody
+					 * touched would otherwise never be saved, and a required
+					 * field left empty could not be checked.
+					 */
+					if ( Object.keys( customValues ).length > 0 ) {
+						body.customFields = { ...customValues };
 					}
 
 					saved = await api.post( 'products', body );
@@ -1327,24 +1383,6 @@ export default {
 					customBaseline[ key ] = Array.isArray( stored ) ? stored.slice() : stored;
 				} );
 
-				/*
-				 * A custom field that failed to store is reported against the
-				 * field itself. The product's own fields did save, so this is
-				 * not an error for the whole form.
-				 */
-				if ( saved.fieldErrors && Object.keys( saved.fieldErrors ).length > 0 ) {
-					Object.keys( saved.fieldErrors ).forEach( ( key ) => {
-						if ( ! setCustomFieldError( custom.controls, key, saved.fieldErrors[ key ] ) ) {
-							toasts.error( saved.fieldErrors[ key ] );
-						}
-					} );
-
-					refreshState();
-					toasts.error( strings.checkFields );
-
-					return;
-				}
-
 				refreshState();
 				toasts.success( strings.productUpdated );
 
@@ -1376,9 +1414,28 @@ export default {
 					return;
 				}
 
-				if ( error instanceof ApiError && Object.keys( error.fields ).length > 0 ) {
+				failed = true;
+
+				const customErrors = ( error instanceof ApiError && error.data && error.data.customFields ) || {};
+
+				/*
+				 * The product was created, and kept as a draft, but not
+				 * finished. It exists, so the person is taken to it rather
+				 * than left on a form that would create a second one.
+				 */
+				if ( error instanceof ApiError && isNew && error.data && error.data.productId ) {
+					unsavedChanges = false;
+					showing = false;
+					toasts.error( error.message || strings.genericError );
+					router.navigate( `/products/${ error.data.productId }`, { replace: true, force: true } );
+
+					return;
+				}
+
+				if ( error instanceof ApiError && ( Object.keys( error.fields ).length > 0 || Object.keys( customErrors ).length > 0 ) ) {
 					applyErrors( error.fields );
-					toasts.error( strings.checkFields );
+					applyCustomErrors( customErrors );
+					toasts.error( error.status === 422 ? strings.checkFields : ( error.message || strings.genericError ) );
 
 					return;
 				}
@@ -1390,6 +1447,16 @@ export default {
 
 				if ( draftButton ) {
 					draftButton.disabled = false;
+				}
+
+				if ( trashButton ) {
+					trashButton.disabled = false;
+				}
+
+				if ( failed ) {
+					showSaveState( 'failed' );
+				} else {
+					refreshState();
 				}
 			}
 		}

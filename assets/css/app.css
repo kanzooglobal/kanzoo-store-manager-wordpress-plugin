@@ -2260,6 +2260,23 @@ a.kzsm-table__primary:focus-visible {
 	background: var(--kzsm-success);
 }
 
+.kzsm-dot--saving {
+	background: var(--kzsm-accent);
+	animation: kzsm-pulse 1s ease-in-out infinite;
+}
+
+@keyframes kzsm-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.kzsm-dot--saving {
+		animation: none;
+	}
+}
+
 /* ==========================================================================
    13. Animation
    ========================================================================== */

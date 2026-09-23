@@ -125,6 +125,12 @@ if ( ! function_exists( 'acf_get_field_groups' ) ) {
 			$post_type = ACF_Test_State::$post_types[ $post_id ] ?? '';
 		}
 
+		// ACF reads the post type of whatever the id is, including a product
+		// created a moment ago in the same request.
+		if ( '' === $post_type && $post_id > 0 && class_exists( 'WC_Test_State' ) && isset( \WC_Test_State::$products[ $post_id ] ) ) {
+			$post_type = \WC_Test_State::$products[ $post_id ] instanceof \WC_Product_Variation ? 'product_variation' : 'product';
+		}
+
 		return array_values(
 			array_filter(
 				ACF_Test_State::$groups,
