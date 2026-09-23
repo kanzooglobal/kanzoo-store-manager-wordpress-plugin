@@ -186,6 +186,36 @@ const fail = (m) => results.push(['FAIL', m]);
   (await state()) === 'All changes saved'
     ? pass('a value stored in a tidier form does not leave the screen unsaved') : fail('after saving 3.50 the bar said ' + JSON.stringify(await state()));
 
+  // ---- What the store kept, shown ----
+  // A customer bought one while the editor was open. The price save still goes
+  // through, and its answer carries the number now stored. The stock box has
+  // to show it: a delivery counted from the number loaded would otherwise be
+  // saved over the sale, on a version that no longer objects.
+  await page.goto(BASE + '/manage/products/102/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-stockQuantity', { timeout: 6000 });
+  const loadedStock = Number(await page.inputValue('#kzsm-stockQuantity'));
+  await page.route('**/v1/products/102', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.stockQuantity = String(Number(payload.data.stockQuantity) - 1);
+    // WooCommerce files a product left in no category under the shop's default.
+    if (payload.data.categories.length === 0) payload.data.categories = [11];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.fill('#kzsm-regularPrice', '19.00');
+  await page.uncheck('#kzsm-category-13');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/102');
+
+  Number(await page.inputValue('#kzsm-stockQuantity')) === loadedStock - 1
+    ? pass('after a save the stock box shows the number the store now holds')
+    : fail(`the stock box still said ${await page.inputValue('#kzsm-stockQuantity')}, the store held ${loadedStock - 1}`);
+  (await page.isChecked('#kzsm-category-11')) && !(await page.isChecked('#kzsm-category-13'))
+    ? pass('and the categories are ticked as the store filed it') : fail('the category boxes do not match what was stored');
+  (await state()) === 'All changes saved' ? pass('with nothing left to save') : fail('after the save the bar said ' + JSON.stringify(await state()));
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });
