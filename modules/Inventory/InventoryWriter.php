@@ -12,6 +12,7 @@ namespace Kanzoo\StoreManager\Modules\Inventory;
 use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
 use Kanzoo\StoreManager\Modules\Products\ProductTypes;
 use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
+use Kanzoo\StoreManager\Modules\Products\VersionToken;
 use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Support\Validator;
 
@@ -27,12 +28,11 @@ defined( 'ABSPATH' ) || exit;
  * validation, exactly as it is in the product editor.
  *
  * The conflict check is stricter than the editor's, and deliberately so. Every
- * field this writer touches is a stock field, and stock moves without touching
- * a product's modified date: WooCommerce reduces it through
- * `wc_update_product_stock()`, which writes the meta directly. So any
- * disagreement in the version token refuses the save. A stock take that
- * silently undoes three sales made while the tablet was open is worse than one
- * that asks the person to look again.
+ * field this writer touches is a stock field, and a sale moves stock: it writes
+ * the new quantity and saves the product. So any disagreement in the version
+ * token refuses the save, whether in the quantity or in anything else. A stock
+ * take that silently undoes three sales made while the tablet was open is worse
+ * than one that asks the person to look again.
  */
 final class InventoryWriter {
 
@@ -259,7 +259,8 @@ final class InventoryWriter {
 			? VariationPresenter::version_token( $product )
 			: ProductPresenter::version_token( $product );
 
-		if ( $current === $version ) {
+		// A line drawn before tokens carried their third part still compares.
+		if ( VersionToken::SAME === VersionToken::compare( $version, $current ) ) {
 			return null;
 		}
 

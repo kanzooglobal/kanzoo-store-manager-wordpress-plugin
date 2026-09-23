@@ -206,20 +206,37 @@ final class VariationPresenter {
 	/**
 	 * A token that changes whenever the variation does.
 	 *
-	 * The same composite as a product's, and for the same reason: a stock
-	 * movement through a sale does not touch `post_modified`, so a timestamp
-	 * alone would let an editor overwrite stock sold while it was open.
+	 * The same three parts as a product's, for the same reasons; VersionToken
+	 * explains them. The quantity is read in view context, so a variation
+	 * drawing on its product's stock carries the product's number: that is
+	 * the number a sale moves. The content part covers every value the
+	 * variation writer manages except that quantity and the availability
+	 * WooCommerce works out from it.
 	 *
 	 * @param \WC_Product_Variation $variation Variation.
 	 */
 	public static function version_token( \WC_Product_Variation $variation ): string {
-		$modified = $variation->get_date_modified();
-		$quantity = $variation->get_stock_quantity();
+		$attributes = array_map( 'strval', (array) $variation->get_attributes( 'edit' ) );
 
-		return sprintf(
-			'%s:%s',
-			$modified ? (string) $modified->getTimestamp() : '0',
-			null === $quantity ? 'n' : (string) (int) $quantity
+		ksort( $attributes );
+
+		return VersionToken::build(
+			$variation->get_date_modified(),
+			$variation->get_stock_quantity(),
+			array(
+				'status'         => (string) $variation->get_status( 'edit' ),
+				'sku'            => (string) $variation->get_sku( 'edit' ),
+				'regularPrice'   => (string) $variation->get_regular_price( 'edit' ),
+				'salePrice'      => (string) $variation->get_sale_price( 'edit' ),
+				'saleFrom'       => ProductPresenter::timestamp( $variation->get_date_on_sale_from( 'edit' ) ),
+				'saleTo'         => ProductPresenter::timestamp( $variation->get_date_on_sale_to( 'edit' ) ),
+				'manageStock'    => true === $variation->get_manage_stock( 'edit' ),
+				'backorders'     => (string) $variation->get_backorders( 'edit' ),
+				'lowStockAmount' => (string) $variation->get_low_stock_amount( 'edit' ),
+				'description'    => (string) $variation->get_description( 'edit' ),
+				'imageId'        => (int) $variation->get_image_id( 'edit' ),
+				'attributes'     => $attributes,
+			)
 		);
 	}
 

@@ -124,7 +124,7 @@ final class VariationWriter {
 
 		// Before the empty-save shortcut: a save of custom fields alone sends
 		// no managed fields, and must not skip the conflict check for that.
-		$conflict = $this->assert_version_matches( $variation, $version, $fields );
+		$conflict = $this->assert_version_matches( $variation, $version, $fields, $submitted );
 
 		if ( null !== $conflict ) {
 			return $conflict;
@@ -163,7 +163,7 @@ final class VariationWriter {
 			$variation = new \WC_Product_Variation();
 			$variation->set_parent_id( $product->get_id() );
 		} else {
-			$conflict = $this->assert_version_matches( $variation, $version, $fields );
+			$conflict = $this->assert_version_matches( $variation, $version, $fields, $submitted );
 
 			if ( null !== $conflict ) {
 				return $conflict;
@@ -646,31 +646,26 @@ final class VariationWriter {
 	/**
 	 * Refuse a save built on a stale copy of the variation.
 	 *
-	 * The same asymmetry as products: a stock field is refused whenever the
-	 * token disagrees at all, because a sale moves stock without touching the
-	 * modified date, while other fields are refused only when the stored
-	 * timestamp has moved on.
+	 * The same rule as products, decided by VersionToken: a save that writes
+	 * stock is refused whenever anything has moved, and any other save only
+	 * when something it could overwrite has changed. A sale saves the
+	 * variation, or the product it draws on, so its modified time alone
+	 * cannot tell a sale from somebody else's edit.
 	 *
 	 * @param \WC_Product_Variation $variation Variation.
 	 * @param string                $version   Token the editor loaded.
 	 * @param array<string, mixed>  $fields    Managed fields.
+	 * @param array<string, mixed>  $submitted Raw submitted body.
 	 */
-	private function assert_version_matches( \WC_Product_Variation $variation, string $version, array $fields ): ?\WP_Error {
+	private function assert_version_matches( \WC_Product_Variation $variation, string $version, array $fields, array $submitted ): ?\WP_Error {
 		if ( '' === $version ) {
 			return null;
 		}
 
-		$current = VariationPresenter::version_token( $variation );
+		// Custom fields travel with the save but are not part of the token.
+		$covered = ! array_key_exists( 'customFields', $submitted );
 
-		if ( $current === $version ) {
-			return null;
-		}
-
-		$touches_stock = array_key_exists( 'stockQuantity', $fields ) || array_key_exists( 'manageStock', $fields );
-		$stored_time   = explode( ':', $current )[0];
-		$loaded_time   = explode( ':', $version )[0];
-
-		if ( ! $touches_stock && $stored_time === $loaded_time ) {
+		if ( VersionToken::permits( $version, VariationPresenter::version_token( $variation ), $fields, $covered ) ) {
 			return null;
 		}
 

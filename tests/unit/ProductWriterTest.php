@@ -330,23 +330,108 @@ final class ProductWriterTest extends TestCase {
 	/**
 	 * Stock sold since the editor loaded does not block an unrelated save, but
 	 * does block one that would write a stale quantity over it.
+	 *
+	 * A sale saves the product — wc_update_product_stock() writes the quantity
+	 * and then calls save(), which writes the modified time — so the time in
+	 * the token moves with every sale. A price edit made while somebody bought
+	 * the product used to be refused as a conflict.
 	 */
 	public function test_stock_sold_meanwhile_blocks_only_a_stock_write(): void {
+		$saves = array(
+			'regularPrice'  => '24.00',
+			'description'   => '<p>Now glazed.</p>',
+			'name'          => 'Renamed',
+			'backorders'    => 'notify',
+			'stockQuantity' => '12',
+			'manageStock'   => false,
+			'stockStatus'   => 'outofstock',
+		);
+
+		foreach ( $saves as $field => $value ) {
+			WC_Test_State::reset();
+
+			$product = $this->existing_product();
+			$token   = ProductPresenter::version_token( $product );
+
+			WC_Test_State::sell( $product, 6 );
+
+			$this->assertNotSame( explode( ':', $token )[0], explode( ':', ProductPresenter::version_token( $product ) )[0], 'The sale saved the product.' );
+
+			$result = $this->writer->update( $product, array( $field => $value ), $token );
+
+			if ( in_array( $field, array( 'stockQuantity', 'manageStock', 'stockStatus' ), true ) ) {
+				$this->assertInstanceOf( \WP_Error::class, $result, 'A stock write over the sale is refused: ' . $field );
+				$this->assertSame( 'kzsm_product_conflict', $result->get_error_code() );
+				$this->assertSame( 6, $product->get( 'stock_quantity' ) );
+			} else {
+				$this->assertInstanceOf( WC_Product::class, $result, 'An unrelated save goes through: ' . $field );
+			}
+		}
+	}
+
+	/**
+	 * Somebody else's edit still refuses the save, sale or no sale.
+	 */
+	public function test_an_edit_made_elsewhere_refuses_a_save_built_before_it(): void {
 		$product = $this->existing_product();
 		$token   = ProductPresenter::version_token( $product );
 
-		// Six sell through the storefront. WooCommerce does not touch the
-		// modified time when it does this.
-		$product->seed( 'stock_quantity', 6 );
+		// Somebody else changes the price, and then a customer buys one.
+		$this->writer->update( $product, array( 'regularPrice' => '22.00' ), ProductPresenter::version_token( $product ) );
+		WC_Test_State::sell( $product, 1 );
 
-		$unrelated = $this->writer->update( $product, array( 'name' => 'Renamed' ), $token );
+		$result = $this->writer->update( $product, array( 'description' => '<p>Mine.</p>' ), $token );
 
-		$this->assertInstanceOf( WC_Product::class, $unrelated, 'An unrelated save should still go through.' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_conflict', $result->get_error_code() );
+		$this->assertSame( '<p>The full description.</p>', $product->get( 'description' ) );
+	}
 
-		$stock = $this->writer->update( $product, array( 'stockQuantity' => '12' ), $token );
+	/**
+	 * A save carrying custom fields is held to the modified time.
+	 *
+	 * The token does not cover custom fields, so it cannot vouch that a sale
+	 * was the only thing that happened; somebody may have changed one.
+	 */
+	public function test_a_save_carrying_custom_fields_is_held_to_the_modified_time(): void {
+		$product = $this->existing_product();
+		$token   = ProductPresenter::version_token( $product );
 
-		$this->assertInstanceOf( \WP_Error::class, $stock );
-		$this->assertSame( 'kzsm_product_conflict', $stock->get_error_code() );
+		WC_Test_State::sell( $product, 1 );
+
+		$result = $this->writer->update(
+			$product,
+			array(
+				'name'         => 'Renamed',
+				'customFields' => array( 'origin' => 'Spain' ),
+			),
+			$token
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_conflict', $result->get_error_code() );
+	}
+
+	/**
+	 * A token from a screen opened before tokens carried their third part is
+	 * compared as it was then.
+	 */
+	public function test_a_two_part_token_from_an_open_screen_behaves_as_before(): void {
+		$cases = array(
+			'nothing has moved'           => array( array( 'stockQuantity' => '11' ), '1700000000:12', true ),
+			'only the stock moved'        => array( array( 'name' => 'Renamed' ), '1700000000:15', true ),
+			'the stock moved under stock' => array( array( 'stockQuantity' => '9' ), '1700000000:15', false ),
+			'the product was saved since' => array( array( 'name' => 'Renamed' ), '1690000000:12', false ),
+		);
+
+		foreach ( $cases as $case => list( $fields, $token, $accepted ) ) {
+			WC_Test_State::reset();
+
+			$product = $this->existing_product( array( 'date_modified' => new \WC_DateTime( '@1700000000' ) ) );
+			$result  = $this->writer->update( $product, $fields, $token );
+
+			$this->assertSame( $accepted, ! is_wp_error( $result ), $case );
+		}
 	}
 
 	/**

@@ -27,7 +27,8 @@ defined( 'ABSPATH' ) || exit;
  *    block. Changing only a product's name rewrites its description, excerpt,
  *    status, slug, menu order and password from whatever the in-memory object
  *    holds. A product is therefore loaded immediately before it is written, and
- *    a version token refuses the save outright if anything changed in between.
+ *    a version token refuses the save if anything the editor showed changed in
+ *    between.
  * 2. `WC_Product_Factory::get_product_classname()` falls back to
  *    `WC_Product_Simple` whenever the class for a product type does not exist.
  *    If the plugin that registers a bespoke type is momentarily inactive, an
@@ -193,7 +194,7 @@ final class ProductWriter {
 				return $type_error;
 			}
 
-			$conflict = $this->assert_version_matches( $product, $version, $fields );
+			$conflict = $this->assert_version_matches( $product, $version, $fields, $submitted );
 
 			if ( null !== $conflict ) {
 				return $conflict;
@@ -275,7 +276,7 @@ final class ProductWriter {
 		 * to skip this check entirely — so a screen left open for an hour could
 		 * write its custom fields over a product somebody else had changed.
 		 */
-		$conflict = $this->assert_version_matches( $product, $version, $fields );
+		$conflict = $this->assert_version_matches( $product, $version, $fields, $submitted );
 
 		if ( null !== $conflict ) {
 			return $conflict;
@@ -479,35 +480,29 @@ final class ProductWriter {
 	/**
 	 * Refuse the save when the product moved under the client's feet.
 	 *
-	 * The token carries the product's last-modified time and its stock count.
-	 * The modified time catches another person saving the product. The stock
-	 * count is carried separately because WooCommerce reduces stock when an
-	 * order is placed without touching the modified time, so a stale absolute
-	 * quantity would otherwise be written straight over real sales.
+	 * VersionToken decides, and explains the token. In short: a save that
+	 * writes stock is refused whenever anything has moved, because a stale
+	 * absolute quantity written over real sales cannot be put right later;
+	 * any other save is refused only when something it could overwrite has
+	 * changed, so a sale made while the editor was open — which saves the
+	 * product — does not refuse a price edit.
 	 *
-	 * @param \WC_Product          $product Product.
-	 * @param string               $version Version token the client loaded.
-	 * @param array<string, mixed> $fields  Managed fields being written.
+	 * @param \WC_Product          $product   Product.
+	 * @param string               $version   Version token the client loaded.
+	 * @param array<string, mixed> $fields    Managed fields being written.
+	 * @param array<string, mixed> $submitted Raw submitted body.
 	 *
 	 * @return \WP_Error|null
 	 */
-	private function assert_version_matches( \WC_Product $product, string $version, array $fields ): ?\WP_Error {
+	private function assert_version_matches( \WC_Product $product, string $version, array $fields, array $submitted ): ?\WP_Error {
 		if ( '' === $version ) {
 			return null;
 		}
 
-		$current = ProductPresenter::version_token( $product );
+		// Custom fields travel with the save but are not part of the token.
+		$covered = ! array_key_exists( 'customFields', $submitted );
 
-		if ( $current === $version ) {
-			return null;
-		}
-
-		$parts         = explode( ':', $version, 2 );
-		$current_parts = explode( ':', $current, 2 );
-		$edited_stock  = array_key_exists( 'stockQuantity', $fields ) || array_key_exists( 'manageStock', $fields );
-
-		// Only the stock moved, and this save does not touch stock: harmless.
-		if ( ( $parts[0] ?? '' ) === ( $current_parts[0] ?? '' ) && ! $edited_stock ) {
+		if ( VersionToken::permits( $version, ProductPresenter::version_token( $product ), $fields, $covered ) ) {
 			return null;
 		}
 

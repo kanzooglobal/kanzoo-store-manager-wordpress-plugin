@@ -104,16 +104,14 @@ final class InventoryWriterTest extends TestCase {
 	 * A save built on a stale copy is refused, whatever it is changing.
 	 *
 	 * Stricter than the product editor, and deliberately: every field here is a
-	 * stock field, and stock moves without touching the modified date because
-	 * WooCommerce reduces it by writing the meta directly. A stock take that
-	 * silently undid three sales would be worse than one that asks again.
+	 * stock field, and a sale moves stock. A stock take that silently undid
+	 * three sales would be worse than one that asks again.
 	 */
 	public function test_any_disagreement_in_the_token_refuses_the_save(): void {
 		$product = $this->product();
 		$stale   = ProductPresenter::version_token( $product );
 
-		// A sale moves the quantity and leaves the modified date alone.
-		$product->seed( 'stock_quantity', 3 );
+		WC_Test_State::sell( $product, 2 );
 
 		$result = $this->writer->update( $product, array( 'stockQuantity' => '9' ), $stale );
 
@@ -121,6 +119,22 @@ final class InventoryWriterTest extends TestCase {
 		$this->assertSame( 'kzsm_stock_conflict', $result->get_error_code() );
 		$this->assertSame( array(), $product->get_changes() );
 		$this->assertSame( 3, $product->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A line drawn before tokens carried their third part still saves when
+	 * nothing has moved, and is still refused when something has.
+	 */
+	public function test_a_two_part_token_from_an_open_screen_behaves_as_before(): void {
+		$product = $this->product();
+
+		$this->assertInstanceOf( WC_Product::class, $this->writer->update( $product, array( 'stockQuantity' => '9' ), '1700000000:5' ) );
+
+		WC_Test_State::reset();
+
+		$product = $this->product();
+
+		$this->assertInstanceOf( \WP_Error::class, $this->writer->update( $product, array( 'stockQuantity' => '9' ), '1700000000:4' ) );
 	}
 
 	/**
