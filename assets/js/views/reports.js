@@ -368,15 +368,24 @@ function buildNotice( context, availability ) {
 	}
 
 	/*
-	 * WooCommerce 10 and later add new orders to their reports on a schedule,
-	 * every twelve hours by default. Orders placed since the last update are
-	 * then expected to be missing, and will arrive without anybody doing
-	 * anything, so this is information rather than a warning.
+	 * From WooCommerce 10.4 a store can add new orders to its reports on a
+	 * schedule, and new stores on recent versions do, every twelve hours.
+	 * Orders placed since the last update are then expected to be missing and
+	 * arrive on their own, so this is information rather than a warning. It
+	 * still names the administrator: orders a scheduled store never imported
+	 * before the schedule began are counted here too, and those need one.
 	 */
-	if ( availability.pending > 0 && availability.scheduledHours > 0 ) {
-		const every = 1 === availability.scheduledHours
-			? strings.reportsEveryHour
-			: sprintf( strings.reportsEveryHours, formatter.number( availability.scheduledHours ) );
+	if ( availability.pending > 0 && availability.scheduledMinutes > 0 ) {
+		const minutes = availability.scheduledMinutes;
+		let every;
+
+		if ( minutes % 60 !== 0 && minutes < 120 ) {
+			every = 1 === minutes ? strings.reportsEveryMinute : sprintf( strings.reportsEveryMinutes, formatter.number( minutes ) );
+		} else {
+			const hours = Math.round( minutes / 60 );
+
+			every = 1 === hours ? strings.reportsEveryHour : sprintf( strings.reportsEveryHours, formatter.number( hours ) );
+		}
 
 		return alert( {
 			tone: 'info',

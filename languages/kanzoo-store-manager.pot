@@ -7,7 +7,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-23 21:21+0000\n"
+"POT-Creation-Date: 2026-09-23 21:46+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
@@ -33,6 +33,11 @@ msgstr ""
 msgid "%1$s of %2$s variations"
 msgstr ""
 
+#. translators: 1: how many orders are not counted yet, 2: how often WooCommerce updates its reports, e.g. "12 hours", "hour" or "15 minutes".
+#: includes/Strings.php:731
+msgid "%1$s orders are not in these figures yet. WooCommerce adds new orders to its reports on a schedule, every %2$s. If they are still missing after that, an administrator can import them in WooCommerce."
+msgstr ""
+
 #. translators: 1: how many products were changed, 2: how many rows could not be used.
 #: includes/Strings.php:194
 msgid "%1$s products were changed. %2$s of the rows could not be used."
@@ -46,11 +51,6 @@ msgstr ""
 #. translators: 1: how many products would change, 2: how many rows could not be used.
 #: includes/Strings.php:191
 msgid "%1$s products would change. %2$s of the rows could not be used, and each one says why. Nothing is saved until you choose to make these changes."
-msgstr ""
-
-#. translators: 1: how many recent orders are not counted yet, 2: how often WooCommerce updates its reports, e.g. "12 hours" or "hour".
-#: includes/Strings.php:731
-msgid "%1$s recent orders will be added the next time WooCommerce updates its reports. It does that on a schedule, every %2$s."
 msgstr ""
 
 #. translators: 1: how many lines saved, 2: how many could not.
@@ -110,8 +110,13 @@ msgstr ""
 msgid "%s lines to save"
 msgstr ""
 
+#. translators: %s: a number of minutes.
+#: includes/Strings.php:737
+msgid "%s minutes"
+msgstr ""
+
 #. translators: %s: how many orders are waiting.
-#: includes/Strings.php:736
+#: includes/Strings.php:739
 msgid "%s of your orders have not been added to your sales figures yet, so anything below may be understated. An administrator can start that off in WooCommerce."
 msgstr ""
 
@@ -182,6 +187,11 @@ msgstr ""
 msgid "1 line to save"
 msgstr ""
 
+#. translators: %s: how often WooCommerce updates its reports, e.g. "12 hours", "hour" or "15 minutes".
+#: includes/Strings.php:729
+msgid "1 order is not in these figures yet. WooCommerce adds new orders to its reports on a schedule, every %s. If it is still missing after that, an administrator can import it in WooCommerce."
+msgstr ""
+
 #: includes/Strings.php:176
 msgid "1 product exported."
 msgstr ""
@@ -209,11 +219,6 @@ msgstr ""
 
 #: includes/Strings.php:154
 msgid "1 product will be moved to trash. Customers will no longer see it. You can put it back from the WordPress admin."
-msgstr ""
-
-#. translators: %s: how often WooCommerce updates its reports, e.g. "12 hours" or "hour".
-#: includes/Strings.php:729
-msgid "1 recent order will be added the next time WooCommerce updates its reports. It does that on a schedule, every %s."
 msgstr ""
 
 #: includes/Strings.php:334
@@ -541,7 +546,7 @@ msgstr ""
 msgid "Back to products"
 msgstr ""
 
-#: includes/Strings.php:744
+#: includes/Strings.php:747
 msgid "Back to the dashboard"
 msgstr ""
 
@@ -1844,7 +1849,7 @@ msgstr ""
 msgid "Page %1$s of %2$s"
 msgstr ""
 
-#: includes/Strings.php:741
+#: includes/Strings.php:744
 msgid "Page not found"
 msgstr ""
 
@@ -2386,7 +2391,7 @@ msgstr ""
 msgid "Sales figures are not available"
 msgstr ""
 
-#: includes/Strings.php:737
+#: includes/Strings.php:740
 msgid "Sales in the last 30 days"
 msgstr ""
 
@@ -3054,7 +3059,7 @@ msgstr ""
 msgid "The largest order this applies to cannot be smaller than the smallest."
 msgstr ""
 
-#: includes/Strings.php:743
+#: includes/Strings.php:746
 msgid "The link may be out of date, or this section may not be switched on for your store."
 msgstr ""
 
@@ -3577,7 +3582,7 @@ msgstr ""
 msgid "View product"
 msgstr ""
 
-#: includes/Strings.php:738
+#: includes/Strings.php:741
 msgid "View reports"
 msgstr ""
 
@@ -3611,7 +3616,7 @@ msgstr ""
 msgid "We could not find that order."
 msgstr ""
 
-#: includes/Strings.php:742
+#: includes/Strings.php:745
 msgid "We could not find that page"
 msgstr ""
 
@@ -3864,7 +3869,7 @@ msgid "Your files"
 msgstr ""
 
 #: includes/Strings.php:727
-msgid "Your newest orders are not in these figures yet"
+msgid "Your newest orders may not be in these figures yet"
 msgstr ""
 
 #: includes/Strings.php:605
@@ -3917,6 +3922,10 @@ msgstr ""
 
 #: includes/Strings.php:732
 msgid "hour"
+msgstr ""
+
+#: includes/Strings.php:735
+msgid "minute"
 msgstr ""
 
 #: includes/Strings.php:698

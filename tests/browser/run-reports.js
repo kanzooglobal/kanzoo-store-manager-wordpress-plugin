@@ -229,22 +229,25 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
     : fail('incomplete-data warning was ' + JSON.stringify(warning));
   await page.unroute('**/v1/reports?*');
 
-  // WooCommerce 10 and later add orders to their reports every twelve hours.
-  // The newest orders are then expected to be missing, and nothing needs
-  // starting, so it is said as information, with when they will arrive.
-  for (const [pending, hours, expected] of [[3, 12, '3 recent orders'], [1, 1, '1 recent order']]) {
+  // A store can have WooCommerce add orders to its reports on a schedule,
+  // every twelve hours by default. The newest orders are then expected to be
+  // missing, so it is said as information, with how often they arrive.
+  for (const [pending, minutes, expected, every] of [
+    [3, 720, '3 orders are not', 'every 12 hours.'],
+    [1, 60, '1 order is not', 'every hour.'],
+    [2, 15, '2 orders are not', 'every 15 minutes.'],
+  ]) {
     await page.route('**/v1/reports?*', async (route) => {
       const response = await route.fetch();
       const payload = await response.json();
-      payload.data.availability = { ready: true, importing: false, pending, scheduledHours: hours };
+      payload.data.availability = { ready: true, importing: false, pending, scheduledMinutes: minutes };
       await route.fulfill({ response, body: JSON.stringify(payload) });
     });
     await page.reload({ waitUntil: 'networkidle' });
     await settle();
     const info = await page.textContent('.kzsm-alert--info').catch(() => '');
-    const every = 1 === hours ? 'every hour.' : `every ${ hours } hours.`;
-    info.includes(expected) && info.includes(every) && !/administrator/i.test(info) && (await page.$('.kzsm-alert--warning')) === null
-      ? pass(`a scheduled store is told when ${ expected } will be counted, not asked to start anything`)
+    info.includes(expected) && info.includes(every) && (await page.$('.kzsm-alert--warning')) === null
+      ? pass(`a scheduled store is told "${ expected }" in these figures and that they arrive ${ every.slice(0, -1) }`)
       : fail('scheduled-import notice was ' + JSON.stringify(info));
     await page.unroute('**/v1/reports?*');
   }

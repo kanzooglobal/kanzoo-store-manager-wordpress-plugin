@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Tests\Unit;
 
 use Automattic\WooCommerce\Admin\ReportsSync;
 use Automattic\WooCommerce\Internal\Admin\Schedulers\OrdersScheduler;
+use Kanzoo\StoreManager\Modules\Reports\ImportSchedule;
 use Kanzoo\StoreManager\Modules\Reports\ReportsQuery;
 use PHPUnit\Framework\TestCase;
 
@@ -55,7 +56,7 @@ final class ReportsBacklogTest extends TestCase {
 		$backlog = ( new ReportsQuery() )->backlog();
 
 		$this->assertSame( 7, $backlog['pending'] );
-		$this->assertSame( 0, $backlog['scheduledHours'] );
+		$this->assertSame( 0, $backlog['scheduledMinutes'] );
 		$this->assertTrue( $backlog['known'] );
 	}
 
@@ -69,21 +70,35 @@ final class ReportsBacklogTest extends TestCase {
 		$backlog = ( new ReportsQuery() )->backlog();
 
 		$this->assertSame( 3, $backlog['pending'] );
-		$this->assertSame( 12, $backlog['scheduledHours'] );
+		$this->assertSame( 720, $backlog['scheduledMinutes'] );
 	}
 
 	/**
-	 * A schedule shortened by a filter is reported in whole hours, never as none.
+	 * A schedule shortened by a filter is reported as it is, in minutes.
 	 */
-	public function test_a_short_schedule_is_still_a_schedule(): void {
+	public function test_a_short_schedule_is_reported_as_it_is(): void {
 		OrdersScheduler::$scheduled = true;
 		OrdersScheduler::$interval  = 20 * 60;
 
-		$this->assertSame( 1, ( new ReportsQuery() )->backlog()['scheduledHours'] );
+		$this->assertSame( 20, ( new ReportsQuery() )->backlog()['scheduledMinutes'] );
 
 		unset( $GLOBALS['kzsm_test_transients'] );
 		OrdersScheduler::$interval = 6 * HOUR_IN_SECONDS;
 
-		$this->assertSame( 6, ( new ReportsQuery() )->backlog()['scheduledHours'] );
+		$this->assertSame( 360, ( new ReportsQuery() )->backlog()['scheduledMinutes'] );
+	}
+
+	/**
+	 * A schedule that cannot be read costs the schedule, never the backlog.
+	 */
+	public function test_a_schedule_that_cannot_be_read_still_reports_the_backlog(): void {
+		ReportsSync::$waiting = array( 'orders' => 5 );
+
+		$broken  = new ImportSchedule( \KZSM_Test\WooCommerce_Broken\OrdersScheduler::class );
+		$backlog = ( new ReportsQuery( null, $broken ) )->backlog();
+
+		$this->assertTrue( $backlog['known'] );
+		$this->assertSame( 5, $backlog['pending'] );
+		$this->assertSame( 0, $backlog['scheduledMinutes'] );
 	}
 }

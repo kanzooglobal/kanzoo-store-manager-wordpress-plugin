@@ -34,8 +34,8 @@ $early = H::rest( 'GET', '/reports', $manager, array(), array( 'range' => 'today
 
 H::same( 200, $early['status'], 'The reports screen opens before WooCommerce has counted the orders' );
 if ( 0 === $waiting ) {
-	// The portal relays WooCommerce's own count. WooCommerce 7 with HPOS
-	// counts orders from the posts table, where HPOS orders are not.
+	// The portal relays WooCommerce's own count, and with none waiting there
+	// is no notice to check.
 	H::skip( 'Some orders are still waiting to be counted', 'WooCommerce ' . WC()->version . ' reports none waiting' );
 } else {
 	H::check( true, 'Some orders are still waiting to be counted' );
@@ -44,12 +44,19 @@ H::same( $waiting, (int) ( $early['data']['availability']['pending'] ?? -1 ), 'I
 
 // Whether those orders are a backlog or simply waiting for WooCommerce's next
 // scheduled update depends on the WooCommerce version and its settings.
+// WooCommerce is asked itself where its answer is public (11.0 and later);
+// before that the portal reads it from WooCommerce's options, and the options
+// say what WooCommerce does.
 $scheduler = 'Automattic\\WooCommerce\\Internal\\Admin\\Schedulers\\OrdersScheduler';
-$hours     = method_exists( $scheduler, 'is_scheduled_import_enabled' ) && $scheduler::is_scheduled_import_enabled()
-	? max( 1, (int) round( $scheduler::get_import_interval() / HOUR_IN_SECONDS ) )
-	: 0;
+$minutes   = 0;
 
-H::same( $hours, (int) ( $early['data']['availability']['scheduledHours'] ?? -1 ), 'It says how often WooCommerce updates its reports, as WooCommerce is set' );
+if ( is_callable( array( $scheduler, 'is_scheduled_import_enabled' ) ) ) {
+	$minutes = $scheduler::is_scheduled_import_enabled() ? max( 1, (int) round( $scheduler::get_import_interval() / MINUTE_IN_SECONDS ) ) : 0;
+} elseif ( 'yes' === get_option( 'woocommerce_analytics_scheduled_import' ) || 'no' === get_option( 'woocommerce_analytics_immediate_import' ) ) {
+	$minutes = 720;
+}
+
+H::same( $minutes, (int) ( $early['data']['availability']['scheduledMinutes'] ?? -1 ), 'It says how often WooCommerce updates its reports, as WooCommerce is set' );
 
 // ---- Once they are counted -----------------------------------------------------
 

@@ -255,10 +255,10 @@ final class ReportsController extends AbstractController {
 		$backlog = $this->query->backlog();
 
 		return array(
-			'ready'          => true,
-			'importing'      => (bool) $backlog['importing'],
-			'pending'        => (int) $backlog['pending'],
-			'scheduledHours' => (int) ( $backlog['scheduledHours'] ?? 0 ),
+			'ready'            => true,
+			'importing'        => (bool) $backlog['importing'],
+			'pending'          => (int) $backlog['pending'],
+			'scheduledMinutes' => (int) ( $backlog['scheduledMinutes'] ?? 0 ),
 		);
 	}
 
@@ -278,10 +278,10 @@ final class ReportsController extends AbstractController {
 			null,
 			'net_revenue',
 			array(
-				'ready'          => false,
-				'importing'      => false,
-				'pending'        => 0,
-				'scheduledHours' => 0,
+				'ready'            => false,
+				'importing'        => false,
+				'pending'          => 0,
+				'scheduledMinutes' => 0,
 			)
 		);
 	}
