@@ -306,6 +306,101 @@ if ( ! class_exists( 'WP_Error' ) ) {
 	}
 }
 
+if ( ! function_exists( 'esc_attr' ) ) {
+	/**
+	 * Escape for an HTML attribute.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_attr( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_html' ) ) {
+	/**
+	 * Escape for HTML text.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_html( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_textarea' ) ) {
+	/**
+	 * Escape for the inside of a textarea.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_textarea( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_attr__' ) ) {
+	/**
+	 * Translate and escape for an attribute.
+	 *
+	 * @param string $text   Text.
+	 * @param string $domain Text domain.
+	 */
+	function esc_attr__( string $text, string $domain = 'default' ): string {
+		return esc_attr( __( $text, $domain ) ); // phpcs:ignore WordPress.WP.I18n
+	}
+}
+
+if ( ! function_exists( 'esc_html__' ) ) {
+	/**
+	 * Translate and escape for HTML text.
+	 *
+	 * @param string $text   Text.
+	 * @param string $domain Text domain.
+	 */
+	function esc_html__( string $text, string $domain = 'default' ): string {
+		return esc_html( __( $text, $domain ) ); // phpcs:ignore WordPress.WP.I18n
+	}
+}
+
+if ( ! function_exists( 'selected' ) ) {
+	/**
+	 * The selected attribute when two values match, as WordPress compares them.
+	 *
+	 * @param mixed $selected One value.
+	 * @param mixed $current  The other.
+	 * @param bool  $display  Whether to print it.
+	 */
+	function selected( $selected, $current = true, bool $display = true ): string {
+		$result = (string) $selected === (string) $current ? " selected='selected'" : '';
+
+		if ( $display ) {
+			echo $result; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+
+		return $result;
+	}
+}
+
+if ( ! function_exists( 'checked' ) ) {
+	/**
+	 * The checked attribute when two values match, as WordPress compares them.
+	 *
+	 * @param mixed $checked One value.
+	 * @param mixed $current The other.
+	 * @param bool  $display Whether to print it.
+	 */
+	function checked( $checked, $current = true, bool $display = true ): string {
+		$result = (string) $checked === (string) $current ? " checked='checked'" : '';
+
+		if ( $display ) {
+			echo $result; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+
+		return $result;
+	}
+}
+
 if ( ! function_exists( 'wp_timezone' ) ) {
 	/**
 	 * Stub for the store's timezone.
