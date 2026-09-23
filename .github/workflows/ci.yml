@@ -110,6 +110,22 @@ jobs:
         working-directory: tests/browser
         run: node run-products.js
 
+      - name: Products with variations
+        working-directory: tests/browser
+        run: node run-variable.js
+
+      - name: Saves that fail part way
+        working-directory: tests/browser
+        run: node run-save.js
+
+      - name: Stored markup in descriptions
+        working-directory: tests/browser
+        run: node run-security.js
+
+      - name: Custom fields
+        working-directory: tests/browser
+        run: node run-custom-fields.js
+
       - name: Inventory and stock editing
         working-directory: tests/browser
         run: node run-inventory.js

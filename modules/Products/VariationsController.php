@@ -538,22 +538,19 @@ final class VariationsController extends AbstractController {
 	/**
 	 * A variation payload with its approved custom fields attached.
 	 *
+	 * A custom field that could not be stored no longer arrives here as a
+	 * warning on a successful save: the whole save is refused and undone
+	 * instead, so there is nothing to attach.
+	 *
 	 * @param \WC_Product_Variation $variation Variation.
-	 * @param array<string, string> $errors    Field errors from a save, if any.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function with_fields( \WC_Product_Variation $variation, array $errors = array() ): array {
-		$detail = array_merge(
+	private function with_fields( \WC_Product_Variation $variation ): array {
+		return array_merge(
 			$this->presenter->detail( $variation ),
 			FieldResponse::for_object( $this->fields, $variation->get_id(), FieldDefinition::SCOPE_VARIATION )
 		);
-
-		if ( array() !== $errors ) {
-			$detail['fieldErrors'] = $errors;
-		}
-
-		return $detail;
 	}
 
 	/**

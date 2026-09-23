@@ -498,7 +498,7 @@ final class Strings {
 			'noCouponsMatchText'          => __( 'Try a different code, or clear the filters to see everything.', 'kanzoo-store-manager' ),
 			'couponCode'                  => __( 'Code', 'kanzoo-store-manager' ),
 			'timesUsed'                   => __( 'Used', 'kanzoo-store-manager' ),
-			'expires'                     => __( 'Expires', 'kanzoo-store-manager' ),
+			'expires'                     => __( 'Last day', 'kanzoo-store-manager' ),
 			'noExpiry'                    => __( 'No end date', 'kanzoo-store-manager' ),
 			/* translators: %s: the coupon code. */
 			'actionsForCoupon'            => __( 'Actions for %s', 'kanzoo-store-manager' ),
