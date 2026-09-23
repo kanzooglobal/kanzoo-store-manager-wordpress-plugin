@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 9.3
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,71 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.2.0 =
+Security
+* The description editor ran markup stored in a product's description as soon
+  as the product was opened. A description written in wp-admin, by an importer
+  or through the WooCommerce API could carry an image with an `onerror`
+  handler, and it ran in the store manager's browser. This affected 1.1.0 and
+  1.1.1. Descriptions are now examined without being loaded into the page, and
+  the step that adds paragraphs works on the examined content, never on the
+  raw text.
+* Advanced Custom Fields are no longer offered automatically. Each field is
+  shown in the portal only once an administrator approves it on the Extra
+  fields tab, which lists every field that could apply to products with
+  whether it can be edited and why not. ACF password fields are never offered,
+  and field names beginning with an underscore, which is where WooCommerce
+  keeps prices, codes and stock, can never be approved.
+* A trashed product can no longer be published straight out of the trash by a
+  save. Orders are checked against the order itself, so a filter can restrict
+  them one by one, and trashed orders and checkout drafts are not offered.
+  Store Managers can describe only photos they may edit.
+
+New
+* Products with variations can be created in the portal: choose the kind when
+  adding a product, then its option sets, then its variations.
+* File fields: upload, replace, remove or choose a document, with the types a
+  field allows and its size limit.
+* Advanced Custom Fields: conditional logic is followed; wysiwyg fields use the
+  formatting editor; galleries can be reordered and honour their minimum and
+  maximum; time and colour fields are checked.
+* The Extra fields table gains Section, Shown on and Read-only columns, and every
+  kind of field.
+
+Saving
+* Saves are all or nothing. Everything is checked first, every problem is shown
+  at once, and a save that cannot be finished changes nothing. A new product
+  being published stays a draft until all of it is saved.
+* Screens that are out of date are refused rather than overwriting newer work,
+  now including a product's option sets. A sale made while a product was open no
+  longer blocks an unrelated edit, but still blocks a stale stock figure.
+* Anything typed while a save is running is kept, and a value the store tidies
+  (3.50 stored as 3.5) no longer leaves a screen "unsaved".
+* A reply the page cannot read, or a failure after a change was already made,
+  is reported as such, so nothing is created twice.
+
+Fixed
+* ACF dates are stored as ACF stores them; a text area keeps its markup; long
+  text is refused rather than cut; removing a photo from a photo field no
+  longer blocks the save; a checkbox holding one stored value shows it ticked.
+* Each variation's fields are its own: a label on one row no longer changes
+  another row's field.
+* Stock is shown and changed where WooCommerce keeps it: on the product when the
+  product counts it, on each variation otherwise. Changing one of a variation's
+  options keeps the others. The Stock screen keeps counts typed before a search.
+* A coupon's last working day is what the screen says; WooCommerce ends a coupon
+  at the start of its stored date, so the portal now stores the day after.
+  Coupons saved by earlier versions show one day earlier than before, which is
+  their real last day. Percentage amounts are checked for the kind being saved,
+  and an amount written with the store's own decimal separator is accepted.
+* Order search with High-Performance Order Storage finds every match, not the
+  first ten. A status change WooCommerce refuses is reported, not shown as done.
+* Reports: the average order and the sales breakdown match WooCommerce
+  Analytics, the date the figures follow is named, and the reports no longer
+  fill the PHP error log with deprecation notices on WooCommerce 9.3 and later.
+* Coupon restrictions show product names; the variation count stays current;
+  the portal no longer redirects anyone into it while it is switched off.
 
 = 1.1.1 =
 * The sign-in screen carries the store's logo, colours and name rather than the
@@ -163,3 +228,11 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
   plugin is inactive is refused rather than converted, an object changed
   elsewhere is refused rather than overwritten, and stock sold through the
   storefront cannot be overwritten by a stale figure.
+
+== Upgrade Notice ==
+
+= 1.2.0 =
+Fixes a stored cross-site scripting problem in the description editor of 1.1.0
+and 1.1.1; update promptly. After updating, Advanced Custom Fields are hidden in
+the portal until an administrator approves them under WooCommerce, Store
+Manager, Extra fields.

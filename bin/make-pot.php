@@ -252,6 +252,16 @@ function translator_comment( array $tokens, int $index ): string {
 }
 
 /**
+ * The plugin's version, from its header, so the template names the release
+ * it was made from rather than whichever one this script was written for.
+ */
+function plugin_version(): string {
+	$header = (string) file_get_contents( dirname( __DIR__ ) . '/kanzoo-store-manager.php' );
+
+	return 1 === preg_match( '/^\s*\*\s*Version:\s*(\S+)/m', $header, $match ) ? $match[1] : '';
+}
+
+/**
  * Render the POT file.
  *
  * @param array<string, array<mixed>> $entries Entries.
@@ -262,7 +272,7 @@ function render( array $entries ): string {
 	$out  = "# Copyright (C) Kanzoo\n";
 	$out .= "# This file is distributed under the GPL-2.0-or-later license.\n";
 	$out .= "msgid \"\"\nmsgstr \"\"\n";
-	$out .= "\"Project-Id-Version: Kanzoo Store Manager 1.0.0\\n\"\n";
+	$out .= "\"Project-Id-Version: Kanzoo Store Manager " . plugin_version() . "\\n\"\n";
 	$out .= "\"Report-Msgid-Bugs-To: https://github.com/kanzooglobal/kanzoo-store-manager/issues\\n\"\n";
 	$out .= "\"MIME-Version: 1.0\\n\"\n";
 	$out .= "\"Content-Type: text/plain; charset=UTF-8\\n\"\n";

@@ -1,0 +1,145 @@
+# Advanced Custom Fields support
+
+Which kinds of ACF field the Store Manager portal can edit, how it stores
+each one, and which kinds it leaves alone. Written against version 1.2.0 of
+the plugin and read from `integrations/Acf/AcfFieldProvider.php`. If this
+page and that file disagree, the file is right and this page is out of date.
+
+## Before anything else: approval
+
+No ACF field appears in the portal until an administrator ticks it on
+**WooCommerce → Store Manager → Extra fields**. The list there is every field in
+every group that could apply to a product or a variation. It shows, for each
+field, whether the portal can edit it and why not if it cannot.
+
+Approving a field can relabel it, move it to another section, change its
+order or make it read-only. Approving cannot change its kind, where it is
+stored, or turn an unsupported kind into a supported one. A site upgrading
+from 1.1 sees no ACF fields in the portal until they are approved. That is
+deliberate: 1.1 showed every supported field automatically, including ones
+other plugins added later.
+
+## What "supported" means
+
+A supported field is shown with a control that can hold everything ACF stores
+for it. It is written back through ACF (`update_field()` by field key, so ACF's
+own reference stays in step), in exactly the form ACF stores. The value is
+read back after writing, so a save is only reported as done when the value is
+really there.
+
+A field is only ever written when it was changed. Opening a product and saving
+something else leaves every ACF value exactly as it was, byte for byte.
+
+## Supported kinds
+
+| ACF kind | In the portal | Stored as | ACF settings honoured |
+| --- | --- | --- | --- |
+| Text | Text box | Text, tags removed | Required, placeholder, instructions, default, character limit (and never more than 2,000 characters) |
+| Text Area | Text area | Text, with the markup ACF allows kept (`wp_kses_post`) | Required, placeholder, instructions, character limit (and never more than 10,000 characters) |
+| Number | Number box | The number, in plain form (3.50 is stored as 3.5) | Required, min, max |
+| Range | Number box | As Number | Required, min, max |
+| Email | Email box | The address | Required |
+| Url | Address box | The address | Required |
+| oEmbed | Address box | The address, as ACF stores it | Required |
+| Wysiwyg Editor | The portal's formatting editor, or a plain box for content it cannot hold unchanged | Markup, through `wp_kses_post` | Required, instructions |
+| Select | Drop-down | The chosen value | Required, choices, "select multiple values" (becomes a checklist) |
+| Checkbox | Checklist | A list of chosen values | Required, choices |
+| Radio Button | Choice buttons | The chosen value | Required, choices |
+| Button Group | Choice buttons | The chosen value | Required, choices |
+| True / False | Switch | 1 or 0 | Required |
+| Date Picker | Date box | `Ymd`, as ACF stores it (20260923) | Required |
+| Date Time Picker | Date and time box | `Y-m-d H:i:s`, as ACF stores it | Required |
+| Time Picker | Time box when the stored value is a time, a text box otherwise | `H:i:s` | Required; the value is checked as a time |
+| Color Picker | Text box with a colour chooser beside it | `#rrggbb`, or `rgba()` when opacity is on | Required, enable opacity; the value is checked as a colour |
+| Image | Photo chooser and upload | The image's id | Required |
+| Gallery | Photo grid with move earlier/later and remove | A list of image ids | Required, minimum and maximum number of images (up to 100 in the portal) |
+| File | File chooser and upload, showing name, type and size | The file's id | Required, allowed file types, maximum size |
+
+Notes on the table:
+
+- **Choices that are no longer offered.** A value stored before its choice was
+  removed from the field, or entered through ACF's "allow custom values", is
+  shown as "value (no longer offered)" so it can be seen and taken off. The
+  server still only accepts listed choices for anything new.
+- **One value where a list is expected.** A checkbox field holding a single
+  stored value, for example one that was a radio field before, is read as a
+  list of that one value, the way ACF reads it, so nothing is lost on the next
+  save.
+- **Dates.** ACF stores a date picker's value as `Ymd` whatever its display
+  format. The portal converts it for the date box and back again. A value that
+  is already `Y-m-d` (as version 1.1 stored it) is shown correctly and
+  converted on its next save.
+- **Photos.** Removing a photo from an image field clears the field. A photo in
+  a gallery that is no longer in the media library is shown as missing rather
+  than silently dropped; the gallery cannot be saved until it is removed.
+- **Files.** Uploads go through WordPress's own media handling. A file field
+  accepts the file types the site allows, narrowed to the field's own list
+  when it has one. It never accepts web pages, scripts, SVG, XML or
+  programs, even for an administrator.
+- **Read-only and disabled.** An ACF field marked read-only or disabled is
+  shown and never written.
+
+## Kinds that are not offered
+
+These are listed on the settings screen with the reason, never shown in the
+portal, and never written. Their stored values are left exactly as they are,
+and they stay editable in the WordPress admin.
+
+| ACF kind | Why |
+| --- | --- |
+| Password | Holds a password or another secret. The portal never shows fields like this to anybody, and never sends them to the browser. |
+| Repeater, Flexible Content, Group, Clone | Hold several values arranged together, which a single control cannot show without risking what is stored. |
+| Link, Google Map | Hold several values together (an address and its label; a place and its coordinates). |
+| Relationship, Post Object, Page Link, Taxonomy, User | Point at other content on the site. |
+| Anything else | A kind the portal does not know, such as one another plugin adds, is listed by name with a note that it is left untouched. |
+
+Tabs, messages and accordions arrange ACF's own form and hold no value, so they
+are skipped without being listed. Fields that a "seamless" clone brings into a
+group are not offered either, even when the underlying kind is supported. ACF
+hands them over as if they were the group's own, but where their values are
+stored depends on the clone's settings, and a value saved where the theme never
+reads it is worse than one left to the WordPress admin.
+
+## Conditional logic
+
+ACF can show a field only when others hold certain values. The portal follows
+those rules where it can, and says on the approval screen whether it does:
+
+- **Followed.** Every rule uses an operator the portal understands (`==`,
+  `!=`, `==empty`, `!=empty`, `==contains`, `!=contains`, `==pattern`, `<`,
+  `>`), and every field it refers to is shown in the portal or can be
+  decided from what is stored. The field appears and disappears as the
+  others change, as it does in ACF.
+- **Always shown.** A rule the portal cannot follow (an unknown operator, a
+  pattern that does not compile, a field that does not exist) leaves the
+  field always visible. Showing a field too often is safe; hiding one that
+  should be filled in is not.
+- A rule about a field that is **not** approved for the portal is decided on
+  the server from the stored value. Only the outcome, shown or hidden, is
+  sent, never the other field's value.
+- A field hidden by its conditions is neither required nor written. Its
+  stored value is kept, as ACF keeps it.
+
+## Which groups are considered
+
+A field group is listed when any of its location rules could place it on a
+product or a variation with `==`:
+
+- post type is product or product variation;
+- product category, product tag or a product attribute;
+- one particular product or variation;
+- any rule whose parameter starts with `product` or `woo`, which is how
+  WooCommerce extensions describe their own locations.
+
+A group shown on "everything except products" is not a product group.
+
+Which fields a given product is offered is still decided by ACF itself, from
+the product's own details. An approved field never appears on a product where
+ACF would not show it.
+
+## Fields added by hand
+
+WooCommerce → Store Manager → Extra fields also lets an administrator add
+fields that are not ACF's, by name. A name that ACF already uses on a product
+is left to ACF on that product: the hand-added field is not offered there, and
+cannot write over what ACF keeps.
