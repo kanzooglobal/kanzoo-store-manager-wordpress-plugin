@@ -106,7 +106,23 @@ final class VariationWriter {
 		$variation->set_parent_id( $product->get_id() );
 		$variation->set_status( 'publish' );
 
-		return $this->apply_and_save( $product, $variation, $this->managed_fields( $submitted ) );
+		return $this->apply_and_save( $product, $variation, $this->new_variation_fields( $submitted ) );
+	}
+
+	/**
+	 * The fields of a new variation, with its combination always present.
+	 *
+	 * A variation created without naming its options covers every
+	 * combination ("any"), and the duplicate check only ran when options were
+	 * named. Two such requests made two identical variations; checking an
+	 * empty combination is what catches the second.
+	 *
+	 * @param array<string, mixed> $submitted Submitted body.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function new_variation_fields( array $submitted ): array {
+		return $this->managed_fields( $submitted ) + array( 'attributes' => array() );
 	}
 
 	/**
@@ -151,7 +167,7 @@ final class VariationWriter {
 	 * @return true|\WP_Error
 	 */
 	public function check( \WC_Product_Variable $product, ?\WC_Product_Variation $variation, array $submitted, string $version = '' ) {
-		$fields = $this->managed_fields( $submitted );
+		$fields = null === $variation ? $this->new_variation_fields( $submitted ) : $this->managed_fields( $submitted );
 
 		if ( null === $variation ) {
 			$limit = $this->assert_room_for( $product, 1 );

@@ -212,6 +212,22 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * A variation created without naming its options covers every
+	 * combination, and a second one like it is a duplicate.
+	 */
+	public function test_a_second_variation_for_every_combination_is_refused(): void {
+		$product = $this->variable_product();
+
+		$this->variation( 101, $product, array() );
+
+		$result = $this->writer->create( $product, array( 'regularPrice' => '10' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'attributes', $result->get_error_data()['fields'] ?? array() );
+		$this->assertInstanceOf( \WP_Error::class, $this->writer->check( $product, null, array( 'regularPrice' => '10' ) ) );
+	}
+
+	/**
 	 * Changing one attribute keeps the others.
 	 *
 	 * WooCommerce's set_attributes() replaces the whole set and the data store
