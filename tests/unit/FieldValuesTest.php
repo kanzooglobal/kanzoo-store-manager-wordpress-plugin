@@ -97,6 +97,25 @@ final class FieldValuesTest extends TestCase {
 	}
 
 	/**
+	 * Approve one more field, as an administrator adding a row would.
+	 *
+	 * @param array<string, mixed> $raw Field row.
+	 */
+	private function with_field( array $raw ): void {
+		$settings                    = WC_Test_State::$options[ Settings::OPTION ];
+		$settings['custom_fields'][] = array_merge( array( 'section' => 'product_details' ), $raw );
+
+		WC_Test_State::$options[ Settings::OPTION ] = $settings;
+		Settings::flush();
+
+		$registry = new FieldRegistry();
+
+		$registry->add_provider( new MetaFieldProvider() );
+
+		$this->values = new FieldValues( $registry );
+	}
+
+	/**
 	 * Clear the settings cache so one test's approvals do not leak.
 	 */
 	protected function tearDown(): void {
@@ -238,6 +257,184 @@ final class FieldValuesTest extends TestCase {
 		$this->values->save( self::PRODUCT_ID, array( 'material' => '' ) );
 
 		$this->assertArrayNotHasKey( 'material', WC_Test_State::$meta[ self::PRODUCT_ID ] );
+	}
+
+	/**
+	 * Taking the photo out of an optional photo field empties it.
+	 *
+	 * The editor used to send 0 for "no photo", which was checked as an id,
+	 * refused, and took the rest of the save down with it. Now no photo is
+	 * nothing, and the row is removed like any other cleared field.
+	 */
+	public function test_removing_the_photo_from_a_photo_field_empties_it(): void {
+		$this->with_field(
+			array(
+				'key'   => 'label_photo',
+				'label' => 'Label photo',
+				'type'  => 'image',
+			)
+		);
+
+		WC_Test_State::$attachments              = array( 77 => 'image/jpeg' );
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'label_photo' => 77 );
+
+		$this->assertSame( 77, $this->values->payload( self::PRODUCT_ID )['values']['label_photo'] );
+
+		foreach ( array( 0, '' ) as $nothing ) {
+			WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'label_photo' => 77 );
+
+			$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'label_photo' => $nothing ) ) );
+			$this->assertArrayNotHasKey( 'label_photo', WC_Test_State::$meta[ self::PRODUCT_ID ] );
+		}
+
+		$this->assertSame( '', $this->values->payload( self::PRODUCT_ID )['values']['label_photo'], 'An empty photo field reads as nothing, the way it is saved.' );
+	}
+
+	/**
+	 * A switch, and a required number shown only when the switch is on.
+	 */
+	private function with_warranty_fields(): void {
+		$this->with_field(
+			array(
+				'key'   => 'has_warranty',
+				'label' => 'Has warranty',
+				'type'  => 'toggle',
+			)
+		);
+		$this->with_field(
+			array(
+				'key'         => 'warranty_years',
+				'label'       => 'Warranty years',
+				'type'        => 'number',
+				'required'    => true,
+				'conditional' => array(
+					array(
+						array(
+							'field'    => 'has_warranty',
+							'operator' => '==',
+							'value'    => '1',
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * A required field its conditions hide is not required.
+	 *
+	 * Nobody can fill in a field they cannot see, so asking for it would
+	 * make the product impossible to create.
+	 */
+	public function test_a_hidden_required_field_is_not_required(): void {
+		$this->with_warranty_fields();
+
+		$this->assertArrayNotHasKey( 'warranty_years', $this->values->validate( 0, array( 'has_warranty' => false ) ) );
+		$this->assertArrayNotHasKey( 'warranty_years', $this->values->validate( 0, array() ), 'With nothing sent the switch is off.' );
+
+		$this->assertSame(
+			'Please fill this in.',
+			$this->values->validate( 0, array( 'has_warranty' => true ) )['warranty_years'] ?? '',
+			'Once the switch is on, the field is shown and required.'
+		);
+	}
+
+	/**
+	 * Whether a field is hidden is worked out from what the save will leave.
+	 *
+	 * The switch being turned on in this same save shows the number, so an
+	 * empty number is refused; the switch already stored on does the same.
+	 */
+	public function test_visibility_follows_the_values_the_save_leaves(): void {
+		$this->with_warranty_fields();
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'warranty_years' => 3 );
+
+		$errors = $this->values->save(
+			self::PRODUCT_ID,
+			array(
+				'has_warranty'   => true,
+				'warranty_years' => '',
+			)
+		);
+
+		$this->assertSame( 'Please fill this in.', $errors['warranty_years'] ?? '' );
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array(
+			'has_warranty'   => 1,
+			'warranty_years' => 3,
+		);
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '5' ) ) );
+		$this->assertSame( '5', WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+	}
+
+	/**
+	 * A hidden field keeps its value, whatever the request says.
+	 *
+	 * The editor never sends a hidden field. A request that does anyway — an
+	 * old screen, a script — must not be able to empty it, which would delete
+	 * what it holds; ACF leaves a hidden field alone on save too.
+	 */
+	public function test_a_hidden_field_is_never_written(): void {
+		$this->with_warranty_fields();
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'warranty_years' => 3 );
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '' ) ) );
+		$this->assertSame( 3, WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '9' ) ) );
+		$this->assertSame( 3, WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+	}
+
+	/**
+	 * A photo the library cannot show keeps its place in the field.
+	 *
+	 * The editor saves a gallery from the records it is given. A photo that
+	 * was deleted, or a file that is not a photo, used to get no record, so
+	 * the next change anywhere in the gallery dropped it without a word.
+	 */
+	public function test_a_photo_that_cannot_be_shown_keeps_its_place(): void {
+		WC_Test_State::$attachments = array(
+			77 => 'image/jpeg',
+			79 => 'application/pdf',
+		);
+
+		$media = $this->values->media_for(
+			array(
+				'process' => array( 77, 78, 79 ),
+				'label'   => 78,
+				'nothing' => '',
+			),
+			array(
+				array(
+					'key'  => 'process',
+					'type' => 'gallery',
+				),
+				array(
+					'key'  => 'label',
+					'type' => 'image',
+				),
+				array(
+					'key'  => 'nothing',
+					'type' => 'image',
+				),
+			)
+		);
+
+		$this->assertSame( array( 77, 78, 79 ), array_column( $media['process'], 'id' ), 'Every stored photo has a record, in order.' );
+		$this->assertArrayNotHasKey( 'missing', $media['process'][0] );
+		$this->assertTrue( $media['process'][1]['missing'] );
+		$this->assertTrue( $media['process'][2]['missing'] );
+		$this->assertSame(
+			array(
+				'id'      => 78,
+				'missing' => true,
+			),
+			$media['label']
+		);
+		$this->assertNull( $media['nothing'] );
 	}
 
 	/**

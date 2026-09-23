@@ -36,14 +36,23 @@ final class FieldSanitizer {
 	private const MAX_TEXT = 2000;
 
 	/**
+	 * Longest text a multi-line field will store.
+	 */
+	private const MAX_LONG_TEXT = 10000;
+
+	/**
 	 * Most choices a multiple-choice field will store.
 	 */
 	private const MAX_CHOICES = 100;
 
 	/**
-	 * Most images a gallery field will store.
+	 * Most images a gallery field will store, when its owner sets no limit.
+	 *
+	 * High enough that a gallery built in the WordPress admin is not made
+	 * unsaveable the first time somebody reorders it here, and the most any
+	 * list of ids from a request is read to.
 	 */
-	private const MAX_GALLERY = 30;
+	private const MAX_GALLERY = 100;
 
 	/**
 	 * Image library, for checking attachment ids.
@@ -70,9 +79,24 @@ final class FieldSanitizer {
 	 * @return mixed Cleaned value.
 	 */
 	public function sanitize( FieldDefinition $field, $value ) {
+		$rules = (array) $field->get( 'validation', array() );
+
+		/*
+		 * validate() refuses text longer than these limits with a message, so
+		 * the trims below only guard a caller that skipped it. Cutting a
+		 * value short without saying so is how the end of somebody's care
+		 * instructions quietly disappears.
+		 */
 		switch ( $field->type() ) {
 			case 'textarea':
-				return $this->trim_to( sanitize_textarea_field( (string) $this->scalar( $value ) ), self::MAX_TEXT * 5 );
+				$text = (string) $this->scalar( $value );
+
+				/*
+				 * A provider whose text areas hold markup says so, and gets
+				 * the filter WordPress applies to post content rather than
+				 * having every tag stripped. The plain kind stays plain.
+				 */
+				return $this->trim_to( ! empty( $rules['html'] ) ? wp_kses_post( $text ) : sanitize_textarea_field( $text ), self::MAX_LONG_TEXT );
 
 			case 'richtext':
 				/*
@@ -114,20 +138,28 @@ final class FieldSanitizer {
 				return $this->many_choices( $field, $value );
 
 			case 'image':
-				$id = (int) $this->scalar( $value );
-
-				return $id > 0 ? $id : 0;
-
-			case 'gallery':
-				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, self::MAX_GALLERY );
-
 			case 'file':
 				$id = (int) $this->scalar( $value );
 
-				return $id > 0 ? $id : 0;
+				/*
+				 * No file is stored as nothing at all, never as 0: the meta
+				 * provider deletes the row for an empty value and ACF clears
+				 * the field, where a 0 would sit there as a file that is not.
+				 */
+				return $id > 0 ? $id : '';
+
+			case 'gallery':
+				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, $this->gallery_limit( $rules ) );
 
 			default:
-				return $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
+				$text = $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
+
+				// A time is stored with its seconds, the one form a time picker writes.
+				if ( 'time' === ( $rules['format'] ?? '' ) && 1 === preg_match( '/^\d{2}:\d{2}$/', $text ) ) {
+					$text .= ':00';
+				}
+
+				return $text;
 		}
 	}
 
@@ -145,16 +177,43 @@ final class FieldSanitizer {
 	public function validate( FieldDefinition $field, $value ): string {
 		$type  = $field->type();
 		$rules = (array) $field->get( 'validation', array() );
+		$empty = $this->is_empty( $value ) || $this->is_no_file( $type, $value );
 
-		if ( $field->is_required() && $this->is_empty( $value ) ) {
+		/*
+		 * A gallery with a smallest size is checked even when empty, as ACF
+		 * checks it: emptying it is one of the ways to fall below it.
+		 */
+		if ( 'gallery' === $type && isset( $rules['minItems'] ) && is_array( $value ) && count( $value ) < (int) $rules['minItems'] ) {
+			return sprintf(
+				/* translators: %s: the smallest number of photos allowed. */
+				_n( 'Please choose at least %s photo.', 'Please choose at least %s photos.', (int) $rules['minItems'], 'kanzoo-store-manager' ),
+				number_format_i18n( (int) $rules['minItems'] )
+			);
+		}
+
+		if ( $field->is_required() && $empty ) {
 			return __( 'Please fill this in.', 'kanzoo-store-manager' );
 		}
 
-		if ( $this->is_empty( $value ) ) {
+		if ( $empty ) {
 			return '';
 		}
 
 		switch ( $type ) {
+			case 'text':
+				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_TEXT ) {
+					return $this->too_long( self::MAX_TEXT );
+				}
+
+				break;
+
+			case 'textarea':
+				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_LONG_TEXT ) {
+					return $this->too_long( self::MAX_LONG_TEXT );
+				}
+
+				break;
+
 			case 'number':
 				if ( ! is_numeric( trim( (string) $this->scalar( $value ) ) ) ) {
 					return __( 'Please enter a number.', 'kanzoo-store-manager' );
@@ -226,8 +285,24 @@ final class FieldSanitizer {
 				break;
 
 			case 'image':
-			case 'file':
 				$error = $this->media->validate_ids( array( (int) $this->scalar( $value ) ) );
+
+				if ( is_wp_error( $error ) ) {
+					return (string) $error->get_error_message();
+				}
+
+				break;
+
+			case 'file':
+				/*
+				 * Any file the site accepts and the library considers safe,
+				 * narrowed to the types and size the field's owner set.
+				 */
+				$error = $this->media->validate_file_ids(
+					array( (int) $this->scalar( $value ) ),
+					MediaLibrary::allowed_types( MediaLibrary::KIND_FILE, (array) ( $rules['mimeTypes'] ?? array() ) ),
+					(int) ( $rules['maxSize'] ?? 0 )
+				);
 
 				if ( is_wp_error( $error ) ) {
 					return (string) $error->get_error_message();
@@ -240,11 +315,11 @@ final class FieldSanitizer {
 					return __( 'Please choose photos from your library.', 'kanzoo-store-manager' );
 				}
 
-				if ( count( $value ) > self::MAX_GALLERY ) {
+				if ( count( $value ) > $this->gallery_limit( $rules ) ) {
 					return sprintf(
 						/* translators: %s: the largest number of photos allowed. */
 						__( 'This field holds at most %s photos.', 'kanzoo-store-manager' ),
-						number_format_i18n( self::MAX_GALLERY )
+						number_format_i18n( $this->gallery_limit( $rules ) )
 					);
 				}
 
@@ -260,11 +335,7 @@ final class FieldSanitizer {
 		$text = (string) $this->scalar( $value );
 
 		if ( isset( $rules['maxLength'] ) && mb_strlen( $text ) > (int) $rules['maxLength'] ) {
-			return sprintf(
-				/* translators: %s: the largest number of characters allowed. */
-				__( 'Please keep this to %s characters or fewer.', 'kanzoo-store-manager' ),
-				number_format_i18n( (int) $rules['maxLength'] )
-			);
+			return $this->too_long( (int) $rules['maxLength'] );
 		}
 
 		if ( isset( $rules['pattern'] ) && ! $this->matches_pattern( (string) $rules['pattern'], $text ) ) {
@@ -274,6 +345,30 @@ final class FieldSanitizer {
 		}
 
 		return '';
+	}
+
+	/**
+	 * The most photos a gallery may hold: its owner's limit, within ours.
+	 *
+	 * @param array<string, mixed> $rules Validation rules.
+	 */
+	private function gallery_limit( array $rules ): int {
+		$limit = isset( $rules['maxItems'] ) ? (int) $rules['maxItems'] : 0;
+
+		return $limit > 0 ? min( $limit, self::MAX_GALLERY ) : self::MAX_GALLERY;
+	}
+
+	/**
+	 * The message for text longer than a field holds.
+	 *
+	 * @param int $limit The most characters allowed.
+	 */
+	private function too_long( int $limit ): string {
+		return sprintf(
+			/* translators: %s: the largest number of characters allowed. */
+			__( 'Please keep this to %s characters or fewer.', 'kanzoo-store-manager' ),
+			number_format_i18n( $limit )
+		);
 	}
 
 	/**
@@ -292,6 +387,26 @@ final class FieldSanitizer {
 		}
 
 		return null === $value || '' === trim( (string) $value );
+	}
+
+	/**
+	 * Whether a single image or file field was sent with no file in it.
+	 *
+	 * Removing the image from a field sends no id, which older screens sent as
+	 * 0. That is an absence, not an id to look up: checked as one, it was
+	 * refused as "no longer in your library", and the whole save with it.
+	 *
+	 * @param string $type  Field type.
+	 * @param mixed  $value Submitted value.
+	 */
+	private function is_no_file( string $type, $value ): bool {
+		if ( ! in_array( $type, array( 'image', 'file' ), true ) ) {
+			return false;
+		}
+
+		$raw = trim( (string) $this->scalar( $value ) );
+
+		return is_numeric( $raw ) && (int) $raw <= 0;
 	}
 
 	/**

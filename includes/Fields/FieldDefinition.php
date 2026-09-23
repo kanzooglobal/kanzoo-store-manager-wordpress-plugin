@@ -110,7 +110,8 @@ final class FieldDefinition {
 				'options'     => self::normalize_options( $raw['options'] ?? array() ),
 				'validation'  => is_array( $raw['validation'] ?? null ) ? $raw['validation'] : array(),
 				'permissions' => is_array( $raw['permissions'] ?? null ) ? array_values( array_map( 'strval', $raw['permissions'] ) ) : array(),
-				'conditional' => is_array( $raw['conditional'] ?? null ) ? $raw['conditional'] : array(),
+				// Rules the portal cannot follow are dropped, so the field is always shown.
+				'conditional' => FieldConditions::normalize( $raw['conditional'] ?? array() ),
 
 				/*
 				 * Whatever the owning provider needs to find this field again

@@ -35,6 +35,20 @@ if ( ! function_exists( '__' ) ) {
 	}
 }
 
+if ( ! function_exists( '_n' ) ) {
+	/**
+	 * Stub plural translation: English's one-or-many rule.
+	 *
+	 * @param string $single Singular.
+	 * @param string $plural Plural.
+	 * @param int    $number Count.
+	 * @param string $domain Text domain.
+	 */
+	function _n( string $single, string $plural, int $number, string $domain = 'default' ): string { // phpcs:ignore
+		return 1 === $number ? $single : $plural;
+	}
+}
+
 if ( ! function_exists( 'apply_filters' ) ) {
 	/**
 	 * Stub filter application: returns the value unchanged.
@@ -143,9 +157,22 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	/**
 	 * Stub capability check. Tests set the allow-list explicitly.
 	 *
+	 * A meta capability asked about one object — `edit_post` on an
+	 * attachment — follows the allow-list unless a test has decided that
+	 * object, as `$GLOBALS['kzsm_test_object_caps'][ $capability ][ $id ]`.
+	 * That is how a private upload of somebody else's, or a photo only its
+	 * owner may edit, is modelled.
+	 *
 	 * @param string $capability Capability.
+	 * @param mixed  ...$args    Object id, for a meta capability.
 	 */
-	function current_user_can( string $capability ): bool {
+	function current_user_can( string $capability, ...$args ): bool {
+		$object = isset( $args[0] ) ? (int) $args[0] : 0;
+
+		if ( $object > 0 && isset( $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ] ) ) {
+			return (bool) $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ];
+		}
+
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
 	}
 }
@@ -306,6 +333,101 @@ if ( ! class_exists( 'WP_Error' ) ) {
 	}
 }
 
+if ( ! function_exists( 'esc_attr' ) ) {
+	/**
+	 * Escape for an HTML attribute.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_attr( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_html' ) ) {
+	/**
+	 * Escape for HTML text.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_html( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_textarea' ) ) {
+	/**
+	 * Escape for the inside of a textarea.
+	 *
+	 * @param mixed $text Text.
+	 */
+	function esc_textarea( $text ): string {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'esc_attr__' ) ) {
+	/**
+	 * Translate and escape for an attribute.
+	 *
+	 * @param string $text   Text.
+	 * @param string $domain Text domain.
+	 */
+	function esc_attr__( string $text, string $domain = 'default' ): string {
+		return esc_attr( __( $text, $domain ) ); // phpcs:ignore WordPress.WP.I18n
+	}
+}
+
+if ( ! function_exists( 'esc_html__' ) ) {
+	/**
+	 * Translate and escape for HTML text.
+	 *
+	 * @param string $text   Text.
+	 * @param string $domain Text domain.
+	 */
+	function esc_html__( string $text, string $domain = 'default' ): string {
+		return esc_html( __( $text, $domain ) ); // phpcs:ignore WordPress.WP.I18n
+	}
+}
+
+if ( ! function_exists( 'selected' ) ) {
+	/**
+	 * The selected attribute when two values match, as WordPress compares them.
+	 *
+	 * @param mixed $selected One value.
+	 * @param mixed $current  The other.
+	 * @param bool  $display  Whether to print it.
+	 */
+	function selected( $selected, $current = true, bool $display = true ): string {
+		$result = (string) $selected === (string) $current ? " selected='selected'" : '';
+
+		if ( $display ) {
+			echo $result; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+
+		return $result;
+	}
+}
+
+if ( ! function_exists( 'checked' ) ) {
+	/**
+	 * The checked attribute when two values match, as WordPress compares them.
+	 *
+	 * @param mixed $checked One value.
+	 * @param mixed $current The other.
+	 * @param bool  $display Whether to print it.
+	 */
+	function checked( $checked, $current = true, bool $display = true ): string {
+		$result = (string) $checked === (string) $current ? " checked='checked'" : '';
+
+		if ( $display ) {
+			echo $result; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+
+		return $result;
+	}
+}
+
 if ( ! function_exists( 'wp_timezone' ) ) {
 	/**
 	 * Stub for the store's timezone.
@@ -329,6 +451,7 @@ require_once __DIR__ . '/doubles/woocommerce.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
 require_once __DIR__ . '/doubles/wc-reports.php';
+require_once __DIR__ . '/doubles/media.php';
 
 require_once dirname( __DIR__ ) . '/includes/Autoloader.php';
 

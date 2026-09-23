@@ -261,7 +261,11 @@ export class Formatter {
 /**
  * Substitute `%s` style placeholders in a translated string.
  *
- * @param {string} template Template with `%s` or `%1$s` placeholders.
+ * `%d` is filled the same way: the photo buttons' strings count with it, and
+ * left alone it was read out to screen reader users as "Move photo %d
+ * earlier".
+ *
+ * @param {string} template Template with `%s`, `%d` or `%1$s` placeholders.
  * @param {...*}   values   Replacement values.
  *
  * @return {string} Interpolated string.
@@ -269,7 +273,7 @@ export class Formatter {
 export function sprintf( template, ...values ) {
 	let index = 0;
 
-	return String( template ).replace( /%(\d+\$)?s/g, ( match, position ) => {
+	return String( template ).replace( /%(\d+\$)?[sd]/g, ( match, position ) => {
 		const target = position ? Number( position.slice( 0, -1 ) ) - 1 : index++;
 
 		return values[ target ] !== undefined ? String( values[ target ] ) : match;

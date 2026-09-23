@@ -51,7 +51,8 @@ http.createServer(async (req, res) => {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const raw = Buffer.concat(chunks).toString('utf8');
-      if (raw) { try { body = JSON.parse(raw); } catch (e) { body = {}; } }
+      // A file upload is multipart, not JSON; the mock reads the parts itself.
+      if (raw) { try { body = JSON.parse(raw); } catch (e) { body = { __raw: raw }; } }
     }
 
     if (route === '__reset') { productsMock.reset(); res.writeHead(200, {'Content-Type':'application/json'}); return res.end('{"data":{"reset":true}}'); }

@@ -118,7 +118,20 @@ final class SettingsPage {
 		}
 
 		$previous_base = Settings::sanitize_route_base( (string) ( $current['route_base'] ?? 'manage' ) );
-		$merged        = array_merge( $current, Settings::sanitize( $input ) );
+
+		/*
+		 * The extra fields table shows only some of what a field can hold, and
+		 * the rest used to be reset to its default every time the tab was
+		 * saved: a description, a placeholder, a required flag, rules or
+		 * permissions set any other way were silently lost. Each submitted row
+		 * is laid over the stored row with the same storage name instead, so
+		 * the table changes what it shows and keeps everything else.
+		 */
+		if ( isset( $input['custom_fields'] ) && is_array( $input['custom_fields'] ) ) {
+			$input['custom_fields'] = self::merge_field_rows( (array) ( $current['custom_fields'] ?? array() ), $input['custom_fields'] );
+		}
+
+		$merged = array_merge( $current, Settings::sanitize( $input ) );
 
 		/*
 		 * Approvals are merged field by field rather than replaced. The form
@@ -146,6 +159,42 @@ final class SettingsPage {
 		Settings::flush();
 
 		return $merged;
+	}
+
+	/**
+	 * Submitted extra field rows, each laid over the stored row it edits.
+	 *
+	 * Matched by storage name, which is what a row is. A row whose name is
+	 * blank, or new, is left as submitted; a stored row nobody submitted is
+	 * gone, because leaving the name blank is how the table removes one.
+	 *
+	 * @param array<int, mixed> $stored    Rows as stored.
+	 * @param array<int, mixed> $submitted Rows as submitted.
+	 *
+	 * @return array<int, mixed>
+	 */
+	public static function merge_field_rows( array $stored, array $submitted ): array {
+		$by_key = array();
+
+		foreach ( $stored as $row ) {
+			if ( is_array( $row ) && isset( $row['key'] ) ) {
+				$by_key[ (string) $row['key'] ] = $row;
+			}
+		}
+
+		foreach ( $submitted as $index => $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$key = isset( $row['key'] ) ? trim( (string) $row['key'] ) : '';
+
+			if ( '' !== $key && isset( $by_key[ $key ] ) ) {
+				$submitted[ $index ] = array_merge( $by_key[ $key ], $row );
+			}
+		}
+
+		return $submitted;
 	}
 
 	/**
@@ -712,11 +761,14 @@ final class SettingsPage {
 			esc_html__( 'Add a row for each piece of information your team should be able to edit on a product beyond the standard WooCommerce fields. Only the fields listed here are ever shown or saved by the portal. Leave the name blank to remove a row.', 'kanzoo-store-manager' )
 		);
 
-		echo '<table class="widefat striped" style="max-width:60em;margin-top:1em;"><thead><tr>';
+		echo '<table class="widefat striped" style="max-width:80em;margin-top:1em;"><thead><tr>';
 		printf( '<th scope="col">%s</th>', esc_html__( 'Storage name', 'kanzoo-store-manager' ) );
 		printf( '<th scope="col">%s</th>', esc_html__( 'Label shown to your team', 'kanzoo-store-manager' ) );
 		printf( '<th scope="col">%s</th>', esc_html__( 'Kind of value', 'kanzoo-store-manager' ) );
 		printf( '<th scope="col">%s</th>', esc_html__( 'Choices', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Section', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Shown on', 'kanzoo-store-manager' ) );
+		printf( '<th scope="col">%s</th>', esc_html__( 'Read-only', 'kanzoo-store-manager' ) );
 		echo '</tr></thead><tbody>';
 
 		for ( $index = 0; $index < $rows; $index++ ) {
@@ -730,6 +782,10 @@ final class SettingsPage {
 		printf(
 			'<p class="description" style="max-width:46em;">%s</p>',
 			esc_html__( 'The storage name is the key the value is saved under. Use lowercase letters, numbers and underscores. Choices apply to the dropdown, radio and checklist kinds: enter one per line as value|Label, or just the label to use it as both.', 'kanzoo-store-manager' )
+		);
+		printf(
+			'<p class="description" style="max-width:46em;">%s</p>',
+			esc_html__( '“Shown on” decides whether a field belongs to the product as a whole or to each of its variations. A view-only field is shown in the portal but cannot be changed there.', 'kanzoo-store-manager' )
 		);
 		printf(
 			'<p class="description" style="max-width:46em;">%s</p>',
@@ -896,8 +952,15 @@ final class SettingsPage {
 			$notes[] = esc_html__( 'Required in ACF', 'kanzoo-store-manager' );
 		}
 
-		if ( ! empty( $field['conditional'] ) ) {
-			$notes[] = esc_html__( 'Shown only when another field has a certain value', 'kanzoo-store-manager' );
+		/*
+		 * Whether the portal can follow the field's ACF conditions decides
+		 * what the team will see, so the table says which it is: a field the
+		 * portal cannot follow them for is shown all the time.
+		 */
+		if ( 'followed' === ( $field['conditional'] ?? '' ) ) {
+			$notes[] = esc_html__( 'Shown only when another field has a certain value, in the portal as in ACF', 'kanzoo-store-manager' );
+		} elseif ( ! empty( $field['conditional'] ) ) {
+			$notes[] = esc_html__( 'Has conditions in ACF that the portal cannot follow, so the portal always shows it', 'kanzoo-store-manager' );
 		}
 
 		$description = sprintf(
@@ -1012,18 +1075,7 @@ final class SettingsPage {
 			esc_attr__( 'e.g. Material', 'kanzoo-store-manager' )
 		);
 
-		printf( '<td><select name="%s[type]">', esc_attr( $name ) );
-
-		foreach ( $this->field_type_labels() as $type => $label ) {
-			printf(
-				'<option value="%s"%s>%s</option>',
-				esc_attr( $type ),
-				selected( (string) ( $field['type'] ?? 'text' ), $type, false ),
-				esc_html( $label )
-			);
-		}
-
-		echo '</select></td>';
+		$this->render_row_select( $name . '[type]', (string) ( $field['type'] ?? 'text' ), $this->field_type_labels(), __( 'Kind of value', 'kanzoo-store-manager' ) );
 
 		printf(
 			'<td><textarea name="%s[options]" rows="3" style="width:100%%;" placeholder="%s">%s</textarea></td>',
@@ -1032,7 +1084,66 @@ final class SettingsPage {
 			esc_textarea( $this->options_as_text( $field['options'] ?? array() ) )
 		);
 
+		$this->render_row_select(
+			$name . '[section]',
+			(string) ( $field['section'] ?? 'product_details' ),
+			array(
+				'product_details'    => __( 'Product Details', 'kanzoo-store-manager' ),
+				'additional_content' => __( 'Additional Information', 'kanzoo-store-manager' ),
+			),
+			__( 'Section', 'kanzoo-store-manager' )
+		);
+
+		$this->render_row_select(
+			$name . '[scope]',
+			(string) ( $field['scope'] ?? 'product' ),
+			array(
+				'product'   => __( 'Products', 'kanzoo-store-manager' ),
+				'variation' => __( 'Each variation', 'kanzoo-store-manager' ),
+			),
+			__( 'Shown on', 'kanzoo-store-manager' )
+		);
+
+		// The hidden 0 is what lets an unticked box switch read-only off again.
+		printf(
+			'<td><input type="hidden" name="%1$s[readonly]" value="0"><label><input type="checkbox" name="%1$s[readonly]" value="1"%2$s> %3$s</label></td>',
+			esc_attr( $name ),
+			checked( ! empty( $field['readonly'] ), true, false ),
+			esc_html__( 'View only', 'kanzoo-store-manager' )
+		);
+
 		echo '</tr>';
+	}
+
+	/**
+	 * One drop-down cell in the extra fields table.
+	 *
+	 * A stored value the list does not name is offered as it is rather than
+	 * dropped: otherwise the first entry would be selected in its place, and
+	 * saving the tab would quietly change a field set up some other way.
+	 *
+	 * @param string                $name    Input name.
+	 * @param string                $current Stored value.
+	 * @param array<string, string> $choices Values and their labels.
+	 * @param string                $label   Accessible name.
+	 */
+	private function render_row_select( string $name, string $current, array $choices, string $label ): void {
+		if ( '' !== $current && ! isset( $choices[ $current ] ) ) {
+			$choices[ $current ] = $current;
+		}
+
+		printf( '<td><select name="%1$s" aria-label="%2$s">', esc_attr( $name ), esc_attr( $label ) );
+
+		foreach ( $choices as $value => $text ) {
+			printf(
+				'<option value="%s"%s>%s</option>',
+				esc_attr( (string) $value ),
+				selected( $current, (string) $value, false ),
+				esc_html( $text )
+			);
+		}
+
+		echo '</select></td>';
 	}
 
 	/**
@@ -1049,12 +1160,16 @@ final class SettingsPage {
 			'email'          => __( 'Email address', 'kanzoo-store-manager' ),
 			'url'            => __( 'Web address', 'kanzoo-store-manager' ),
 			'date'           => __( 'Date', 'kanzoo-store-manager' ),
+			'datetime'       => __( 'Date and time', 'kanzoo-store-manager' ),
 			'select'         => __( 'Dropdown', 'kanzoo-store-manager' ),
+			'multiselect'    => __( 'Several from a list', 'kanzoo-store-manager' ),
 			'radio'          => __( 'One of several', 'kanzoo-store-manager' ),
 			'checkbox_group' => __( 'Any of several', 'kanzoo-store-manager' ),
 			'toggle'         => __( 'Yes or no', 'kanzoo-store-manager' ),
+			'checkbox'       => __( 'Tick box', 'kanzoo-store-manager' ),
 			'image'          => __( 'Image', 'kanzoo-store-manager' ),
 			'gallery'        => __( 'Several images', 'kanzoo-store-manager' ),
+			'file'           => __( 'File, such as a PDF', 'kanzoo-store-manager' ),
 		);
 	}
 

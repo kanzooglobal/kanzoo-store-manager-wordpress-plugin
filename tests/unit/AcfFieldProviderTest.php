@@ -245,6 +245,378 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * A date ACF stored is shown as the date it is.
+	 *
+	 * ACF keeps a date picker's value as Ymd. The portal's date box speaks
+	 * Y-m-d and shows anything else as empty, so a product with a date on it
+	 * looked as if it had none.
+	 */
+	public function test_an_acf_date_is_read_in_the_form_the_date_box_uses(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider = new AcfFieldProvider();
+		$field    = $provider->get_fields( 2219 )[0];
+
+		\ACF_Test_State::$values['2219:field_harvested'] = '20240131';
+
+		$this->assertSame( 'date', $field->type() );
+		$this->assertSame( '2024-01-31', $provider->get_value( 2219, $field ) );
+	}
+
+	/**
+	 * A date chosen in the portal is stored the way ACF stores it.
+	 *
+	 * Themes sort and compare ACF dates as Ymd numbers; a dashed date among
+	 * them sorts wrongly and ACF's own date picker cannot read it.
+	 */
+	public function test_a_date_is_written_in_the_form_acf_stores(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider = new AcfFieldProvider();
+		$field    = $provider->get_fields( 2219 )[0];
+
+		$this->assertTrue( $provider->save_value( 2219, $field, '2024-02-29' ) );
+		$this->assertSame( '20240229', \ACF_Test_State::$values['2219:field_harvested'] );
+
+		$this->assertTrue( $provider->save_value( 2219, $field, '' ) );
+		$this->assertSame( '', \ACF_Test_State::$values['2219:field_harvested'], 'Clearing a date stores nothing, not a malformed date.' );
+	}
+
+	/**
+	 * A date nobody changed goes back exactly as it was.
+	 *
+	 * Read, checked, sanitised and saved again, a stored date must come out
+	 * byte for byte what ACF wrote — and the save must not be mistaken for a
+	 * failure because ACF reports that nothing changed.
+	 */
+	public function test_an_unchanged_date_round_trips_unchanged(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider  = new AcfFieldProvider();
+		$sanitizer = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+		$field     = $provider->get_fields( 2219 )[0];
+
+		\ACF_Test_State::$values['2219:field_harvested'] = '20240131';
+
+		$shown = $provider->get_value( 2219, $field );
+
+		$this->assertSame( '', $sanitizer->validate( $field, $shown ) );
+		$this->assertTrue( $provider->save_value( 2219, $field, $sanitizer->sanitize( $field, $shown ) ) );
+		$this->assertSame( '20240131', \ACF_Test_State::$values['2219:field_harvested'] );
+	}
+
+	/**
+	 * Only date pickers are converted.
+	 *
+	 * A date and time is stored as Y-m-d H:i:s by ACF itself, and eight
+	 * digits in a text field are just eight digits.
+	 */
+	public function test_other_fields_that_look_like_dates_are_left_alone(): void {
+		$this->group_of(
+			array(
+				$this->field( 'text', array(), 'batch_code' ),
+				$this->field( 'date_time_picker', array(), 'launch' ),
+			)
+		);
+
+		$provider = new AcfFieldProvider();
+		$fields   = $provider->get_fields( 2219 );
+
+		\ACF_Test_State::$values['2219:field_batch_code'] = '20240131';
+		\ACF_Test_State::$values['2219:field_launch']     = '2024-01-31 09:30:00';
+
+		$this->assertSame( '20240131', $provider->get_value( 2219, $fields[0] ) );
+		$this->assertSame( '2024-01-31 09:30:00', $provider->get_value( 2219, $fields[1] ) );
+
+		$provider->save_value( 2219, $fields[0], '2024-01-31' );
+
+		$this->assertSame( '2024-01-31', \ACF_Test_State::$values['2219:field_batch_code'] );
+	}
+
+	/**
+	 * A text area keeps the markup ACF holds in it.
+	 *
+	 * ACF stores a text area as typed. Stripping tags on save turned a link
+	 * into plain words the first time somebody corrected a typo nearby.
+	 */
+	public function test_an_acf_text_area_keeps_its_markup(): void {
+		$this->group_of( array( $this->field( 'textarea', array(), 'care' ) ) );
+
+		$field     = ( new AcfFieldProvider() )->get_fields( 2219 )[0];
+		$sanitizer = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+		$typed     = "Wash cold.\n<a href=\"https://example.test/care\">Full guide</a> <strong>No bleach</strong><script>alert(1)</script>";
+
+		$this->assertSame(
+			"Wash cold.\n<a href=\"https://example.test/care\">Full guide</a> <strong>No bleach</strong>",
+			$sanitizer->sanitize( $field, $typed )
+		);
+	}
+
+	/**
+	 * A time and a colour must be in the format ACF stores.
+	 */
+	public function test_time_and_colour_pickers_check_their_format(): void {
+		$this->group_of(
+			array(
+				$this->field( 'time_picker', array(), 'opens' ),
+				$this->field( 'color_picker', array(), 'glaze' ),
+				$this->field( 'color_picker', array( 'enable_opacity' => 1 ), 'tint' ),
+			)
+		);
+
+		list( $time, $colour, $tint ) = ( new AcfFieldProvider() )->get_fields( 2219 );
+		$sanitizer                    = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+
+		$this->assertSame( '', $sanitizer->validate( $time, '14:30' ) );
+		$this->assertSame( '', $sanitizer->validate( $time, '09:05:59' ) );
+		$this->assertSame( '14:30:00', $sanitizer->sanitize( $time, '14:30' ), 'A time is stored with its seconds, as ACF writes it.' );
+		$this->assertSame( '09:05:59', $sanitizer->sanitize( $time, '09:05:59' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $time, '2pm' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $time, '24:00' ) );
+
+		$this->assertSame( '', $sanitizer->validate( $colour, '#336699' ) );
+		$this->assertSame( '', $sanitizer->validate( $colour, '#fff' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $colour, 'dark blue' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $colour, 'rgba(51, 102, 153, 0.5)' ), 'Without transparency ACF stores a hex code only.' );
+
+		$this->assertSame( '', $sanitizer->validate( $tint, 'rgba(51, 102, 153, 0.5)' ) );
+		$this->assertSame( '', $sanitizer->validate( $tint, '#336699' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $tint, 'rgba(51, 102)' ) );
+		$this->assertStringContainsString( '14:30', $sanitizer->validate( $time, 'noon' ), 'The message says what is expected.' );
+	}
+
+	/**
+	 * A warranty group: a switch, and a number shown only when it is on.
+	 *
+	 * @param array<int, array<int, array<string, string>>> $logic Conditions on the number.
+	 */
+	private function warranty_group( array $logic ): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array( 'label' => 'Has warranty' ), 'has_warranty' ),
+				$this->field(
+					'number',
+					array(
+						'label'             => 'Warranty years',
+						'conditional_logic' => $logic,
+					),
+					'warranty_years'
+				),
+			)
+		);
+	}
+
+	/**
+	 * One ACF rule about the warranty switch.
+	 *
+	 * @param string $operator ACF operator.
+	 * @param string $value    Rule value.
+	 * @param string $field    ACF key of the field the rule is about.
+	 */
+	private function rule( string $operator = '==', string $value = '1', string $field = 'field_has_warranty' ): array {
+		return array(
+			'field'    => $field,
+			'operator' => $operator,
+			'value'    => $value,
+		);
+	}
+
+	/**
+	 * The number field, by name, from what the provider offers.
+	 *
+	 * @param int $object_id Product id.
+	 */
+	private function years( int $object_id = 2219 ): ?FieldDefinition {
+		foreach ( ( new AcfFieldProvider() )->get_fields( $object_id ) as $field ) {
+			if ( 'warranty_years' === $field->key() ) {
+				return $field;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * ACF's conditions reach the editor, naming fields the way it knows them.
+	 *
+	 * ACF names the field a rule depends on by its ACF key, which never
+	 * reaches the browser. Without rewriting, every conditional field was
+	 * shown all the time, whatever ACF would have done.
+	 */
+	public function test_conditions_reach_the_editor_by_field_name(): void {
+		$this->warranty_group( array( array( $this->rule() ), array( $this->rule( '!=empty', '', 'field_warranty_years' ) ) ) );
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		$this->assertSame(
+			array(
+				array(
+					array(
+						'field'    => 'has_warranty',
+						'operator' => '==',
+						'value'    => '1',
+					),
+				),
+				array(
+					array(
+						'field'    => 'warranty_years',
+						'operator' => '!=empty',
+						'value'    => '',
+					),
+				),
+			),
+			$this->years()->get( 'conditional' )
+		);
+	}
+
+	/**
+	 * Conditions the portal cannot follow leave the field always shown.
+	 *
+	 * An operator it does not know, or a rule about a field this product does
+	 * not have: following half a set of rules could hide a field exactly when
+	 * the half it skipped would have shown it.
+	 */
+	public function test_conditions_the_portal_cannot_follow_leave_the_field_shown(): void {
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		foreach ( array( $this->rule( '===' ), $this->rule( '==', '1', 'field_somewhere_else' ) ) as $unreadable ) {
+			$this->warranty_group( array( array( $this->rule(), $unreadable ) ) );
+
+			$this->assertSame( array(), $this->years()->get( 'conditional' ) );
+		}
+	}
+
+	/**
+	 * A rule about a field the portal does not show is decided on the server.
+	 *
+	 * Its value is looked up here and only the outcome is kept, so a value
+	 * nobody approved for the portal never reaches the browser — and nobody
+	 * can change it in the portal, so the outcome holds while the product is
+	 * open.
+	 */
+	public function test_a_rule_about_a_field_not_shown_is_decided_on_the_server(): void {
+		$this->warranty_group( array( array( $this->rule() ) ) );
+		acf_test_approve( array( 'field_warranty_years' ) );
+
+		\ACF_Test_State::$values['2219:field_has_warranty'] = '1';
+
+		$years = $this->years();
+
+		$this->assertNotNull( $years, 'The switch is on, so the number shows.' );
+		$this->assertSame( array(), $years->get( 'conditional' ) );
+		$this->assertStringNotContainsString( 'has_warranty', (string) wp_json_encode( $years->to_array() ), 'Nothing about the unapproved field is sent.' );
+
+		\ACF_Test_State::$values['2219:field_has_warranty'] = '0';
+
+		$this->assertNull( $this->years(), 'The switch is off, so the number is never shown.' );
+
+		// A product being created has nothing stored, so the switch is off.
+		$this->assertNull( $this->years( 0 ) );
+	}
+
+	/**
+	 * Rules decided on the server combine with the ones the editor follows.
+	 */
+	public function test_decided_and_followed_rules_combine(): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array(), 'has_warranty' ),
+				$this->field( 'text', array(), 'internal_code' ),
+				$this->field(
+					'number',
+					array(
+						'conditional_logic' => array(
+							// Can never hold here: the code is not "B".
+							array( $this->rule( '==', 'B', 'field_internal_code' ), $this->rule() ),
+							// Holds for the code, so only the switch is left.
+							array( $this->rule( '==contains', 'A', 'field_internal_code' ), $this->rule( '!=', '1' ) ),
+						),
+					),
+					'warranty_years'
+				),
+			)
+		);
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		\ACF_Test_State::$values['2219:field_internal_code'] = 'A-17';
+
+		$this->assertSame(
+			array(
+				array(
+					array(
+						'field'    => 'has_warranty',
+						'operator' => '!=',
+						'value'    => '1',
+					),
+				),
+			),
+			$this->years()->get( 'conditional' )
+		);
+	}
+
+	/**
+	 * Fields a seamless clone brings in are not offered.
+	 *
+	 * ACF splices a seamless clone's fields into the group as if they were
+	 * its own, under composite keys and marked `_clone`. Where their values
+	 * are stored depends on the clone's settings, which the portal does not
+	 * model, so they stay in the WordPress admin.
+	 */
+	public function test_fields_brought_in_by_a_clone_are_not_offered(): void {
+		$this->group_of(
+			array(
+				$this->field( 'text', array(), 'sub_title' ),
+				$this->field(
+					'text',
+					array(
+						'key'    => 'field_shared_field_dimensions',
+						'_clone' => 'field_shared',
+						'_name'  => 'dimensions',
+					),
+					'shared_dimensions'
+				),
+			)
+		);
+		acf_test_approve( array( 'field_sub_title', 'field_shared_field_dimensions' ) );
+
+		$provider = new AcfFieldProvider();
+
+		$this->assertSame( array( 'sub_title' ), array_map( static fn ( $f ) => $f->key(), $provider->get_fields( 2219 ) ) );
+
+		$listed = array_column( $provider->discover()[0]['fields'], null, 'name' );
+
+		$this->assertFalse( $listed['shared_dimensions']['supported'], 'The settings screen cannot switch it on.' );
+		$this->assertNotSame( '', $listed['shared_dimensions']['reason'] );
+	}
+
+	/**
+	 * The settings screen says whether a field's conditions are followed.
+	 */
+	public function test_the_settings_screen_is_told_whether_conditions_are_followed(): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array(), 'has_warranty' ),
+				$this->field( 'number', array( 'conditional_logic' => array( array( $this->rule() ) ) ), 'followed' ),
+				$this->field( 'number', array( 'conditional_logic' => array( array( $this->rule( '===' ) ) ) ), 'not_followed' ),
+				$this->field( 'number', array( 'conditional_logic' => 0 ), 'plain' ),
+			)
+		);
+
+		$listed = array_column( ( new AcfFieldProvider() )->discover()[0]['fields'], 'conditional', 'name' );
+
+		$this->assertSame( 'followed', $listed['followed'] );
+		$this->assertSame( 'always', $listed['not_followed'] );
+		$this->assertSame( '', $listed['plain'] );
+	}
+
+	/**
+	 * A type the provider refuses is named in the reason it gives.
+	 */
+	public function test_an_unknown_kind_of_field_is_named_in_its_reason(): void {
+		$this->assertStringContainsString( 'icon_picker', AcfFieldProvider::unsupported_reason( 'icon_picker' ) );
+		$this->assertSame( '', AcfFieldProvider::unsupported_reason( 'text' ) );
+	}
+
+	/**
 	 * An empty multi-value field reads as an empty list, not an empty string.
 	 *
 	 * The editor renders a list control from it; a string would make it render
@@ -289,6 +661,38 @@ final class AcfFieldProviderTest extends TestCase {
 		$this->assertTrue( (bool) $field->get( 'required' ) );
 		$this->assertSame( 1.0, $field->get( 'validation' )['min'] );
 		$this->assertSame( 500.0, $field->get( 'validation' )['max'] );
+	}
+
+	/**
+	 * A gallery's smallest and largest sizes carry across from ACF.
+	 */
+	public function test_a_gallery_carries_its_limits_across(): void {
+		$this->group_of(
+			array(
+				$this->field(
+					'gallery',
+					array(
+						'min' => 2,
+						'max' => 6,
+					),
+					'process'
+				),
+				$this->field(
+					'gallery',
+					array(
+						'min' => '',
+						'max' => 0,
+					),
+					'extras'
+				),
+			)
+		);
+
+		list( $limited, $open ) = ( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( 2, $limited->get( 'validation' )['minItems'] );
+		$this->assertSame( 6, $limited->get( 'validation' )['maxItems'] );
+		$this->assertSame( array(), $open->get( 'validation' ), 'No limit set in ACF means none here.' );
 	}
 
 	/**

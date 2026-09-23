@@ -1,14 +1,15 @@
 /**
- * Choosing and uploading product photographs.
+ * Choosing and uploading product photographs, and the files custom fields hold.
  *
  * The picker is a dialog over the store's image library. It is deliberately
  * not a copy of the WordPress media modal: a shopkeeper picking a photo for a
  * product needs to find a picture, add a new one and say what is in it, and
  * everything else that modal offers is a distraction on the way.
  *
- * Only images are ever listed, and the endpoint enforces that too — the
- * library is shared with the rest of the site and may hold documents that have
- * nothing to do with the shop.
+ * The photo picker lists only images and the file picker only documents of a
+ * kind the field accepts, and the endpoint enforces both — the library is
+ * shared with the rest of the site and may hold files that have nothing to do
+ * with the shop.
  */
 
 import { el, replaceChildren } from '../core/dom.js';
@@ -263,6 +264,173 @@ export function pickImages( context, options = {} ) {
 			};
 		}
 	).then( ( result ) => ( Array.isArray( result ) && result.length ? result : null ) );
+}
+
+/**
+ * Send a file for a file field and get back its record.
+ *
+ * The kind is `file`, so the server accepts any type the site allows less
+ * anything that could run from the shop's address. `types` and `maxSize` are
+ * the field's own limits: the server can only narrow what it accepts with
+ * them, never widen it, and it checks the field again when the product is
+ * saved.
+ *
+ * @param {Object} context View context.
+ * @param {File}   file    The chosen file.
+ * @param {Object} options `types` (extensions) and `maxSize` (bytes).
+ *
+ * @return {Promise<Object>} The file's record.
+ */
+export function uploadFile( context, file, options = {} ) {
+	const body = new FormData();
+
+	body.append( 'file', file );
+	body.append( 'kind', 'file' );
+
+	if ( Array.isArray( options.types ) && options.types.length ) {
+		body.append( 'types', options.types.join( ',' ) );
+	}
+
+	if ( options.maxSize ) {
+		body.append( 'maxSize', String( options.maxSize ) );
+	}
+
+	return context.api.request( 'media', { method: 'POST', body } );
+}
+
+/**
+ * Choose a file already in the library.
+ *
+ * Lists documents, not photos — those have their own picker — and only ones
+ * the person may see and the field accepts; the server decides both.
+ *
+ * @param {Object} context View context.
+ * @param {Object} options `types`, the extensions the field accepts.
+ *
+ * @return {Promise<Object|null>} The chosen file's record, or null.
+ */
+export function pickFiles( context, options = {} ) {
+	const { api, strings } = context;
+	const types = Array.isArray( options.types ) ? options.types.join( ',' ) : '';
+
+	return dialog( { title: strings.chooseFile, size: 'wide' }, ( close ) => {
+		const list = el( 'div', { class: 'kzsm-stack', role: 'listbox', 'aria-label': strings.yourFiles } );
+		const pager = el( 'div' );
+		const state = { page: 1, search: '' };
+		let chosen = null;
+		let request = null;
+
+		const confirmButton = button( {
+			label: strings.useThisFile,
+			variant: 'primary',
+			disabled: true,
+			onClick: () => close( chosen ),
+		} );
+
+		const row = ( item ) => {
+			const node = el(
+				'button',
+				{
+					type: 'button',
+					class: 'kzsm-button kzsm-button--ghost',
+					role: 'option',
+					'aria-selected': 'false',
+					style: { justifyContent: 'flex-start', gap: '0.75rem', width: '100%' },
+					onClick: () => {
+						chosen = item;
+						list.querySelectorAll( '[role="option"]' ).forEach( ( other ) => other.setAttribute( 'aria-selected', 'false' ) );
+						node.setAttribute( 'aria-selected', 'true' );
+						confirmButton.disabled = false;
+					},
+				},
+				item.icon ? el( 'img', { src: item.icon, alt: '', width: 24, height: 32 } ) : null,
+				el( 'span', {}, item.filename ),
+				el( 'span', { class: 'kzsm-help' }, [ item.typeLabel, item.sizeLabel ].filter( Boolean ).join( ' · ' ) )
+			);
+
+			return node;
+		};
+
+		const load = async () => {
+			if ( request ) {
+				request.abort();
+			}
+
+			const controller = new AbortController();
+
+			request = controller;
+			replaceChildren( list, skeleton( { rows: 4 } ) );
+			replaceChildren( pager );
+
+			try {
+				const { data, meta } = await api.request( 'media', {
+					method: 'GET',
+					params: { kind: 'file', types, page: state.page, per_page: PER_PAGE, search: state.search },
+					signal: controller.signal,
+					envelope: true,
+				} );
+
+				replaceChildren(
+					list,
+					data.length
+						? data.map( row )
+						: emptyState( {
+							iconName: 'upload',
+							title: state.search ? strings.noPhotosMatch : strings.noFilesYet,
+							text: state.search ? strings.noFilesMatchText : strings.noFilesYetText,
+						} )
+				);
+
+				const paging = ( meta && meta.pagination ) || { page: state.page, perPage: PER_PAGE, total: data.length };
+
+				replaceChildren(
+					pager,
+					pagination( {
+						page: paging.page,
+						perPage: paging.perPage,
+						total: paging.total,
+						strings,
+						onChange: ( next ) => {
+							state.page = next;
+							load();
+						},
+					} )
+				);
+			} catch ( error ) {
+				if ( error && error.name === 'AbortError' ) {
+					return;
+				}
+
+				replaceChildren( list, alert( { tone: 'danger', title: strings.couldNotLoad, text: error.message || strings.genericError } ) );
+			} finally {
+				if ( request === controller ) {
+					request = null;
+				}
+			}
+		};
+
+		const search = searchInput( {
+			id: 'kzsm-file-search',
+			label: strings.searchFiles,
+			placeholder: strings.searchPhotosPlaceholder,
+			onInput: ( value ) => {
+				state.search = value;
+				state.page = 1;
+				load();
+			},
+		} );
+
+		load();
+
+		return {
+			body: el( 'div', { class: 'kzsm-media-picker' }, el( 'div', { class: 'kzsm-media-picker__bar' }, search ), list, pager ),
+			actions: [
+				button( { label: strings.cancel, variant: 'secondary', onClick: () => close( null ) } ),
+				confirmButton,
+			],
+			focus: search.querySelector( 'input' ),
+		};
+	} ).then( ( result ) => result || null );
 }
 
 /**

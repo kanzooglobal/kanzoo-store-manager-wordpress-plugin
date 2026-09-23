@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Integrations\Acf;
 
 use Kanzoo\StoreManager\Fields\DiscoversFieldsInterface;
 use Kanzoo\StoreManager\Fields\FieldApprovals;
+use Kanzoo\StoreManager\Fields\FieldConditions;
 use Kanzoo\StoreManager\Fields\FieldDefinition;
 
 defined( 'ABSPATH' ) || exit;
@@ -122,7 +123,15 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 
 		$reasons = self::unsupported_reasons();
 
-		return $reasons[ $type ] ?? __( 'This kind of field is not supported in this version. Its value is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' );
+		if ( isset( $reasons[ $type ] ) ) {
+			return $reasons[ $type ];
+		}
+
+		return sprintf(
+			/* translators: %s: the ACF field type, such as icon_picker. */
+			__( 'Store Manager cannot edit fields of the “%s” kind in this version. Its value is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' ),
+			$type
+		);
 	}
 
 	/**
@@ -204,8 +213,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			: array( 'post_type' => FieldDefinition::SCOPE_VARIATION === $scope ? 'product_variation' : 'product' );
 
 		$groups = acf_get_field_groups( $location );
-		$fields = array();
-		$order  = 0;
+		$found  = array();
 
 		foreach ( (array) $groups as $group ) {
 			$group_key   = (string) ( $group['key'] ?? '' );
@@ -216,16 +224,187 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			}
 
 			foreach ( (array) acf_get_fields( $group_key ) as $acf_field ) {
-				$definition = $this->to_definition( $acf_field, $group_key, $group_title, $scope, $order );
-
-				if ( null !== $definition ) {
-					$fields[] = $definition;
-					++$order;
+				if ( is_array( $acf_field ) && '' !== (string) ( $acf_field['key'] ?? '' ) ) {
+					$found[ (string) $acf_field['key'] ] = array( $acf_field, $group_key, $group_title );
 				}
 			}
 		}
 
+		$fields = array();
+		$order  = 0;
+
+		foreach ( $found as $entry ) {
+			list( $acf_field, $group_key, $group_title ) = $entry;
+
+			if ( ! self::can_offer( $acf_field ) ) {
+				continue;
+			}
+
+			$conditional = $this->conditions( $acf_field, $found, $scope, $object_id );
+
+			// Hidden whatever the person does here, so there is nothing to show.
+			if ( null === $conditional ) {
+				continue;
+			}
+
+			$definition = $this->to_definition( $acf_field, $group_key, $group_title, $scope, $order, $conditional );
+
+			if ( null !== $definition ) {
+				$fields[] = $definition;
+				++$order;
+			}
+		}
+
 		return $fields;
+	}
+
+	/**
+	 * A field's ACF conditional logic, as rules the editor can follow.
+	 *
+	 * ACF names the fields its rules depend on by ACF key, which never reaches
+	 * the browser, so the rules are rewritten here to use the names the editor
+	 * knows the fields by. That is only possible for a field the editor is
+	 * showing. A rule about a field it is not showing — one nobody approved, or
+	 * one of a kind the portal cannot edit — is decided here instead, against
+	 * the value stored on this product, and only the outcome is kept: the
+	 * value itself never goes to the browser, and since nobody can change it
+	 * in the portal the outcome cannot change while the product is open.
+	 *
+	 * Returns an empty list when the field is always shown — including when a
+	 * rule uses an operator the portal cannot follow or depends on a field
+	 * this product does not have, because showing a field ACF would hide is
+	 * the safe way to be wrong. Returns null when the rules can never hold for
+	 * this product.
+	 *
+	 * @param array<string, mixed>                                 $acf_field Raw ACF field.
+	 * @param array<string, array{0: array, 1: string, 2: string}> $found     Every ACF field this product has, by key.
+	 * @param string                                               $scope     Field scope.
+	 * @param int                                                  $object_id Product or variation id, or 0 for a new one.
+	 *
+	 * @return array<int, array<int, array<string, string>>>|null
+	 */
+	private function conditions( array $acf_field, array $found, string $scope, int $object_id ): ?array {
+		$logic = $acf_field['conditional_logic'] ?? 0;
+
+		if ( ! is_array( $logic ) || array() === $logic ) {
+			return array();
+		}
+
+		$groups = array();
+
+		foreach ( $logic as $rule_group ) {
+			if ( ! is_array( $rule_group ) || array() === $rule_group ) {
+				return array();
+			}
+
+			$rules    = array();
+			$possible = true;
+
+			foreach ( $rule_group as $rule ) {
+				$operator = is_array( $rule ) ? (string) ( $rule['operator'] ?? '' ) : '';
+				$target   = is_array( $rule ) ? (string) ( $rule['field'] ?? '' ) : '';
+				$value    = is_array( $rule ) && is_scalar( $rule['value'] ?? '' ) ? (string) ( $rule['value'] ?? '' ) : '';
+
+				if ( ! FieldConditions::supports( $operator ) || ! isset( $found[ $target ] ) ) {
+					return array();
+				}
+
+				if ( '==pattern' === $operator && ! FieldConditions::is_valid_pattern( $value ) ) {
+					return array();
+				}
+
+				$controller = $found[ $target ][0];
+
+				if ( $this->is_offered( $controller, $scope ) ) {
+					$rules[] = array(
+						'field'    => (string) $controller['name'],
+						'operator' => $operator,
+						'value'    => $value,
+					);
+
+					continue;
+				}
+
+				$check = array(
+					'operator' => $operator,
+					'value'    => $value,
+				);
+
+				if ( ! FieldConditions::matches( $check, $this->stored_for_rule( $controller, $object_id ) ) ) {
+					$possible = false;
+				}
+			}
+
+			if ( ! $possible ) {
+				continue;
+			}
+
+			// Every rule in this group was decided here and held.
+			if ( array() === $rules ) {
+				return array();
+			}
+
+			$groups[] = $rules;
+		}
+
+		return array() === $groups ? null : $groups;
+	}
+
+	/**
+	 * Whether a field is one this provider could ever offer.
+	 *
+	 * A seamless clone copies another group's fields into this one, and ACF
+	 * hands them over as if they were this group's own, under composite keys
+	 * and marked with `_clone`. Where their values end up depends on the
+	 * clone's settings, which this provider does not model, so they are not
+	 * offered: a field that stays in the WordPress admin is better than one
+	 * that is saved somewhere its theme never reads.
+	 *
+	 * @param array<string, mixed> $acf_field Raw ACF field.
+	 */
+	private static function can_offer( array $acf_field ): bool {
+		return isset( self::TYPE_MAP[ (string) ( $acf_field['type'] ?? '' ) ] ) && empty( $acf_field['_clone'] );
+	}
+
+	/**
+	 * Whether the editor shows an ACF field on this product.
+	 *
+	 * @param array<string, mixed> $acf_field Raw ACF field.
+	 * @param string               $scope     Field scope.
+	 */
+	private function is_offered( array $acf_field, string $scope ): bool {
+		if ( null === $this->to_definition( $acf_field, '', '', $scope, 0, array() ) ) {
+			return false;
+		}
+
+		$entry = FieldApprovals::entry( FieldApprovals::id( $this->id(), (string) $acf_field['key'] ) );
+
+		return null !== $entry && $entry['enabled'];
+	}
+
+	/**
+	 * A stored value, in the shape the rules compare, for a field not shown.
+	 *
+	 * A product being created has nothing stored, and the portal never writes
+	 * a field it does not show, so for that product the value is empty.
+	 *
+	 * @param array<string, mixed> $acf_field Raw ACF field.
+	 * @param int                  $object_id Product or variation id, or 0.
+	 *
+	 * @return mixed
+	 */
+	private function stored_for_rule( array $acf_field, int $object_id ) {
+		if ( $object_id <= 0 ) {
+			return 'true_false' === ( $acf_field['type'] ?? '' ) ? false : '';
+		}
+
+		$value = get_field( (string) $acf_field['key'], $object_id, false );
+
+		if ( 'true_false' === ( $acf_field['type'] ?? '' ) ) {
+			return ! empty( $value ) && '0' !== $value;
+		}
+
+		return null === $value || false === $value ? '' : $value;
 	}
 
 	/**
@@ -272,15 +451,25 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 		}
 
 		$groups = array();
+		$listed = array();
 
-		foreach ( $found as $entry ) {
+		foreach ( $found as $group_key => $entry ) {
+			$listed[ $group_key ] = array_filter( (array) acf_get_fields( $entry['group'] ), 'is_array' );
+		}
+
+		// Every field any group holds, so a rule about one can be looked up.
+		$keys = array();
+
+		foreach ( $listed as $acf_fields ) {
+			foreach ( $acf_fields as $acf_field ) {
+				$keys[ (string) ( $acf_field['key'] ?? '' ) ] = true;
+			}
+		}
+
+		foreach ( $found as $group_key => $entry ) {
 			$fields = array();
 
-			foreach ( (array) acf_get_fields( $entry['group'] ) as $acf_field ) {
-				if ( ! is_array( $acf_field ) ) {
-					continue;
-				}
-
+			foreach ( $listed[ $group_key ] as $acf_field ) {
 				$type = (string) ( $acf_field['type'] ?? '' );
 				$key  = (string) ( $acf_field['key'] ?? '' );
 
@@ -288,7 +477,9 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 					continue;
 				}
 
-				$reason = self::unsupported_reason( $type );
+				$reason = empty( $acf_field['_clone'] )
+					? self::unsupported_reason( $type )
+					: __( 'Copied into this group from another one by a clone field. It stays editable in the WordPress admin.', 'kanzoo-store-manager' );
 
 				$fields[] = array(
 					'id'          => FieldApprovals::id( $this->id(), $key ),
@@ -298,7 +489,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 					'supported'   => '' === $reason,
 					'reason'      => $reason,
 					'required'    => ! empty( $acf_field['required'] ),
-					'conditional' => ! empty( $acf_field['conditional_logic'] ),
+					'conditional' => self::conditional_status( $acf_field, $keys ),
 				);
 			}
 
@@ -311,6 +502,46 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 		}
 
 		return $groups;
+	}
+
+	/**
+	 * Whether the portal can follow a field's conditional logic.
+	 *
+	 * `followed` when every rule uses an operator the portal understands and
+	 * depends on a field ACF knows; `always` when it does not, in which case
+	 * the portal shows the field whatever the rules say; empty when the field
+	 * has no rules.
+	 *
+	 * @param array<string, mixed> $acf_field Raw ACF field.
+	 * @param array<string, bool>  $keys      Every ACF field key there is.
+	 */
+	private static function conditional_status( array $acf_field, array $keys ): string {
+		$logic = $acf_field['conditional_logic'] ?? 0;
+
+		if ( ! is_array( $logic ) || array() === $logic ) {
+			return '';
+		}
+
+		foreach ( $logic as $rule_group ) {
+			if ( ! is_array( $rule_group ) || array() === $rule_group ) {
+				return 'always';
+			}
+
+			foreach ( $rule_group as $rule ) {
+				$operator = is_array( $rule ) ? (string) ( $rule['operator'] ?? '' ) : '';
+				$target   = is_array( $rule ) ? (string) ( $rule['field'] ?? '' ) : '';
+
+				if ( ! FieldConditions::supports( $operator ) || ! isset( $keys[ $target ] ) ) {
+					return 'always';
+				}
+
+				if ( '==pattern' === $operator && ! FieldConditions::is_valid_pattern( (string) ( $rule['value'] ?? '' ) ) ) {
+					return 'always';
+				}
+			}
+		}
+
+		return 'followed';
 	}
 
 	/**
@@ -412,7 +643,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			return in_array( $field->type(), array( 'gallery', 'checkbox_group', 'multiselect' ), true ) ? array() : '';
 		}
 
-		return $value;
+		return $this->from_storage( $field, $value );
 	}
 
 	/**
@@ -432,6 +663,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			);
 		}
 
+		$value = $this->to_storage( $field, $value );
 		$saved = update_field( (string) $field->storage( 'key', $field->key() ), $value, $object_id );
 
 		/*
@@ -464,6 +696,49 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	}
 
 	/**
+	 * A stored value in the form the portal's controls use.
+	 *
+	 * ACF keeps a date picker's value as `Ymd` — 20240131 — whatever display
+	 * format the field is set to, and themes sort and compare on exactly that.
+	 * The portal's date control speaks `Y-m-d`, and a browser shows a date box
+	 * holding anything else as empty. The conversion lives here, beside the
+	 * storage it describes, so neither the editor nor the sanitiser has to know
+	 * that ACF keeps dates differently from everything else.
+	 *
+	 * A value that is not `Ymd` is passed through untouched: a date an earlier
+	 * version of the portal stored as `Y-m-d` is then still shown, and the next
+	 * save puts it back into ACF's own form.
+	 *
+	 * @param FieldDefinition $field Field definition.
+	 * @param mixed           $value Raw stored value.
+	 *
+	 * @return mixed
+	 */
+	private function from_storage( FieldDefinition $field, $value ) {
+		if ( 'date_picker' === $field->storage( 'acfType' ) && is_scalar( $value ) && 1 === preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $value, $parts ) && checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) {
+			return $parts[1] . '-' . $parts[2] . '-' . $parts[3];
+		}
+
+		return $value;
+	}
+
+	/**
+	 * A sanitised value in the form ACF stores it, the reverse of from_storage().
+	 *
+	 * @param FieldDefinition $field Field definition.
+	 * @param mixed           $value Already-sanitised value.
+	 *
+	 * @return mixed
+	 */
+	private function to_storage( FieldDefinition $field, $value ) {
+		if ( 'date_picker' === $field->storage( 'acfType' ) && is_string( $value ) && 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts ) ) {
+			return $parts[1] . $parts[2] . $parts[3];
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Turn one ACF field into a portal definition, or null if it cannot be.
 	 *
 	 * @param mixed  $acf_field   Raw ACF field array.
@@ -471,8 +746,9 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	 * @param string $group_title Field group title.
 	 * @param string $scope       Field scope.
 	 * @param int    $order       Display order.
+	 * @param array  $conditional Rules for when it is shown, from conditions().
 	 */
-	private function to_definition( $acf_field, string $group_key, string $group_title, string $scope, int $order ): ?FieldDefinition {
+	private function to_definition( $acf_field, string $group_key, string $group_title, string $scope, int $order, array $conditional = array() ): ?FieldDefinition {
 		if ( ! is_array( $acf_field ) ) {
 			return null;
 		}
@@ -480,7 +756,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 		$acf_type = (string) ( $acf_field['type'] ?? '' );
 
 		// A type this provider cannot round-trip is not offered at all.
-		if ( ! isset( self::TYPE_MAP[ $acf_type ] ) ) {
+		if ( ! self::can_offer( $acf_field ) ) {
 			return null;
 		}
 
@@ -516,6 +792,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 				'order'       => 100 + $order,
 				'options'     => $this->choices( $acf_field, $acf_type ),
 				'validation'  => $this->rules( $acf_field, $acf_type ),
+				'conditional' => $conditional,
 				// Written back through ACF by its own key, never by name.
 				'storage'     => array(
 					'key'     => $key,
@@ -577,7 +854,94 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			$rules['maxLength'] = (int) $acf_field['maxlength'];
 		}
 
+		/*
+		 * The types and largest size an ACF file field accepts. ACF keeps the
+		 * types as a list of extensions, "pdf, docx", and the size in
+		 * megabytes unless a unit is given.
+		 */
+		if ( 'file' === $acf_type ) {
+			$types = preg_split( '/[\s,]+/', strtolower( (string) ( $acf_field['mime_types'] ?? '' ) ) );
+			$types = array_values( array_filter( array_map( static fn ( string $type ) => ltrim( $type, '.' ), is_array( $types ) ? $types : array() ) ) );
+
+			if ( array() !== $types ) {
+				$rules['mimeTypes'] = $types;
+			}
+
+			$bytes = self::bytes( $acf_field['max_size'] ?? '' );
+
+			if ( $bytes > 0 ) {
+				$rules['maxSize'] = $bytes;
+			}
+		}
+
+		// How many photos a gallery must and may hold, as ACF enforces it.
+		if ( 'gallery' === $acf_type ) {
+			if ( isset( $acf_field['min'] ) && (int) $acf_field['min'] > 0 ) {
+				$rules['minItems'] = (int) $acf_field['min'];
+			}
+
+			if ( isset( $acf_field['max'] ) && (int) $acf_field['max'] > 0 ) {
+				$rules['maxItems'] = (int) $acf_field['max'];
+			}
+		}
+
+		/*
+		 * ACF keeps a text area as it was typed, markup and all, and a theme
+		 * printing it shows the markup. Stripping tags on the way back in
+		 * would turn a link or a bold word into plain text the first time
+		 * somebody corrected a typo, so these keep the markup a post may hold.
+		 */
+		if ( 'textarea' === $acf_type ) {
+			$rules['html'] = true;
+		}
+
+		/*
+		 * ACF's time and colour pickers store a fixed format, and the theme
+		 * that reads them expects it: a time as hours, minutes and seconds, a
+		 * colour as a hex code, or rgba() when the picker offers transparency.
+		 * The portal shows them as text, so the format is checked here rather
+		 * than letting "2pm" or "dark blue" through to a template that cannot
+		 * read it.
+		 */
+		if ( 'time_picker' === $acf_type ) {
+			$rules['format']  = 'time';
+			$rules['pattern'] = '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$';
+			$rules['message'] = __( 'Please enter a time as hours and minutes, such as 14:30.', 'kanzoo-store-manager' );
+		}
+
+		if ( 'color_picker' === $acf_type ) {
+			$rules['format']  = 'color';
+			$rules['pattern'] = empty( $acf_field['enable_opacity'] )
+				? '^#([0-9A-Fa-f]{3}){1,2}$'
+				: '^(#([0-9A-Fa-f]{3}){1,2}|rgba?\\(\\s*[0-9]{1,3}\\s*,\\s*[0-9]{1,3}\\s*,\\s*[0-9]{1,3}\\s*(,\\s*(0|1|0?\\.[0-9]+)\\s*)?\\))$';
+			$rules['message'] = empty( $acf_field['enable_opacity'] )
+				? __( 'Please enter a colour as a code such as #336699.', 'kanzoo-store-manager' )
+				: __( 'Please enter a colour as a code such as #336699, or as rgba(51, 102, 153, 0.5) to make it see-through.', 'kanzoo-store-manager' );
+		}
+
 		return $rules;
+	}
+
+	/**
+	 * An ACF file size setting in bytes, or 0 when there is none.
+	 *
+	 * @param mixed $setting "2", "2 MB", "500 KB" or empty.
+	 */
+	private static function bytes( $setting ): int {
+		if ( ! is_scalar( $setting ) || 1 !== preg_match( '/^\s*(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?\s*$/i', (string) $setting, $parts ) ) {
+			return 0;
+		}
+
+		$units = array(
+			'b'  => 1,
+			'kb' => 1024,
+			'mb' => 1048576,
+			'gb' => 1073741824,
+		);
+
+		$unit = strtolower( $parts[2] ?? '' );
+
+		return (int) round( (float) $parts[1] * $units[ '' === $unit ? 'mb' : $unit ] );
 	}
 
 	/**

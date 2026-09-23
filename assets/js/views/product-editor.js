@@ -120,18 +120,20 @@ function same( a, b, key = '' ) {
  *
  * Compared by key against what was loaded, exactly as the product's own fields
  * are, so a save carries only what the person actually changed. A field the
- * schema does not mention is not compared and never sent.
+ * schema does not mention is not compared and never sent, and neither is one
+ * its conditions hide.
  *
- * @param {Object} values   Current custom field values.
- * @param {Object} baseline Values as loaded.
+ * @param {Object}   values   Current custom field values.
+ * @param {Object}   baseline Values as loaded.
+ * @param {Function} isHidden Whether a field is hidden by its conditions.
  *
  * @return {Object} Changed custom fields only.
  */
-function changedCustomFields( values, baseline ) {
+function changedCustomFields( values, baseline, isHidden = () => false ) {
 	const changes = {};
 
 	Object.keys( values ).forEach( ( key ) => {
-		if ( ! same( values[ key ], baseline[ key ], key ) ) {
+		if ( ! isHidden( key ) && ! same( values[ key ], baseline[ key ], key ) ) {
 			changes[ key ] = values[ key ];
 		}
 	} );
@@ -261,7 +263,7 @@ export default {
 		 */
 		const isDirty = () =>
 			Object.keys( changedFields( draft, baseline ) ).length > 0
-			|| Object.keys( changedCustomFields( customValues, customBaseline ) ).length > 0;
+			|| Object.keys( changedCustomFields( customValues, customBaseline, custom.isHidden ) ).length > 0;
 
 		/**
 		 * Refresh the save bar's state indicator.
@@ -795,7 +797,8 @@ export default {
 							}
 						},
 					} ),
-					featured
+					// Offered only for a photo this person may describe.
+					featured && featured.canEdit
 						? button( {
 							label: strings.describePhoto,
 							variant: 'ghost',
@@ -1310,7 +1313,7 @@ export default {
 			try {
 				let saved;
 
-				const customChanges = changedCustomFields( customValues, customBaseline );
+				const customChanges = changedCustomFields( customValues, customBaseline, custom.isHidden );
 
 				if ( isNew ) {
 					const body = { type: productType };
@@ -1324,10 +1327,13 @@ export default {
 					 * Every custom field, not only the changed ones: a new
 					 * product has nothing stored yet, so a default nobody
 					 * touched would otherwise never be saved, and a required
-					 * field left empty could not be checked.
+					 * field left empty could not be checked. Every one that
+					 * is showing, that is: a hidden field is left unset.
 					 */
-					if ( Object.keys( customValues ).length > 0 ) {
-						body.customFields = { ...customValues };
+					const shown = Object.keys( customValues ).filter( ( key ) => ! custom.isHidden( key ) );
+
+					if ( shown.length > 0 ) {
+						body.customFields = Object.fromEntries( shown.map( ( key ) => [ key, customValues[ key ] ] ) );
 					}
 
 					saved = await api.post( 'products', body );
