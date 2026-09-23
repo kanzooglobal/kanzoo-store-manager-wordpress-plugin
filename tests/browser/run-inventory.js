@@ -329,6 +329,115 @@ const fail = (m) => results.push(['FAIL', m]);
   await savebar.locator('.kzsm-button--secondary').click({ timeout: 3000 }).catch(() => {});
   await settle();
 
+  // ---- A stock take of more than a hundred lines ----
+  // The server refuses a save of more than 100 items outright, and counts are
+  // now kept from one search to the next, so a stock take passes that easily.
+  // The whole take used to go in one request, and none of it could be saved.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+
+  const tooMany = await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/batch', {
+    data: { items: Array.from({ length: 101 }, (unused, index) => ({ id: 101 + index, stockQuantity: '1' })) },
+  });
+  tooMany.status() === 400 && ((await tooMany.json()).code === 'kzsm_too_many_items')
+    ? pass('the harness refuses more than 100 lines in one save, as the server does')
+    : fail('a save of 101 lines gave ' + tooMany.status());
+
+  // Named to come before the salad servers, so that product is counted after
+  // a hundred other lines.
+  for (let index = 1; index <= 95; index++) {
+    await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/products', {
+      data: { name: `Counted item ${String(index).padStart(3, '0')}`, sku: `CI-${index}`, status: 'publish', manageStock: true, stockQuantity: '5' },
+    });
+  }
+
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  // One of the salad servers' variations is counted first, and the product,
+  // which counts its own stock, much later.
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+  await page.fill('#kzsm-stock-9012', '9');
+  await page.fill('#kzsm-inventory-search', '');
+  await settle();
+
+  const countEveryLine = async (value) => {
+    for (;;) {
+      const ids = await page.$$eval('.kzsm-stock__quantity:not([disabled])', (nodes) => nodes.map((node) => node.id));
+      for (const id of ids) {
+        if (id !== 'kzsm-stock-9012') await page.fill('#' + id, value);
+      }
+      const next = page.locator('.kzsm-pagination__controls .kzsm-button').last();
+      if (!(await next.count()) || await next.isDisabled()) break;
+      await next.click();
+      await settle();
+    }
+  };
+
+  await countEveryLine('123');
+  const waitingText = (await savebar.textContent()) || '';
+  const waitingCount = Number((waitingText.match(/(\d+) lines to save/) || [])[1] || 0);
+  waitingCount > 100 ? pass(`a stock take waits with ${waitingCount} lines`) : fail('the bar said ' + JSON.stringify(waitingText));
+
+  const takeRequests = [];
+  await page.route('**/v1/inventory/batch', async (route) => {
+    if (route.request().method() === 'POST') takeRequests.push(JSON.parse(route.request().postData() || '{}').items || []);
+    await route.continue();
+  });
+  await saveAll.click();
+  await page.waitForFunction(() => document.querySelector('.kzsm-stock-savebar').hidden, null, { timeout: 15000 }).catch(() => {});
+  await settle();
+  await page.unroute('**/v1/inventory/batch');
+
+  const takeSent = takeRequests.flat().map((item) => Number(item.id));
+  takeRequests.length >= 2 && takeRequests.every((items) => items.length <= 100) && takeSent.length === waitingCount
+    ? pass('the take is sent a hundred lines at a time, every line once')
+    : fail('the requests carried ' + JSON.stringify(takeRequests.map((items) => items.length)));
+
+  takeSent.indexOf(9012) === takeSent.length - 1
+    ? pass('every product line is sent before any variation line')
+    : fail('the variation went at ' + takeSent.indexOf(9012) + ' of ' + takeSent.length);
+
+  const oakAfter = await (await page.request.get(BASE + '/wp-json/kanzoo-store-manager/v1/inventory?search=Oak%20salad')).json();
+  const oakRow = oakAfter.data[0] || {};
+  const oakLarge = (oakRow.variations || []).find((variation) => variation.id === 9012) || {};
+  await savebar.isHidden() && (oakRow.stock || {}).quantity === '123' && (oakLarge.stock || {}).quantity === '9'
+    ? pass('the whole take is saved, the product counting its own stock included')
+    : fail('after the save the bar said ' + JSON.stringify(await savebar.textContent()) + '; the servers hold '
+      + JSON.stringify((oakRow.stock || {}).quantity) + ' and the large ones ' + JSON.stringify((oakLarge.stock || {}).quantity));
+
+  // A later request failing does not lose what the earlier ones saved.
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+  await page.fill('#kzsm-stock-9012', '10');
+  await page.fill('#kzsm-inventory-search', '');
+  await settle();
+  await countEveryLine('124');
+
+  let takeCalls = 0;
+  await page.route('**/v1/inventory/batch', async (route) => {
+    takeCalls += 1;
+    if (takeCalls === 2) {
+      await route.abort('aborted');
+    } else {
+      await route.continue();
+    }
+  });
+  await saveAll.click();
+  await page.waitForTimeout(1500);
+  await page.unroute('**/v1/inventory/batch');
+
+  const afterStop = (await page.textContent('.kzsm-savebar__state')) || '';
+  const stopMessage = (await page.textContent('.kzsm-stock-savebar .kzsm-alert--danger').catch(() => '')) || '';
+  afterStop === `${waitingCount - 100} lines to save` && stopMessage.includes('could not be saved')
+    ? pass('when a later request fails, the lines already saved stop waiting and the rest keep their counts')
+    : fail('the bar said ' + JSON.stringify(afterStop) + ' and the message ' + JSON.stringify(stopMessage));
+
+  await saveAll.click();
+  await page.waitForFunction(() => document.querySelector('.kzsm-stock-savebar').hidden, null, { timeout: 15000 }).catch(() => {});
+  await settle();
+  await savebar.isHidden() ? pass('saving again saves the rest') : fail('after saving again the bar said ' + JSON.stringify(await savebar.textContent()));
+
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });

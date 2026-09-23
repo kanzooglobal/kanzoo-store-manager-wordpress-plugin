@@ -1837,6 +1837,13 @@ function filterProducts(query) {
       return { status: 400, payload: { code: 'kzsm_nothing_to_save', message: 'There were no changes to save.', data: { status: 400 } } };
     }
 
+    // Mirrors InventoryController::update_many: more than MAX_PER_PAGE items
+    // are refused outright, before anything is written.
+    if (items.length > 100) {
+      return { status: 400, payload: { code: 'kzsm_too_many_items',
+        message: 'Only 100 items can be saved at once. Please save these in smaller batches.', data: { status: 400 } } };
+    }
+
     const saved = [];
     const failed = [];
     const touched = new Set();
