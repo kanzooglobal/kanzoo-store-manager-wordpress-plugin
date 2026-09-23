@@ -76,6 +76,11 @@ final class ReportsQuery {
 	private const REPORTS_SYNC = '\Automattic\WooCommerce\Admin\ReportsSync';
 
 	/**
+	 * WooCommerce's order importer for its reports.
+	 */
+	private const ORDERS_SCHEDULER = '\Automattic\WooCommerce\Internal\Admin\Schedulers\OrdersScheduler';
+
+	/**
 	 * Largest number of chart points a single request will build.
 	 *
 	 * The range's own grouping keeps this well under the limit; the limit is
@@ -196,6 +201,24 @@ final class ReportsQuery {
 	}
 
 	/**
+	 * How often WooCommerce adds new orders to its reports, in whole hours,
+	 * or 0 when it adds each order as it is placed.
+	 *
+	 * WooCommerce before 10 has no schedule, and answers 0.
+	 */
+	private function scheduled_hours(): int {
+		$scheduler = self::ORDERS_SCHEDULER;
+
+		if ( ! class_exists( $scheduler ) || ! method_exists( $scheduler, 'is_scheduled_import_enabled' ) || ! $scheduler::is_scheduled_import_enabled() ) {
+			return 0;
+		}
+
+		$seconds = method_exists( $scheduler, 'get_import_interval' ) ? (int) $scheduler::get_import_interval() : 12 * HOUR_IN_SECONDS;
+
+		return max( 1, (int) round( $seconds / HOUR_IN_SECONDS ) );
+	}
+
+	/**
 	 * The best selling products over a range.
 	 *
 	 * @param DateRange $range   Range to report on.
@@ -266,13 +289,21 @@ final class ReportsQuery {
 	/**
 	 * Whether WooCommerce is still building its reporting history.
 	 *
-	 * @return array{importing: bool, pending: int, known: bool}
+	 * `scheduledHours` is how often WooCommerce adds new orders to its reports
+	 * when it does so on a schedule, and 0 when it adds each order as it is
+	 * placed. From WooCommerce 10 a new store updates its reports every twelve
+	 * hours by default, so orders from the last few hours are normally not in
+	 * them yet. That is not a backlog anybody needs to start or wait out, and
+	 * the portal must not say it is.
+	 *
+	 * @return array{importing: bool, pending: int, known: bool, scheduledHours: int}
 	 */
 	public function backlog(): array {
 		$unknown = array(
-			'importing' => false,
-			'pending'   => 0,
-			'known'     => false,
+			'importing'      => false,
+			'pending'        => 0,
+			'known'          => false,
+			'scheduledHours' => 0,
 		);
 
 		if ( ! class_exists( self::REPORTS_SYNC ) ) {
@@ -297,6 +328,7 @@ final class ReportsQuery {
 			 */
 			$totals  = method_exists( $sync, 'get_import_totals' ) ? (array) $sync::get_import_totals( false, true ) : array();
 			$pending = isset( $totals['orders'] ) ? max( 0, (int) $totals['orders'] ) : 0;
+			$hours   = $this->scheduled_hours();
 		} catch ( \Throwable $exception ) {
 			Logger::error( 'Could not check the reporting import state: ' . $exception->getMessage(), array( 'exception' => get_class( $exception ) ) );
 
@@ -304,9 +336,10 @@ final class ReportsQuery {
 		}
 
 		$state = array(
-			'importing' => $importing,
-			'pending'   => $pending,
-			'known'     => true,
+			'importing'      => $importing,
+			'pending'        => $pending,
+			'known'          => true,
+			'scheduledHours' => $hours,
 		);
 
 		set_transient( self::BACKLOG_KEY, $state, self::BACKLOG_TTL );

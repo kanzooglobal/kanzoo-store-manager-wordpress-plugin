@@ -36,6 +36,15 @@ H::same( 200, $early['status'], 'The reports screen opens before WooCommerce has
 H::check( $waiting > 0, 'Some orders are still waiting to be counted', $waiting );
 H::same( $waiting, (int) ( $early['data']['availability']['pending'] ?? -1 ), 'It says how many orders the figures do not include yet' );
 
+// Whether those orders are a backlog or simply waiting for WooCommerce's next
+// scheduled update depends on the WooCommerce version and its settings.
+$scheduler = 'Automattic\\WooCommerce\\Internal\\Admin\\Schedulers\\OrdersScheduler';
+$hours     = method_exists( $scheduler, 'is_scheduled_import_enabled' ) && $scheduler::is_scheduled_import_enabled()
+	? max( 1, (int) round( $scheduler::get_import_interval() / HOUR_IN_SECONDS ) )
+	: 0;
+
+H::same( $hours, (int) ( $early['data']['availability']['scheduledHours'] ?? -1 ), 'It says how often WooCommerce updates its reports, as WooCommerce is set' );
+
 // ---- Once they are counted -----------------------------------------------------
 
 foreach ( wc_get_orders(

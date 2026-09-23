@@ -367,6 +367,26 @@ function buildNotice( context, availability ) {
 		return alert( { tone: 'info', title: strings.reportsImportingTitle, text: strings.reportsImportingText } );
 	}
 
+	/*
+	 * WooCommerce 10 and later add new orders to their reports on a schedule,
+	 * every twelve hours by default. Orders placed since the last update are
+	 * then expected to be missing, and will arrive without anybody doing
+	 * anything, so this is information rather than a warning.
+	 */
+	if ( availability.pending > 0 && availability.scheduledHours > 0 ) {
+		const every = 1 === availability.scheduledHours
+			? strings.reportsEveryHour
+			: sprintf( strings.reportsEveryHours, formatter.number( availability.scheduledHours ) );
+
+		return alert( {
+			tone: 'info',
+			title: strings.reportsScheduledTitle,
+			text: 1 === availability.pending
+				? sprintf( strings.reportsScheduledTextOne, every )
+				: sprintf( strings.reportsScheduledText, formatter.number( availability.pending ), every ),
+		} );
+	}
+
 	if ( availability.pending > 0 ) {
 		return alert( {
 			tone: 'warning',

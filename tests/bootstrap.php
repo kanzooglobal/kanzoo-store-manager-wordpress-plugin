@@ -573,6 +573,7 @@ require_once __DIR__ . '/doubles/woocommerce-utilities.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
 require_once __DIR__ . '/doubles/wc-reports.php';
+require_once __DIR__ . '/doubles/wc-import.php';
 require_once __DIR__ . '/doubles/media.php';
 
 require_once dirname( __DIR__ ) . '/includes/Autoloader.php';

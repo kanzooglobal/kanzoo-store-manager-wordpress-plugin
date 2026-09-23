@@ -229,6 +229,26 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
     : fail('incomplete-data warning was ' + JSON.stringify(warning));
   await page.unroute('**/v1/reports?*');
 
+  // WooCommerce 10 and later add orders to their reports every twelve hours.
+  // The newest orders are then expected to be missing, and nothing needs
+  // starting, so it is said as information, with when they will arrive.
+  for (const [pending, hours, expected] of [[3, 12, '3 recent orders'], [1, 1, '1 recent order']]) {
+    await page.route('**/v1/reports?*', async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      payload.data.availability = { ready: true, importing: false, pending, scheduledHours: hours };
+      await route.fulfill({ response, body: JSON.stringify(payload) });
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await settle();
+    const info = await page.textContent('.kzsm-alert--info').catch(() => '');
+    const every = 1 === hours ? 'every hour.' : `every ${ hours } hours.`;
+    info.includes(expected) && info.includes(every) && !/administrator/i.test(info) && (await page.$('.kzsm-alert--warning')) === null
+      ? pass(`a scheduled store is told when ${ expected } will be counted, not asked to start anything`)
+      : fail('scheduled-import notice was ' + JSON.stringify(info));
+    await page.unroute('**/v1/reports?*');
+  }
+
   await page.route('**/v1/reports?*', async (route) => {
     const response = await route.fetch();
     const payload = await response.json();

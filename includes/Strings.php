@@ -724,6 +724,14 @@ final class Strings {
 			'reportsImportingTitle'       => __( 'Your figures are still being prepared', 'kanzoo-store-manager' ),
 			'reportsImportingText'        => __( 'Your store is still working through its past orders, so the figures below are not complete yet. They will fill in on their own.', 'kanzoo-store-manager' ),
 			'reportsIncompleteTitle'      => __( 'These figures may be incomplete', 'kanzoo-store-manager' ),
+			'reportsScheduledTitle'       => __( 'Your newest orders are not in these figures yet', 'kanzoo-store-manager' ),
+			/* translators: %s: how often WooCommerce updates its reports, e.g. "12 hours" or "hour". */
+			'reportsScheduledTextOne'     => __( '1 recent order will be added the next time WooCommerce updates its reports. It does that on a schedule, every %s.', 'kanzoo-store-manager' ),
+			/* translators: 1: how many recent orders are not counted yet, 2: how often WooCommerce updates its reports, e.g. "12 hours" or "hour". */
+			'reportsScheduledText'        => __( '%1$s recent orders will be added the next time WooCommerce updates its reports. It does that on a schedule, every %2$s.', 'kanzoo-store-manager' ),
+			'reportsEveryHour'            => __( 'hour', 'kanzoo-store-manager' ),
+			/* translators: %s: a number of hours. */
+			'reportsEveryHours'           => __( '%s hours', 'kanzoo-store-manager' ),
 			/* translators: %s: how many orders are waiting. */
 			'reportsIncompleteText'       => __( '%s of your orders have not been added to your sales figures yet, so anything below may be understated. An administrator can start that off in WooCommerce.', 'kanzoo-store-manager' ),
 			'salesLast30Days'             => __( 'Sales in the last 30 days', 'kanzoo-store-manager' ),
