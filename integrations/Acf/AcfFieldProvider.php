@@ -854,6 +854,17 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			$rules['maxLength'] = (int) $acf_field['maxlength'];
 		}
 
+		// How many photos a gallery must and may hold, as ACF enforces it.
+		if ( 'gallery' === $acf_type ) {
+			if ( isset( $acf_field['min'] ) && (int) $acf_field['min'] > 0 ) {
+				$rules['minItems'] = (int) $acf_field['min'];
+			}
+
+			if ( isset( $acf_field['max'] ) && (int) $acf_field['max'] > 0 ) {
+				$rules['maxItems'] = (int) $acf_field['max'];
+			}
+		}
+
 		/*
 		 * ACF keeps a text area as it was typed, markup and all, and a theme
 		 * printing it shows the markup. Stripping tags on the way back in

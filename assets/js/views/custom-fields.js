@@ -20,6 +20,7 @@ import {
 	toggle,
 	card,
 	button,
+	iconButton,
 } from '../ui/components.js';
 import { pickImages } from '../ui/media-picker.js';
 import { richText } from '../ui/richtext.js';
@@ -603,6 +604,72 @@ function renderImages( context, definition, id, values, media, set, controls, st
 		? ( Array.isArray( media[ key ] ) ? media[ key ].slice() : [] )
 		: ( media[ key ] || null );
 
+	/*
+	 * A gallery is a sequence, so it is reordered the way the product's own
+	 * gallery is: with buttons, because dragging is hard on a touch screen
+	 * and impossible from a keyboard.
+	 */
+	const move = ( from, to ) => {
+		held.splice( to, 0, held.splice( from, 1 )[ 0 ] );
+		set( key, held.map( ( entry ) => entry.id ) );
+		draw();
+	};
+
+	const remove = ( index ) => {
+		if ( multiple ) {
+			held.splice( index, 1 );
+			set( key, held.map( ( entry ) => entry.id ) );
+		} else {
+			// No photo is sent as nothing, the way it is stored.
+			held = null;
+			set( key, '' );
+		}
+
+		draw();
+	};
+
+	/*
+	 * A photo the library can no longer show — deleted, or not a photo — is
+	 * kept in its place and said to be gone, rather than left out: the field
+	 * is saved from what is drawn here, so leaving it out would drop it the
+	 * next time anything else in the field changed.
+	 */
+	const picture = ( item ) =>
+		item.missing
+			? el( 'span', { class: 'kzsm-media-tile__missing' }, strings.photoNoLongerAvailable )
+			: el( 'img', { src: item.url, alt: item.alt || '' } );
+
+	const actions = ( index, count ) => {
+		if ( ! multiple ) {
+			return button( {
+				label: strings.removePhoto,
+				variant: 'ghost',
+				iconName: 'close',
+				onClick: () => remove( index ),
+			} );
+		}
+
+		return [
+			iconButton( {
+				label: sprintf( strings.movePhotoEarlier, index + 1 ),
+				iconName: 'chevron-left',
+				disabled: index === 0,
+				onClick: () => move( index, index - 1 ),
+			} ),
+			iconButton( {
+				label: sprintf( strings.movePhotoLater, index + 1 ),
+				iconName: 'chevron-right',
+				disabled: index === count - 1,
+				onClick: () => move( index, index + 1 ),
+			} ),
+			iconButton( {
+				label: sprintf( strings.removePhotoNumbered, index + 1 ),
+				iconName: 'close',
+				onClick: () => remove( index ),
+			} ),
+		];
+	};
+
 	const draw = () => {
 		const items = multiple ? held : [ held ].filter( Boolean );
 
@@ -612,30 +679,8 @@ function renderImages( context, definition, id, values, media, set, controls, st
 				el(
 					'div',
 					{ class: multiple ? 'kzsm-photo-grid__item' : 'kzsm-photo__frame' },
-					el( 'img', { src: item.url, alt: item.alt || '' } ),
-					readOnly
-						? null
-						: el(
-							'div',
-							{ class: 'kzsm-photo-grid__actions' },
-							button( {
-								label: strings.removePhoto,
-								variant: 'ghost',
-								iconName: 'close',
-								onClick: () => {
-									if ( multiple ) {
-										held.splice( index, 1 );
-										set( key, held.map( ( entry ) => entry.id ) );
-									} else {
-										// No photo is sent as nothing, the way it is stored.
-										held = null;
-										set( key, '' );
-									}
-
-									draw();
-								},
-							} )
-						)
+					picture( item ),
+					readOnly ? null : el( 'div', { class: 'kzsm-photo-grid__actions' }, actions( index, items.length ) )
 				)
 			)
 		);

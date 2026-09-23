@@ -35,6 +35,20 @@ if ( ! function_exists( '__' ) ) {
 	}
 }
 
+if ( ! function_exists( '_n' ) ) {
+	/**
+	 * Stub plural translation: English's one-or-many rule.
+	 *
+	 * @param string $single Singular.
+	 * @param string $plural Plural.
+	 * @param int    $number Count.
+	 * @param string $domain Text domain.
+	 */
+	function _n( string $single, string $plural, int $number, string $domain = 'default' ): string { // phpcs:ignore
+		return 1 === $number ? $single : $plural;
+	}
+}
+
 if ( ! function_exists( 'apply_filters' ) ) {
 	/**
 	 * Stub filter application: returns the value unchanged.
@@ -423,6 +437,7 @@ if ( is_readable( $kzsm_composer ) ) {
 require_once __DIR__ . '/doubles/woocommerce.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
+require_once __DIR__ . '/doubles/media.php';
 
 require_once dirname( __DIR__ ) . '/includes/Autoloader.php';
 

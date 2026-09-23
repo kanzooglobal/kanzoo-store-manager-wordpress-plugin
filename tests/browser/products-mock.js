@@ -429,6 +429,7 @@ let variations = buildVariations();
 let createdLog = [];
 let nextVariationId = 9100;
 let photos = buildPhotos();
+fieldsMock.useLibrary(() => photos);
 let nextId = 500;
 let nextPhotoId = 950;
 

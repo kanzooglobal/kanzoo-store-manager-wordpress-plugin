@@ -389,6 +389,55 @@ final class FieldValuesTest extends TestCase {
 	}
 
 	/**
+	 * A photo the library cannot show keeps its place in the field.
+	 *
+	 * The editor saves a gallery from the records it is given. A photo that
+	 * was deleted, or a file that is not a photo, used to get no record, so
+	 * the next change anywhere in the gallery dropped it without a word.
+	 */
+	public function test_a_photo_that_cannot_be_shown_keeps_its_place(): void {
+		WC_Test_State::$attachments = array(
+			77 => 'image/jpeg',
+			79 => 'application/pdf',
+		);
+
+		$media = $this->values->media_for(
+			array(
+				'process' => array( 77, 78, 79 ),
+				'label'   => 78,
+				'nothing' => '',
+			),
+			array(
+				array(
+					'key'  => 'process',
+					'type' => 'gallery',
+				),
+				array(
+					'key'  => 'label',
+					'type' => 'image',
+				),
+				array(
+					'key'  => 'nothing',
+					'type' => 'image',
+				),
+			)
+		);
+
+		$this->assertSame( array( 77, 78, 79 ), array_column( $media['process'], 'id' ), 'Every stored photo has a record, in order.' );
+		$this->assertArrayNotHasKey( 'missing', $media['process'][0] );
+		$this->assertTrue( $media['process'][1]['missing'] );
+		$this->assertTrue( $media['process'][2]['missing'] );
+		$this->assertSame(
+			array(
+				'id'      => 78,
+				'missing' => true,
+			),
+			$media['label']
+		);
+		$this->assertNull( $media['nothing'] );
+	}
+
+	/**
 	 * The payload the editor gets carries only approved fields, with their
 	 * values, and no storage detail.
 	 */

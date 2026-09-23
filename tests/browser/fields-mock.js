@@ -12,6 +12,15 @@
 
 let fixture = null;
 
+// The photo library products-mock.js keeps, so ids can be checked against it.
+let library = () => [];
+
+function useLibrary(photos) {
+  library = photos;
+}
+
+const inLibrary = (id) => library().some((photo) => photo.id === Number(id));
+
 function reset() {
   fixture = null;
 }
@@ -91,10 +100,13 @@ function isEmpty(definition, value) {
 
 // Mirrors FieldSanitizer::validate for the kinds the suites use.
 function problem(definition, value) {
+  const rules = definition.validation || {};
+
+  if (definition.type === 'gallery' && rules.minItems && Array.isArray(value) && value.length < rules.minItems) {
+    return `Please choose at least ${rules.minItems} photos.`;
+  }
   if (definition.required && isEmpty(definition, value)) return 'Please fill this in.';
   if (isEmpty(definition, value)) return '';
-
-  const rules = definition.validation || {};
 
   switch (definition.type) {
     case 'number':
@@ -104,6 +116,15 @@ function problem(definition, value) {
     case 'select':
     case 'radio':
       if (!(definition.options || []).some((option) => String(option.value) === String(value))) return 'Please choose one of the listed options.';
+      break;
+    // Mirrors MediaLibrary::validate_ids and the gallery limits.
+    case 'image':
+      if (!inLibrary(value)) return 'One of those images is no longer in your library. Please choose again.';
+      break;
+    case 'gallery':
+      if (!Array.isArray(value)) return 'Please choose photos from your library.';
+      if (rules.maxItems && value.length > rules.maxItems) return `This field holds at most ${rules.maxItems} photos.`;
+      if (value.some((id) => !inLibrary(id))) return 'One of those images is no longer in your library. Please choose again.';
       break;
     case 'multiselect':
     case 'checkbox_group':
@@ -220,4 +241,4 @@ function handle(method, path, query, body) {
   return null;
 }
 
-module.exports = { handle, reset, active, recordFields, check, save };
+module.exports = { handle, reset, active, recordFields, check, save, useLibrary };

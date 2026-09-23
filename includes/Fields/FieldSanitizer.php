@@ -46,9 +46,13 @@ final class FieldSanitizer {
 	private const MAX_CHOICES = 100;
 
 	/**
-	 * Most images a gallery field will store.
+	 * Most images a gallery field will store, when its owner sets no limit.
+	 *
+	 * High enough that a gallery built in the WordPress admin is not made
+	 * unsaveable the first time somebody reorders it here, and the most any
+	 * list of ids from a request is read to.
 	 */
-	private const MAX_GALLERY = 30;
+	private const MAX_GALLERY = 100;
 
 	/**
 	 * Image library, for checking attachment ids.
@@ -145,7 +149,7 @@ final class FieldSanitizer {
 				return $id > 0 ? $id : '';
 
 			case 'gallery':
-				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, self::MAX_GALLERY );
+				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, $this->gallery_limit( $rules ) );
 
 			default:
 				$text = $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
@@ -174,6 +178,18 @@ final class FieldSanitizer {
 		$type  = $field->type();
 		$rules = (array) $field->get( 'validation', array() );
 		$empty = $this->is_empty( $value ) || $this->is_no_file( $type, $value );
+
+		/*
+		 * A gallery with a smallest size is checked even when empty, as ACF
+		 * checks it: emptying it is one of the ways to fall below it.
+		 */
+		if ( 'gallery' === $type && isset( $rules['minItems'] ) && is_array( $value ) && count( $value ) < (int) $rules['minItems'] ) {
+			return sprintf(
+				/* translators: %s: the smallest number of photos allowed. */
+				_n( 'Please choose at least %s photo.', 'Please choose at least %s photos.', (int) $rules['minItems'], 'kanzoo-store-manager' ),
+				number_format_i18n( (int) $rules['minItems'] )
+			);
+		}
 
 		if ( $field->is_required() && $empty ) {
 			return __( 'Please fill this in.', 'kanzoo-store-manager' );
@@ -283,11 +299,11 @@ final class FieldSanitizer {
 					return __( 'Please choose photos from your library.', 'kanzoo-store-manager' );
 				}
 
-				if ( count( $value ) > self::MAX_GALLERY ) {
+				if ( count( $value ) > $this->gallery_limit( $rules ) ) {
 					return sprintf(
 						/* translators: %s: the largest number of photos allowed. */
 						__( 'This field holds at most %s photos.', 'kanzoo-store-manager' ),
-						number_format_i18n( self::MAX_GALLERY )
+						number_format_i18n( $this->gallery_limit( $rules ) )
 					);
 				}
 
@@ -313,6 +329,17 @@ final class FieldSanitizer {
 		}
 
 		return '';
+	}
+
+	/**
+	 * The most photos a gallery may hold: its owner's limit, within ours.
+	 *
+	 * @param array<string, mixed> $rules Validation rules.
+	 */
+	private function gallery_limit( array $rules ): int {
+		$limit = isset( $rules['maxItems'] ) ? (int) $rules['maxItems'] : 0;
+
+		return $limit > 0 ? min( $limit, self::MAX_GALLERY ) : self::MAX_GALLERY;
 	}
 
 	/**

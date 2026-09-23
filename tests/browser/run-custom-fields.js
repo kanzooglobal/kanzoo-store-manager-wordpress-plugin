@@ -252,6 +252,54 @@ const fail = (m) => results.push(['FAIL', m]);
   'finish' in newFields && !('mystery' in newFields)
     ? pass('a new product never sends a field the screen could not draw') : fail('create sent ' + JSON.stringify(Object.keys(newFields)));
 
+  // ---- A gallery can be put in order, and says when a photo has gone ----
+  const library = (await (await page.request.get(API + 'media?per_page=24')).json()).data;
+  const byId = (id) => library.find((photo) => photo.id === id);
+  await install({
+    fields: [{ key: 'process', label: 'How it is made', type: 'gallery' }],
+    values: { 100: { process: [900, 901, 999] } },
+    media: { 100: { process: [byId(900), byId(901), { id: 999, missing: true }] } },
+  });
+
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-cf-process', { timeout: 6000 });
+  const tiles = page.locator('#kzsm-cf-process .kzsm-photo-grid__item');
+
+  (await tiles.count()) === 3 && (await tiles.nth(2).textContent()).includes('no longer in your library')
+    ? pass('a photo the library no longer has keeps its place, and says it has gone') : fail(`tiles=${await tiles.count()}`);
+  const galleryButton = (label) => page.locator(`#kzsm-cf-process button[aria-label="${label}"]`);
+  const pressIfThere = async (label) => { if (await galleryButton(label).count()) await galleryButton(label).click(); };
+  (await galleryButton('Move photo 1 earlier').count()) && (await galleryButton('Move photo 3 later').count())
+    && (await galleryButton('Move photo 1 earlier').isDisabled()) && (await galleryButton('Move photo 3 later').isDisabled())
+    ? pass('the first photo cannot move earlier, nor the last later') : fail('the end photos could still move outwards');
+
+  await pressIfThere('Move photo 2 earlier');
+  let galleryWrites = capture(/products\/100$/);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+  galleryWrites.stop();
+  JSON.stringify(((galleryWrites.bodies[0] || {}).customFields || {}).process) === JSON.stringify([901, 900, 999])
+    ? pass('moving a photo earlier changes the order that is saved, keeping the missing one') : fail('gallery sent ' + JSON.stringify(galleryWrites.bodies));
+  const galleryError = await page.$eval('#kzsm-cf-process', (node) => {
+    const error = node.querySelector('.kzsm-error');
+    return error && !error.hidden ? error.textContent.trim() : '';
+  });
+  galleryError.includes('no longer in your library') ? pass('saving with a missing photo explains what to do on the field') : fail('field error was ' + JSON.stringify(galleryError));
+
+  await pressIfThere('Remove photo 3');
+  galleryWrites = capture(/products\/100$/);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+  galleryWrites.stop();
+  JSON.stringify(((galleryWrites.bodies[0] || {}).customFields || {}).process) === JSON.stringify([901, 900])
+    && (await page.textContent('.kzsm-savebar__state')).includes('All changes saved')
+    ? pass('once the missing photo is removed, the new order saves') : fail('gallery sent ' + JSON.stringify(galleryWrites.bodies));
+
+  // The product's own gallery uses the same counted labels.
+  const ownLabels = await page.$$eval('.kzsm-editor__side .kzsm-photo-grid button[aria-label]', (nodes) => nodes.map((node) => node.getAttribute('aria-label')));
+  ownLabels.length > 0 && ownLabels.every((label) => !label.includes('%')) && ownLabels.includes('Move photo 1 later')
+    ? pass('photo buttons say which photo they move') : fail('labels were ' + JSON.stringify(ownLabels));
+
   return finish();
 
   async function finish() {

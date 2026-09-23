@@ -124,6 +124,49 @@ final class FieldSanitizerTest extends TestCase {
 	}
 
 	/**
+	 * A gallery built elsewhere is not refused for being larger than thirty.
+	 *
+	 * The cap used to be thirty whatever the field allowed, so an ACF gallery
+	 * of forty photos became unsaveable the first time anybody reordered it
+	 * here.
+	 */
+	public function test_a_large_gallery_can_still_be_saved(): void {
+		$field = $this->field( 'gallery' );
+		$ids   = range( 1, 40 );
+
+		WC_Test_State::$attachments = array_fill_keys( $ids, 'image/jpeg' );
+
+		$this->assertSame( '', $this->sanitizer->validate( $field, $ids ) );
+		$this->assertSame( $ids, $this->sanitizer->sanitize( $field, $ids ) );
+	}
+
+	/**
+	 * A gallery's own smallest and largest sizes are kept to.
+	 *
+	 * The smallest applies to an empty gallery too, as ACF applies it:
+	 * emptying a gallery is one way to fall below it.
+	 */
+	public function test_a_gallery_keeps_to_its_own_limits(): void {
+		$field = $this->field(
+			'gallery',
+			array(
+				'validation' => array(
+					'minItems' => 2,
+					'maxItems' => 3,
+				),
+			)
+		);
+
+		WC_Test_State::$attachments = array_fill_keys( range( 1, 5 ), 'image/jpeg' );
+
+		$this->assertSame( 'Please choose at least 2 photos.', $this->sanitizer->validate( $field, array( 1 ) ) );
+		$this->assertSame( 'Please choose at least 2 photos.', $this->sanitizer->validate( $field, array() ) );
+		$this->assertSame( '', $this->sanitizer->validate( $field, array( 1, 2 ) ) );
+		$this->assertSame( 'This field holds at most 3 photos.', $this->sanitizer->validate( $field, array( 1, 2, 3, 4 ) ) );
+		$this->assertSame( array( 1, 2, 3 ), $this->sanitizer->sanitize( $field, array( 1, 2, 3, 4 ) ) );
+	}
+
+	/**
 	 * An extra field an administrator made as long text stays plain text.
 	 *
 	 * Only a provider that stores markup asks for it to be kept.

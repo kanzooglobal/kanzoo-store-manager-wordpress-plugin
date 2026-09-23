@@ -462,6 +462,12 @@ final class FieldValues {
 	/**
 	 * The rendered records for any image or gallery fields an object holds.
 	 *
+	 * Every stored id gets a record, in order. One the library can no longer
+	 * show — deleted, or not an image — gets a record saying so rather than
+	 * none: the editor re-sends a gallery from its records, so an id left out
+	 * here was silently dropped from the gallery the next time anybody
+	 * changed it. Shown, it can be seen, and removed on purpose.
+	 *
 	 * @param array<string, mixed>             $values      Presented values.
 	 * @param array<int, array<string, mixed>> $definitions Field definitions as arrays.
 	 *
@@ -479,12 +485,26 @@ final class FieldValues {
 			}
 
 			if ( 'image' === $type ) {
-				$media[ $key ] = $this->media->item( (int) $values[ $key ] );
+				$media[ $key ] = (int) $values[ $key ] > 0 ? $this->image_or_gap( (int) $values[ $key ] ) : null;
 			} elseif ( 'gallery' === $type ) {
-				$media[ $key ] = $this->media->items( (array) $values[ $key ] );
+				$media[ $key ] = array_map( array( $this, 'image_or_gap' ), array_map( 'intval', (array) $values[ $key ] ) );
 			}
 		}
 
 		return $media;
+	}
+
+	/**
+	 * An image's record, or one saying the image cannot be shown.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function image_or_gap( int $attachment_id ): array {
+		return $this->media->item( $attachment_id ) ?? array(
+			'id'      => $attachment_id,
+			'missing' => true,
+		);
 	}
 }

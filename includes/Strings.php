@@ -227,6 +227,7 @@ final class Strings {
 			'searchPhotosPlaceholder'     => __( 'Search by name…', 'kanzoo-store-manager' ),
 			'useSelected'                 => __( 'Use these', 'kanzoo-store-manager' ),
 			'imageMissing'                => __( 'Preview unavailable', 'kanzoo-store-manager' ),
+			'photoNoLongerAvailable'      => __( 'This photo is no longer in your library. Remove it to save changes here.', 'kanzoo-store-manager' ),
 			'noPhotosYet'                 => __( 'No photos yet', 'kanzoo-store-manager' ),
 			'noPhotosYetText'             => __( 'Upload a photo and it will be here whenever you need it.', 'kanzoo-store-manager' ),
 			'noPhotosMatch'               => __( 'Nothing matches that search', 'kanzoo-store-manager' ),

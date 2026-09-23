@@ -664,6 +664,38 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * A gallery's smallest and largest sizes carry across from ACF.
+	 */
+	public function test_a_gallery_carries_its_limits_across(): void {
+		$this->group_of(
+			array(
+				$this->field(
+					'gallery',
+					array(
+						'min' => 2,
+						'max' => 6,
+					),
+					'process'
+				),
+				$this->field(
+					'gallery',
+					array(
+						'min' => '',
+						'max' => 0,
+					),
+					'extras'
+				),
+			)
+		);
+
+		list( $limited, $open ) = ( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( 2, $limited->get( 'validation' )['minItems'] );
+		$this->assertSame( 6, $limited->get( 'validation' )['maxItems'] );
+		$this->assertSame( array(), $open->get( 'validation' ), 'No limit set in ACF means none here.' );
+	}
+
+	/**
 	 * A new product is offered the fields it will have once it exists.
 	 *
 	 * ACF resolves groups from the object, and a product being created has no
