@@ -413,6 +413,29 @@ final class ProductWriterTest extends TestCase {
 	}
 
 	/**
+	 * The version a save hands back lets the same screen save again.
+	 *
+	 * The data store writes a save's modified time to the database and not
+	 * to the object it saved, so the product is read back before its version
+	 * is taken. Taken from the object that was saved, it would describe the
+	 * product as it was loaded, and a second stock count from the same screen
+	 * would be refused as somebody else's change.
+	 */
+	public function test_the_version_a_save_hands_back_lets_the_next_stock_save_through(): void {
+		$product = $this->existing_product();
+		$saved   = $this->writer->update( $product, array( 'stockQuantity' => '10' ), ProductPresenter::version_token( $product ) );
+
+		$this->assertInstanceOf( WC_Product::class, $saved );
+
+		// Taken as the reply is built, before anything reads the product again.
+		$version = ProductPresenter::version_token( $saved );
+		$next    = $this->writer->update( wc_get_product( 42 ), array( 'stockQuantity' => '14' ), $version );
+
+		$this->assertInstanceOf( WC_Product::class, $next, 'Nobody else changed the product between the two saves.' );
+		$this->assertSame( 14, $next->get( 'stock_quantity' ) );
+	}
+
+	/**
 	 * A token from a screen opened before tokens carried their third part is
 	 * compared as it was then.
 	 */

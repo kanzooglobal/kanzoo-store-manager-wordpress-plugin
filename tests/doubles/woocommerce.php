@@ -128,6 +128,18 @@ final class WC_Test_State { // phpcs:ignore
 	public static int $clock = 1750000000;
 
 	/**
+	 * The modified time each saved product or variation has in the store,
+	 * in seconds, by id.
+	 *
+	 * The data store writes `post_modified` to the database and never to the
+	 * object it saved, which keeps the time it was loaded with. So the time
+	 * is kept here, and an object takes it only when it is read again.
+	 *
+	 * @var array<int, int>
+	 */
+	public static array $modified = array();
+
+	/**
 	 * How the next product save fails, if it does: `data` throws the
 	 * exception WooCommerce raises for a bad value, `zero` returns no id, and
 	 * `throw` raises something unexpected.
@@ -154,6 +166,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$refuse_meta   = array();
 		self::$next_id     = 1000;
 		self::$clock       = 1750000000;
+		self::$modified    = array();
 		self::$fail_save   = '';
 		self::$options    = array(
 			'woocommerce_notify_low_stock_amount' => 2,
@@ -192,6 +205,17 @@ final class WC_Test_State { // phpcs:ignore
 
 		if ( $product instanceof WC_Product_Variation ) {
 			WC_Product_Variable::sync( (int) $product->get( 'parent_id' ) );
+		}
+
+		/*
+		 * The sale is somebody else's request. What the test holds afterwards
+		 * stands for the product as the next request loads it, so it is read
+		 * again, which is what gives it the time the sale's save stored.
+		 */
+		wc_get_product( $holder->get_id() );
+
+		if ( $product instanceof WC_Product_Variation ) {
+			wc_get_product( (int) $product->get( 'parent_id' ) );
 		}
 	}
 
@@ -555,12 +579,16 @@ if ( ! class_exists( 'WC_Product' ) ) {
 				}
 			}
 
-			// The data store writes post_modified on every save, whatever changed.
-			$this->props['date_modified'] = new WC_DateTime( '@' . ++WC_Test_State::$clock );
-
 			if ( ! $this->id ) {
 				$this->id = WC_Test_State::$next_id++;
 			}
+
+			/*
+			 * The data store writes post_modified on every save, whatever
+			 * changed, but to the database only: this object keeps the time
+			 * it was loaded with until it is read again.
+			 */
+			WC_Test_State::$modified[ $this->id ] = ++WC_Test_State::$clock;
 
 			if ( '' !== (string) $this->props['sku'] ) {
 				WC_Test_State::$skus[ (string) $this->props['sku'] ] = $this->id;
@@ -854,7 +882,17 @@ if ( ! function_exists( 'wc_get_product' ) ) {
 	 * @return WC_Product|false
 	 */
 	function wc_get_product( $id = 0 ) {
-		return WC_Test_State::$products[ (int) $id ] ?? false;
+		$product = WC_Test_State::$products[ (int) $id ] ?? false;
+
+		/*
+		 * Loading reads the modified time from the database. The double keeps
+		 * one object per id, so reading it again brings that object up to date.
+		 */
+		if ( $product instanceof WC_Product && isset( WC_Test_State::$modified[ (int) $id ] ) ) {
+			$product->seed( 'date_modified', new WC_DateTime( '@' . WC_Test_State::$modified[ (int) $id ] ) );
+		}
+
+		return $product;
 	}
 }
 
