@@ -147,24 +147,75 @@ removes store data.
 ### Extra fields
 
 Your team can edit the standard WooCommerce fields on a product without any
-setup. Anything beyond those — a material, a batch number, a maker's name — you
-name here first: a storage name, a label your team will see, and the kind of
-value it holds.
+setup. Anything beyond those — a material, a batch number, a maker's name —
+comes from one of two places, and either way nothing reaches your team until
+you have said it should.
 
-That list is the only extra information the portal will ever show or save. It is
-deliberate rather than automatic. A product on a working store carries dozens of
-hidden values belonging to WooCommerce, your theme and every plugin you have
-installed. Most of them are internal bookkeeping, and several hold structure that
-a simple text box cannot represent, so offering them all for editing would give
-your team an easy way to break the store without meaning to. Names belonging to
-WordPress or WooCommerce are refused outright.
+#### Fields from Advanced Custom Fields
 
-If you use **Advanced Custom Fields**, you do not need to add anything here. Any
-field group you have attached to products appears in the portal automatically,
-grouped under the name you gave it, and is read and written through ACF itself.
-Field types that cannot be edited safely from a simple form — repeaters,
-flexible content, relationships and the like — are left out rather than shown
-half-working. Your team edits those in wp-admin, or not at all.
+If you use **Advanced Custom Fields**, this tab lists every field group attached
+to products or variations, with every field in it. **None of them is shown in
+Store Manager until you switch it on here.**
+
+That is deliberate. A field being attached to products only says that somebody
+wanted it stored on a product. It does not say your shop floor should edit it: a
+wholesale cost, a supplier's reference, a code a feed plugin keeps in sync and
+an internal note all live on products too. Only you can tell those apart from a
+care instruction or a country of origin, so the portal asks.
+
+For each field you can choose:
+
+- **Show** — whether your team sees and edits it at all.
+- **Label your team sees** — leave it empty to use the label from ACF.
+- **Section** — its own ACF group (the default), or the portal's *Product
+  Details* or *Additional Information* section.
+- **Order** — leave it empty to keep ACF's order.
+- **Read-only** — shown, but not editable. A field ACF itself makes read-only
+  stays read-only whatever you choose here.
+
+*Switch on every field in this group* and *Switch them all off* change the
+boxes in one group at once; nothing is saved until you press Save Changes.
+
+A field nobody has reviewed yet is marked **New**, and the dashboard, the
+Plugins screen and this settings page say how many are waiting. That is how a
+field a developer adds next month gets noticed, instead of either appearing in
+front of your team unannounced or silently never appearing.
+
+Your choices are stored against each field's ACF key, not its name or label, so
+renaming a field in ACF keeps your choice. A new field that takes over an old
+field's name does not inherit it.
+
+Some kinds of ACF field are never offered, and the table says why next to each:
+
+- **Password** fields are never shown to anybody in the portal.
+- **Repeater, flexible content, group, clone, link and map** fields hold several
+  values arranged together, which a form cannot show without risking what is
+  stored.
+- **Relationship, post object, page link, taxonomy and user** fields point at
+  other content on your site.
+
+Those fields are left exactly as they are and stay editable in the WordPress
+admin.
+
+**Upgrading from 1.1.** Up to 1.1, every ACF field the portal could show
+appeared automatically. From 1.2 nothing does until it is approved, so after
+updating, your team will see no ACF fields until you have reviewed this tab.
+Most stores can use *Switch on every field in this group* and then untick the
+few that are internal.
+
+#### Fields you add by hand
+
+For information stored outside ACF, add a row with a storage name, the label
+your team will see and the kind of value it holds. That list is the only other
+extra information the portal will ever show or save. A product on a working
+store carries dozens of hidden values belonging to WooCommerce, your theme and
+every plugin you have installed, and offering them all would give your team an
+easy way to break the store without meaning to.
+
+Names that belong to WordPress or WooCommerce are refused, and so is any name
+starting with an underscore: that is where WooCommerce keeps the product itself
+— its price, code and stock — and a field written by name would go around
+WooCommerce and leave its records describing a product that no longer exists.
 
 ### Diagnostics
 
@@ -185,6 +236,25 @@ bottom when you need to send it to a developer.
 
 **Products.** See the whole catalogue with search, filters and sorting; add a
 product; edit one; duplicate one; move one to the trash.
+
+A new product is one of two kinds, chosen when it is added: a **simple
+product**, with one price and one stock level, or a **product with variations**,
+which comes in options such as size or colour, each with its own price, stock
+and code. The kind is fixed once the product exists; editing a product never
+changes what kind it is, and neither does anything else in the portal.
+
+A product with variations is set up in three short steps, and the portal walks
+through them in order. Saving the basics stores it as a draft and goes straight
+to its **option sets** — Size: Small, Medium, Large, say. Those are then used
+to **create the variations**, one for each combination, and each variation is
+given its price and stock. The product stays a draft throughout and is
+published from its own page once it is ready; until it has at least one
+variation it says plainly that customers cannot buy it yet.
+
+Only simple products can be duplicated here. A copy made by the portal carries
+what the portal edits, which for a simple product is the product, but for one
+with variations would be a shell with none of them. Other kinds of product are
+copied in wp-admin.
 
 Several at once, too. Ticking products on the list brings up a bar that can move
 all of them to Published, Draft or Pending review, or move them to the trash.
@@ -211,6 +281,42 @@ description untouched, byte for byte. It does not touch anything else on the pro
 and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
+
+Some things follow from that and are worth knowing before you see them:
+
+- **Saving is all or nothing.** Everything on the form is checked before
+  anything is stored, and every problem is shown at once, next to the field it
+  belongs to. If any part of a save cannot be completed — an extra field that
+  another plugin refuses to store, say — none of it is kept: an edit leaves the
+  product exactly as it was, and a new product is not left half made. A new
+  product that is being published is held as a draft until every part of it has
+  been saved, so it is never on sale unfinished. The bar at the foot of the
+  editor says *Saving…* while it works and *Not saved* if it could not, and what
+  was typed stays on the form to try again.
+- **A product with variations** has no price of its own; its price and its
+  availability come from its variations, so the product page does not offer
+  them, and nothing else in the portal will store one on it either.
+- **Products another plugin looks after** — subscriptions, bookings, bundles
+  and so on — keep the parts that plugin owns untouched. The portal edits what
+  every product has (name, descriptions, categories, tags, photos, status) and
+  leaves the rest alone. A subscription with variations follows the rules of a
+  product with variations, but its variations are changed in the subscription
+  plugin's own screens: each carries a renewal price and schedule this portal
+  does not show, and a price changed here without them would leave the two
+  disagreeing. If the plugin behind a product happens to be switched off, the
+  portal refuses to save the product at all, option sets included, rather than
+  risk turning it into an ordinary one.
+- **Products in the trash** are not listed and cannot be opened or changed from
+  the portal. Restore one in wp-admin; WordPress's own restore also brings a
+  product's variations back out of the trash with it.
+- **A new product with no category** is filed under your store's default
+  category. That is WooCommerce's own behaviour, not the portal's.
+- **Turning off "count stock for this product"** clears the stored quantity.
+  Again, WooCommerce's behaviour; the portal says so on the screen.
+- **If two people edit the same product**, the second one to save is told rather
+  than silently overwriting the first. The same goes for a product's option
+  sets: a screen opened before somebody else added one cannot remove it by
+  saving.
 
 **Spreadsheets.** Export and Import sit with the filters on the products list.
 Export writes a CSV of whatever the list is currently showing — filter to drafts
@@ -249,9 +355,6 @@ case, so SUMMER20 becomes summer20 — customers can still type it either way, a
 the editor shows what was actually stored. And two coupons cannot share a code:
 WooCommerce would keep only the newer one working and say nothing, so the portal
 refuses the duplicate instead.
-
-Product and category restrictions are set in wp-admin. The portal shows
-everything else and leaves those exactly as they were.
 
 **Orders.** The list shows who ordered, when, how much and where it has got to,
 with search and filters by status and date. Opening one shows what was bought,
@@ -358,23 +461,6 @@ Three things are worth knowing:
 Seeing any of this needs the WooCommerce reports permission, which the Store
 Manager role has. Take it away, or switch the Reports section off, and both this
 screen and the sales panel on the dashboard disappear together.
-
-Some things follow from that and are worth knowing before you see them:
-
-- **Products with options** (variable products) open with an explanation that
-  their prices and stock belong to each option, so those sections are not shown.
-  Everything else about the product still edits and saves normally.
-- **Products another plugin looks after** — subscriptions, bookings, and so on —
-  behave the same way. If that plugin happens to be switched off at the moment,
-  the portal refuses to save the product at all rather than risk converting it
-  into an ordinary one.
-- **A new product with no category** is filed under your store's default
-  category. That is WooCommerce's own behaviour, not the portal's.
-- **Turning off "count stock for this product"** clears the stored quantity.
-  Again, WooCommerce's behaviour; the portal says so on the screen.
-- **If two people edit the same product**, the second one to save is told rather
-  than silently overwriting the first. The same protection covers stock sold
-  through your storefront while somebody had the product open.
 
 **Help.** If you have filled in the support link, it appears in their account
 menu, on the page they see if something fails to load, and on the screen

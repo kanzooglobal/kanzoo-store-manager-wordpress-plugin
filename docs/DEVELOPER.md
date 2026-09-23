@@ -291,11 +291,13 @@ public function save_value( int $object_id, FieldDefinition $field, $value );
 Two invariants are enforced and are not negotiable:
 
 1. **Allow-list only.** A field is editable because it was registered or
-   approved, never because it exists. `ReservedKeys` additionally refuses
-   WordPress and WooCommerce internals (`_edit_lock`, `_edit_last`,
-   `_thumbnail_id`, `_product_version`, `_wp_old_slug`, `_wp_attachment*`,
-   `_transient_*`, `_product_attributes`, `total_sales` and others) even if
-   something tries to register them.
+   approved, never because it exists. `ReservedKeys` additionally refuses every
+   key that starts with an underscore — WordPress's own convention for data no
+   person should edit, and where WooCommerce keeps `_price`, `_sku`, `_stock`,
+   `_stock_status` and the rest of a product's core data — plus a short list of
+   public internals such as `total_sales`, even if something tries to register
+   them. Writing `_price` with `update_post_meta()` would bypass WooCommerce's
+   product object and its lookup tables, so no configuration can reach it.
 2. **Partial updates.** A save applies only the keys present in the request.
    Absent keys are never cleared, which is what protects unknown third-party
    metadata.
@@ -335,6 +337,35 @@ Supported types today: `text`, `textarea`, `number`, `email`, `url`, `select`,
 type is refused rather than rendered approximately, because a half-rendered
 field that saves an empty value destroys data.
 
+#### Fields a provider finds for itself need approving
+
+A provider that *discovers* fields — reads them from another plugin's
+configuration rather than being told them — implements
+`DiscoversFieldsInterface`:
+
+```php
+interface DiscoversFieldsInterface extends ProductFieldProviderInterface {
+	public function discover(): array; // groups => fields, with support and reasons
+}
+```
+
+Every field such a provider returns passes through `FieldApprovals` in
+`FieldRegistry::definitions()` before anything else sees it. A field is offered
+only when an administrator has ticked it on Settings → Extra fields; the
+approval is keyed `provider:field_key` (for ACF, the field's `field_…` key,
+which survives renaming) and stored in the `field_approvals` setting. An
+approval can relabel a field, move it to another section, reorder it and make
+it read-only. It cannot widen anything: it cannot make a read-only field
+writable, change a field's type or storage, or approve a type the provider
+reports as unsupported.
+
+This is the layer that stops a field group added to products next month from
+appearing in the portal by itself. A field registered in code through
+`kanzoo_store_manager_product_fields` with the `meta` provider does not need
+approving: writing the code is the approval. A field that names a provider
+which is not loaded is treated as needing approval, so it cannot slip past by
+naming a provider that has gone away.
+
 ### The approved-meta provider
 
 `Fields/Providers/MetaFieldProvider` serves the fields an administrator added by
@@ -357,25 +388,41 @@ everything else on the site.
 meta table. ACF stores a value in one row and a pointer to the field's key in
 another, and a value written without its pointer is invisible to ACF afterwards:
 `update_field()` keeps the pair consistent and `update_post_meta()` does not. It
-therefore writes **by field key**, never by name.
+therefore writes **by field key**, never by name, and reads each value back after
+writing it: `update_field()` returns false both for a failure and for a value
+that did not change, so the read-back is the only reliable answer.
 
-Groups are discovered with `acf_get_field_groups()` and fields with
-`acf_get_fields()`, asked about the product itself where one exists and about the
-post type where it does not, which is how ACF's own editor resolves groups for a
-new post. Each group becomes a section in the editor, named after the group.
+**Nothing is offered until it is approved.** The provider implements
+`DiscoversFieldsInterface`, so every ACF field goes through the approval layer
+above. An existing 1.1 site upgrading to 1.2 therefore stops showing its ACF
+fields in the portal until an administrator ticks them; the settings screen and
+an admin notice both say so. That is deliberate: 1.1 exposed every supported
+field of every group bound to products, including ones added later by other
+plugins.
 
-Only the types it can faithfully round-trip are offered: text, textarea, number,
-range, email, url, password, wysiwyg, select, radio, button group, checkbox,
-true/false, the two date pickers, image, gallery and file. A repeater, flexible
+**Discovery** lists every field group that could apply to a product or a
+variation: groups located by post type, by product category, tag or attribute,
+by a particular product, or by any rule whose parameter starts with `product`
+or `woo`. Only the `==` operator counts as targeting; a group shown on
+"everything except products" is not a product group. For a given product, the
+fields actually offered are still those ACF itself resolves for that product
+with `acf_get_field_groups( array( 'post_id' => … ) )`, so an approved field
+never appears on a product ACF would not show it on.
+
+**Types.** The list of ACF types offered, and how each is stored, is in the
+support matrix in `docs/ACF-SUPPORT.md`. Two rules shape it. A type the portal
+cannot hand back exactly as ACF stored it is not offered: a repeater, flexible
 content area, relationship, post object, taxonomy field, group or clone holds
-structure a flat control cannot represent, so it is left out entirely. A store
-manager edits those nowhere rather than editing them wrongly here — which is
-what the provider contract means by "a provider that cannot write a field safely
-must report it as read-only rather than guessing".
+structure a flat control cannot represent. And `password` is never offered at
+all, whatever its settings: a password field holds a secret, and a store manager
+screen is not a place to show or change one. Tabs, messages and accordions are
+layout, not values, and are skipped without comment. Everything else that is not
+offered is listed on the approval screen with the reason, so an administrator
+can see why a field is missing rather than wonder.
 
 `Diagnostics/SiteInspector` reports the ACF groups bound to products and
 variations, with each field's key, name, type and whether the editor supports
-it, so an administrator can see what the portal will and will not offer.
+it.
 
 ### How a value gets in and out
 
@@ -394,6 +441,25 @@ Validation runs over every submitted field before any of them is stored. A save
 that wrote three fields and then failed on the fourth would leave the product in
 a state the person never asked for and cannot see from the screen that reported
 the error.
+
+Storing is all or nothing as well. `FieldValues::save()` records each field's
+current value before writing it, and if a later field fails, or throws, it puts
+back every field it had already written and reports the failure. The same undo
+list is handed back to the controller, which uses it when the product's own save
+fails after the custom fields were stored (see "One save, checked whole" below).
+
+Everything here fails closed. A provider or filter that throws while fields are
+being checked refuses the save with a 500 rather than letting it through
+unchecked. The technical detail goes to the WooCommerce log, never to the
+response.
+
+Reading fields back for a response is the one place that fails open, because by
+then the save has happened. `FieldResponse::for_object()` builds the custom-field
+part of every product and variation response. If reading throws, it leaves the
+fields out and sets `customFieldsUnavailable`, and the editor shows a short
+notice. A fatal error at that point would report a save that succeeded as a
+failure, and a retried create would make a second product. Leaving the fields
+out cannot cause a write: the editor only sends fields it was given.
 
 ### Coupons, and the code that is not unique
 
@@ -833,6 +899,85 @@ token made only of the modified time would not notice, and an absolute quantity
 from a form opened ten minutes ago would be written straight over real sales.
 Guard: the token is `modifiedTimestamp:stockQuantity`. A change to the stock
 half only blocks the save when the request actually touches stock.
+
+### The kind of product
+
+A product's type is chosen once, when it is created, and never again.
+`ProductWriter::create()` reads `type` from the request itself — it is not in
+`MANAGED`, so no update, duplicate or import can see it — and accepts only
+`ProductTypes::CREATABLE`: `simple` and `variable`. Anything else, including a
+type that is not a string, is refused with a field error rather than quietly
+becoming a simple product. Grouped, external and other plugins' types are not
+creatable here, because each has parts of its own (child products, an outbound
+link, a schedule) that this editor does not draw, and a product created without
+them is one nobody can finish.
+
+`modules/Products/ProductTypes.php` is the one list of what each type owns: the
+pricing fields, the stock fields, the availability select and the inventory
+fields (SKU, sold individually). The editor reads it, through the `supports`
+flags on a product and `typeParts` in the options payload, to decide what to
+draw and which fields a new product sends; the writer reads it to refuse any
+field the type does not own, with a message saying where that value lives. So a
+spreadsheet row cannot put a price on a product with variations any more than
+the editor can. A type another plugin builds on one of WooCommerce's — a
+variable subscription extends `WC_Product_Variable` — is answered for as the
+type it extends (`ProductTypes::base_type()`).
+
+The variation routes serve plain `variable` products only. A type built on them
+keeps settings of its own on each variation (a renewal price, a schedule) that
+this screen does not know, so its variations are refused with
+`kzsm_variations_elsewhere` rather than edited half way. Only simple products
+can be duplicated: a copy made here carries what the portal edits, which for a
+product with variations would be a shell with none of them.
+
+### One save, checked whole
+
+A create or update is checked in full before anything is written: the product's
+own fields (`ProductWriter::check()`) and its custom fields
+(`FieldValues::validate()`) together, so the person sees every problem at once.
+A refusal is a 422 `kzsm_invalid_product` whose data carries both maps:
+
+```json
+{
+  "code": "kzsm_invalid_product",
+  "message": "Please check the highlighted fields and try again.",
+  "data": {
+    "status": 422,
+    "fields": { "regularPrice": "…" },
+    "customFields": { "batch": "…" }
+  }
+}
+```
+
+A stale version is a 409 `kzsm_product_conflict` and is checked before
+anything else, including a save that changes only custom fields.
+
+Then, for a **create**: the product is stored — as a draft if it has custom
+fields and was asked to be published, so a half-finished product is never on
+sale — then its custom fields, all or nothing, then its requested status. If
+the custom fields fail, the product created a moment earlier is deleted again
+and the answer is 500 `kzsm_product_not_created`, "Nothing was saved". If even
+the delete fails, it is kept as a draft and the answer is
+`kzsm_product_kept_as_draft` with `productId`, and the editor opens that draft
+rather than leaving a form that would create a second one.
+
+For an **update**, the custom fields are written first, because they are the
+part that can be undone: a product save fires every plugin's hooks and cannot
+be taken back, a field value can. If the product then fails to save, the custom
+fields are put back. The answer is either the saved product or an error, and
+the error means nothing changed: `kzsm_product_not_saved` for custom fields that
+could not be stored. Tags a failed save had created are removed again.
+Variations follow the same order, with `kzsm_variation_not_created` and
+`kzsm_variation_not_saved`.
+
+An option-set save carries a version too, a fingerprint of the stored option
+sets from `AttributePresenter::version()`. The list replaces what is stored, so
+a list read before somebody else added a set would delete it; a mismatch is
+refused with 409 `kzsm_attributes_conflict`.
+
+Trashed products are not found by any of these routes. WordPress would let a
+save publish one straight out of the trash, skipping `wp_untrash_post()`, which
+is what restores a product's variations with it.
 
 ### Partial updates
 
