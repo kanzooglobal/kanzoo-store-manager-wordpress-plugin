@@ -177,6 +177,61 @@ jobs:
           path: tests/browser/*.png
           if-no-files-found: ignore
 
+  integration:
+    name: WordPress ${{ matrix.wp }}, WooCommerce ${{ matrix.wc }}, HPOS ${{ matrix.hpos }}, PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+
+    # Real WordPress, WooCommerce and ACF on SQLite, with the plugin installed
+    # from the archive a store owner uploads. See tests/integration/README.md.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.3', browser: '1' }
+          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'off', php: '8.3', browser: '' }
+          - { wp: '6.6.2', wc: '9.3.3', acf: '6.3.6', hpos: 'on', php: '7.4', browser: '' }
+          - { wp: '6.6.2', wc: '9.3.3', acf: '6.3.6', hpos: 'off', php: '7.4', browser: '' }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: sqlite3, pdo_sqlite, gd, curl, zip
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        if: matrix.browser
+        with:
+          node-version: '20'
+
+      - name: Install the browser
+        if: matrix.browser
+        working-directory: tests/browser
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Build a store and run the suites on it
+        env:
+          WP_VERSION: ${{ matrix.wp }}
+          WC_VERSION: ${{ matrix.wc }}
+          ACF_VERSION: ${{ matrix.acf }}
+          HPOS: ${{ matrix.hpos }}
+          KZSM_IT_BROWSER: ${{ matrix.browser }}
+          KZSM_IT_SHOTS: ${{ github.workspace }}/integration-screens
+        run: tests/integration/run.sh
+
+      - name: Keep the screens
+        if: always() && matrix.browser
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-screens
+          path: integration-screens
+          if-no-files-found: ignore
+
   package:
     name: Installable archive
     runs-on: ubuntu-latest

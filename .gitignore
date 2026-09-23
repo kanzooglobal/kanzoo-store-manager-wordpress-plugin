@@ -23,3 +23,6 @@ Thumbs.db
 /build/
 /dist/
 *.zip
+
+# Disposable WordPress sites for the integration tests
+/tests/integration/.cache/
