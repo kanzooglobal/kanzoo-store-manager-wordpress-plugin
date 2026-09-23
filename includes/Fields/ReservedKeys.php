@@ -90,12 +90,18 @@ final class ReservedKeys {
 		 * them by name goes around WooCommerce and leaves its lookup tables
 		 * describing a product that no longer exists. The list below it stays,
 		 * for the unprefixed keys that are just as internal.
+		 *
+		 * The list is compared without regard to case. WordPress looks meta
+		 * keys up with `meta_key = %s`, and the usual collation of the meta
+		 * table ignores case, so a field named `Total_Sales` reads and writes
+		 * the row that `total_sales` names.
 		 */
-		$reserved = 0 === strpos( $key, '_' ) || in_array( $key, self::EXACT, true );
+		$lower    = strtolower( $key );
+		$reserved = 0 === strpos( $key, '_' ) || in_array( $lower, self::EXACT, true );
 
 		if ( ! $reserved ) {
 			foreach ( self::PREFIXES as $prefix ) {
-				if ( 0 === strpos( $key, $prefix ) ) {
+				if ( 0 === strpos( $lower, $prefix ) ) {
 					$reserved = true;
 					break;
 				}

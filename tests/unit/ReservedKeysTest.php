@@ -61,6 +61,11 @@ final class ReservedKeysTest extends TestCase {
 			'gallery'           => array( '_product_image_gallery' ),
 			'any underscore'    => array( '_care_instructions' ),
 			'sales total'       => array( 'total_sales' ),
+
+			// Meta keys are looked up without regard to case, so these read
+			// and write the same rows as their lowercase forms.
+			'mixed case'        => array( 'Total_Sales' ),
+			'upper case'        => array( 'TOTAL_SALES' ),
 			'empty'             => array( '' ),
 			'whitespace'        => array( '   ' ),
 		);
