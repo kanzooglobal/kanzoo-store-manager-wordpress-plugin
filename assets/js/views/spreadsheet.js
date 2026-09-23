@@ -51,7 +51,7 @@ export async function exportProducts( context, filters, control ) {
 		toasts.success(
 			meta.truncated
 				? sprintf( strings.exportTruncated, String( data.length ) )
-				: sprintf( strings.exportDone, String( data.length ) )
+				: ( 1 === data.length ? strings.exportDoneOne : sprintf( strings.exportDone, String( data.length ) ) )
 		);
 	} catch ( error ) {
 		toasts.error( ( error && error.message ) || strings.genericError );
@@ -153,7 +153,7 @@ export async function importProducts( context, file, onDone ) {
 			try {
 				const result = await ask( true );
 
-				toasts.success( sprintf( strings.importDone, String( result.willChange ) ) );
+				toasts.success( 1 === Number( result.willChange ) ? strings.importDoneOne : sprintf( strings.importDone, String( result.willChange ) ) );
 
 				// A row refused only now — its stock moved after the preview —
 				// stays on screen with its reason, because closing would leave

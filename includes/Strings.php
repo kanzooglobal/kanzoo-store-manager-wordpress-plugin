@@ -143,13 +143,18 @@ final class Strings {
 			'bulkApply'                   => __( 'Apply', 'kanzoo-store-manager' ),
 			'bulkClearSelection'          => __( 'Clear selection', 'kanzoo-store-manager' ),
 			'bulkStatusTitle'             => __( 'Change these products?', 'kanzoo-store-manager' ),
+			/* translators: %s: the status the product will be moved to. */
+			'bulkStatusTextOne'           => __( '1 product will be moved to %s. Nothing else about it changes.', 'kanzoo-store-manager' ),
 			/* translators: 1: how many products, 2: the status they will be moved to. */
 			'bulkStatusText'              => __( '%1$s products will be moved to %2$s. Nothing else about them changes.', 'kanzoo-store-manager' ),
+			'bulkStatusChangedOne'        => __( '1 product updated.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many products were updated. */
 			'bulkStatusChanged'           => __( '%s products updated.', 'kanzoo-store-manager' ),
 			'bulkTrashTitle'              => __( 'Move these products to trash?', 'kanzoo-store-manager' ),
+			'bulkTrashTextOne'            => __( '1 product will be moved to trash. Customers will no longer see it. You can put it back from the WordPress admin.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many products will be moved to trash. */
 			'bulkTrashText'               => __( '%s products will be moved to trash. Customers will no longer see them. You can put them back from the WordPress admin.', 'kanzoo-store-manager' ),
+			'bulkTrashedOne'              => __( '1 product moved to trash.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many products were moved to trash. */
 			'bulkTrashed'                 => __( '%s products moved to trash.', 'kanzoo-store-manager' ),
 			'bulkPartlyDoneTitle'         => __( 'Some products were not changed', 'kanzoo-store-manager' ),
@@ -168,6 +173,7 @@ final class Strings {
 			// Taking the catalogue out to a spreadsheet, and bringing numbers back.
 			'exportLabel'                 => __( 'Export', 'kanzoo-store-manager' ),
 			'exportFilename'              => __( 'products.csv', 'kanzoo-store-manager' ),
+			'exportDoneOne'               => __( '1 product exported.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many products were written to the file. */
 			'exportDone'                  => __( '%s products exported.', 'kanzoo-store-manager' ),
 			'exportNothing'               => __( 'There is nothing to export with these filters.', 'kanzoo-store-manager' ),
@@ -186,6 +192,7 @@ final class Strings {
 			'importAppliedTitle'          => __( 'Done', 'kanzoo-store-manager' ),
 			/* translators: 1: how many products were changed, 2: how many rows could not be used. */
 			'importAppliedText'           => __( '%1$s products were changed. %2$s of the rows could not be used.', 'kanzoo-store-manager' ),
+			'importDoneOne'               => __( '1 product updated from the spreadsheet.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many products were updated. */
 			'importDone'                  => __( '%s products updated from the spreadsheet.', 'kanzoo-store-manager' ),
 			'importNothingToDoTitle'      => __( 'Nothing to change', 'kanzoo-store-manager' ),
@@ -324,6 +331,7 @@ final class Strings {
 			'noVariationAttributesText'   => __( 'First mark an option set as used for variations, and give it some values.', 'kanzoo-store-manager' ),
 			'createVariations'            => __( 'Create the variations', 'kanzoo-store-manager' ),
 			'createMissingVariations'     => __( 'Create missing variations', 'kanzoo-store-manager' ),
+			'variationsCreatedOne'        => __( '1 variation created.', 'kanzoo-store-manager' ),
 			/* translators: %s: how many variations were created. */
 			'variationsCreated'           => __( '%s variations created.', 'kanzoo-store-manager' ),
 			'variationsAlreadyThere'      => __( 'Every combination already exists.', 'kanzoo-store-manager' ),
@@ -427,6 +435,7 @@ final class Strings {
 			'tooManyMatchesTitle'         => __( 'Showing the first matches only', 'kanzoo-store-manager' ),
 			/* translators: %s: the largest number of matches shown. */
 			'tooManyMatchesText'          => __( 'That search found more than %s orders. Search for something more specific to see them all.', 'kanzoo-store-manager' ),
+			'itemCountOne'                => __( '1 item', 'kanzoo-store-manager' ),
 			/* translators: %s: how many items are on the order. */
 			'itemCount'                   => __( '%s items', 'kanzoo-store-manager' ),
 			'columnQuantity'              => __( 'Quantity', 'kanzoo-store-manager' ),

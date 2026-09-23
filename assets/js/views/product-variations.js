@@ -721,7 +721,7 @@ export default {
 
 				toasts.success(
 					result.created > 0
-						? sprintf( strings.variationsCreated, result.created )
+						? ( 1 === Number( result.created ) ? strings.variationsCreatedOne : sprintf( strings.variationsCreated, result.created ) )
 						: strings.variationsAlreadyThere
 				);
 			} catch ( error ) {

@@ -783,8 +783,10 @@ function buildBulkBar( context, selected, refresh ) {
 		const confirmed = await confirmDialog( {
 			title: 'trash' === action ? strings.bulkTrashTitle : strings.bulkStatusTitle,
 			text: 'trash' === action
-				? sprintf( strings.bulkTrashText, String( chosen.length ) )
-				: sprintf( strings.bulkStatusText, String( chosen.length ), statusLabelFor( strings, options.status ) ),
+				? ( 1 === chosen.length ? strings.bulkTrashTextOne : sprintf( strings.bulkTrashText, String( chosen.length ) ) )
+				: ( 1 === chosen.length
+					? sprintf( strings.bulkStatusTextOne, statusLabelFor( strings, options.status ) )
+					: sprintf( strings.bulkStatusText, String( chosen.length ), statusLabelFor( strings, options.status ) ) ),
 			confirmLabel: 'trash' === action ? strings.moveToTrash : strings.bulkApply,
 			cancelLabel: strings.cancel,
 			destructive: 'trash' === action,
@@ -811,7 +813,9 @@ function buildBulkBar( context, selected, refresh ) {
 
 			if ( failed.length === 0 ) {
 				toasts.success(
-					sprintf( 'trash' === action ? strings.bulkTrashed : strings.bulkStatusChanged, String( done ) )
+					1 === done
+						? ( 'trash' === action ? strings.bulkTrashedOne : strings.bulkStatusChangedOne )
+						: sprintf( 'trash' === action ? strings.bulkTrashed : strings.bulkStatusChanged, String( done ) )
 				);
 				await refresh();
 

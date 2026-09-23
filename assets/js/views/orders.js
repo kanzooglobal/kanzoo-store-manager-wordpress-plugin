@@ -377,7 +377,7 @@ function buildResults( context, rows, paging, refresh ) {
 							'div',
 							{},
 							el( 'p', { class: 'kzsm-table__primary' }, row.customer ),
-							el( 'p', { class: 'kzsm-table__meta' }, sprintf( strings.itemCount, row.itemCount ) )
+							el( 'p', { class: 'kzsm-table__meta' }, 1 === Number( row.itemCount ) ? strings.itemCountOne : sprintf( strings.itemCount, row.itemCount ) )
 						),
 				},
 				{

@@ -45,6 +45,11 @@ const fail = (m) => results.push(['FAIL', m]);
   const rows = (await page.$$('.kzsm-table tbody tr')).length;
   rows === 14 ? pass(`the orders list shows ${rows} orders`) : fail('row count was ' + rows);
 
+  // Most orders are one thing. "1 items" is what a real store showed.
+  const counts = await page.$$eval('.kzsm-table tbody .kzsm-table__meta', (n) => n.map((x) => x.textContent.trim()));
+  counts.includes('1 item') && counts.some((t) => /^[2-9] items$/.test(t)) && !counts.includes('1 items')
+    ? pass('an order of one thing says "1 item", and more say "items"') : fail('item counts were ' + JSON.stringify(counts));
+
   // A list row carries who, when and how much — not the customer's address.
   const listText = await page.textContent('.kzsm-table');
   !listText.includes('Mill Lane') && !listText.includes('@example.com')
