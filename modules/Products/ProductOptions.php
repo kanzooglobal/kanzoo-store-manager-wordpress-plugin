@@ -94,6 +94,20 @@ final class ProductOptions {
 			'blank'               => $this->presenter->blank(),
 
 			/*
+			 * The kinds of product the portal can create, each with the parts
+			 * of a product it has, so the new-product screen can redraw itself
+			 * for the choice without a second request or its own copy of the
+			 * rules.
+			 */
+			'creatableTypes'      => array_map(
+				static function ( array $choice ): array {
+					return $choice + array( 'supports' => ProductTypes::supports( $choice['value'] ) );
+				},
+				ProductTypes::creatable_choices()
+			),
+			'typeParts'           => ProductTypes::PARTS,
+
+			/*
 			 * The store's shared attribute vocabulary. It belongs with the
 			 * options rather than with each product because it is the same on
 			 * every screen, and because the editor needs it to offer real

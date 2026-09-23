@@ -25,35 +25,6 @@ defined( 'ABSPATH' ) || exit;
 final class ProductPresenter {
 
 	/**
-	 * Product types whose price lives on the parent product.
-	 *
-	 * A variable product's prices belong to its variations and a grouped
-	 * product's price is derived from its children, so neither can be priced
-	 * here without destroying meaning.
-	 *
-	 * @var array<int, string>
-	 */
-	private const UNPRICEABLE_TYPES = array( 'variable', 'grouped' );
-
-	/**
-	 * Product types that hold no stock of their own.
-	 *
-	 * @var array<int, string>
-	 */
-	private const UNSTOCKABLE_TYPES = array( 'grouped' );
-
-	/**
-	 * Product types whose stock status WooCommerce works out for itself.
-	 *
-	 * A variable product's availability is synced from its variations, so a
-	 * value set on the parent is discarded on save. Offering the control would
-	 * show a merchant a choice that silently does nothing.
-	 *
-	 * @var array<int, string>
-	 */
-	private const DERIVED_STOCK_STATUS_TYPES = array( 'variable', 'grouped' );
-
-	/**
 	 * Attachment presenter, for the editor's images.
 	 *
 	 * @var MediaPresenter
@@ -80,20 +51,21 @@ final class ProductPresenter {
 		$modified = $product->get_date_modified();
 
 		$row = array(
-			'id'          => $product->get_id(),
-			'name'        => $product->get_name(),
-			'sku'         => $product->get_sku(),
-			'type'        => $product->get_type(),
-			'typeLabel'   => self::type_label( $product->get_type() ),
-			'status'      => $product->get_status(),
-			'statusLabel' => self::status_label( $product->get_status() ),
-			'image'       => $this->image( $product ),
-			'price'       => $this->price( $product ),
-			'stock'       => $this->stock( $product ),
-			'updatedAt'   => $modified ? $modified->date( 'c' ) : '',
-			'permalink'   => $product->get_permalink(),
-			'canEdit'     => Permissions::can( 'products.edit', $product->get_id() ),
-			'canDelete'   => Permissions::can( 'products.delete', $product->get_id() ),
+			'id'           => $product->get_id(),
+			'name'         => $product->get_name(),
+			'sku'          => $product->get_sku(),
+			'type'         => $product->get_type(),
+			'typeLabel'    => self::type_label( $product->get_type() ),
+			'status'       => $product->get_status(),
+			'statusLabel'  => self::status_label( $product->get_status() ),
+			'image'        => $this->image( $product ),
+			'price'        => $this->price( $product ),
+			'stock'        => $this->stock( $product ),
+			'updatedAt'    => $modified ? $modified->date( 'c' ) : '',
+			'permalink'    => $product->get_permalink(),
+			'canEdit'      => Permissions::can( 'products.edit', $product->get_id() ),
+			'canDelete'    => Permissions::can( 'products.delete', $product->get_id() ),
+			'canDuplicate' => self::can_be_duplicated( $product ),
 
 			/*
 			 * Carried on the row so that a change made from the list — a bulk
@@ -101,7 +73,7 @@ final class ProductPresenter {
 			 * product since the list was drawn. Editing one product from a list
 			 * of twenty should be no less careful than opening it.
 			 */
-			'version'     => self::version_token( $product ),
+			'version'      => self::version_token( $product ),
 		);
 
 		/**
@@ -168,15 +140,19 @@ final class ProductPresenter {
 			'permalink'        => $product->get_permalink(),
 			'version'          => self::version_token( $product ),
 			'updatedAt'        => $modified ? $modified->date( 'c' ) : '',
-			'supports'         => array(
-				'pricing'     => ! in_array( $type, self::UNPRICEABLE_TYPES, true ),
-				'inventory'   => ! in_array( $type, self::UNSTOCKABLE_TYPES, true ),
-				'stockStatus' => ! in_array( $type, self::DERIVED_STOCK_STATUS_TYPES, true ),
-			),
+			'supports'         => ProductTypes::supports( $type ),
 			'capabilities'     => array(
-				'canEdit'   => Permissions::can( 'products.edit', $product->get_id() ),
-				'canDelete' => Permissions::can( 'products.delete', $product->get_id() ),
+				'canEdit'      => Permissions::can( 'products.edit', $product->get_id() ),
+				'canDelete'    => Permissions::can( 'products.delete', $product->get_id() ),
+				'canDuplicate' => self::can_be_duplicated( $product ),
 			),
+
+			/*
+			 * How many variations a product with variations has, so the editor
+			 * can say "none yet" before somebody publishes a product nobody can
+			 * buy. The ids come from WooCommerce's own cached list of children.
+			 */
+			'variationCount'   => $product instanceof \WC_Product_Variable ? count( (array) $product->get_children() ) : 0,
 			'notice'           => $this->type_notice( $type ),
 			'priceOutOfDate'   => $this->price_is_stale( $product ),
 		);
@@ -230,15 +206,13 @@ final class ProductPresenter {
 			'permalink'        => '',
 			'version'          => '',
 			'updatedAt'        => '',
-			'supports'         => array(
-				'pricing'     => true,
-				'inventory'   => true,
-				'stockStatus' => true,
-			),
+			'supports'         => ProductTypes::supports( 'simple' ),
 			'capabilities'     => array(
-				'canEdit'   => Permissions::can( 'products.create' ),
-				'canDelete' => false,
+				'canEdit'      => Permissions::can( 'products.create' ),
+				'canDelete'    => false,
+				'canDuplicate' => false,
 			),
+			'variationCount'   => 0,
 			'notice'           => '',
 			'priceOutOfDate'   => false,
 		);
@@ -265,7 +239,7 @@ final class ProductPresenter {
 	 * @param \WC_Product $product Product.
 	 */
 	private function price_is_stale( \WC_Product $product ): bool {
-		if ( in_array( $product->get_type(), self::UNPRICEABLE_TYPES, true ) ) {
+		if ( ! ProductTypes::supports( $product->get_type() )['pricing'] ) {
 			return false;
 		}
 
@@ -277,6 +251,21 @@ final class ProductPresenter {
 		}
 
 		return abs( (float) $active - (float) $expected ) > 0.0001;
+	}
+
+	/**
+	 * Whether the portal can copy this product.
+	 *
+	 * Only a simple product. A copy made here carries what this editor manages
+	 * and nothing else, which for a simple product is the product. For one with
+	 * variations it would be a shell with none of them, and for anything else a
+	 * product missing whatever made it that kind of product — so the offer is
+	 * not made, rather than made and quietly broken.
+	 *
+	 * @param \WC_Product $product Product.
+	 */
+	public static function can_be_duplicated( \WC_Product $product ): bool {
+		return 'simple' === $product->get_type() && Permissions::can( 'products.create' );
 	}
 
 	/**

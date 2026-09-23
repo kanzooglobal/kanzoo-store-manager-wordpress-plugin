@@ -399,7 +399,8 @@ function actionsCell( context, row, refresh ) {
 			path: `/products/${ row.id }`,
 		} );
 
-		if ( bootstrap.capabilities[ 'products.create' ] ) {
+		// Only a simple product can be copied faithfully; the server says which.
+		if ( bootstrap.capabilities[ 'products.create' ] && row.canDuplicate ) {
 			items.push( {
 				label: strings.duplicate,
 				iconName: 'copy',

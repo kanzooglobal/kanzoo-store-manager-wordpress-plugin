@@ -80,6 +80,9 @@ export default {
 
 		shell.setTitle( product.name || strings.optionSetsTitle );
 
+		// New option sets on a product with variations are meant for them.
+		const hasVariations = product.type === 'variable';
+
 		// A working copy. Nothing reaches the store until Save is pressed.
 		let draft = ( payload.attributes || [] ).map( ( attribute ) => ( {
 			...attribute,
@@ -201,15 +204,22 @@ export default {
 							attribute.visible = on;
 						},
 					} ),
-					toggle( {
-						id: `kzsm-variation-${ index }`,
-						label: strings.usedForVariations,
-						description: strings.usedForVariationsHelp,
-						checked: Boolean( attribute.variation ),
-						onChange: ( on ) => {
-							attribute.variation = on;
-						},
-					} )
+					/*
+					 * Only a product with variations uses this. On a simple
+					 * product it changes nothing a customer sees, so it is not
+					 * offered — and whatever is stored is sent back untouched.
+					 */
+					hasVariations
+						? toggle( {
+							id: `kzsm-variation-${ index }`,
+							label: strings.usedForVariations,
+							description: strings.usedForVariationsHelp,
+							checked: Boolean( attribute.variation ),
+							onChange: ( on ) => {
+								attribute.variation = on;
+							},
+						} )
+						: null
 				),
 			} );
 		};
@@ -327,7 +337,7 @@ export default {
 							taxonomy: true,
 							position: draft.length,
 							visible: true,
-							variation: false,
+							variation: hasVariations,
 							options: [],
 						} );
 						draw();
@@ -362,7 +372,7 @@ export default {
 					taxonomy: false,
 					position: draft.length,
 					visible: true,
-					variation: false,
+					variation: hasVariations,
 					options: [],
 				} );
 				draw();
@@ -443,14 +453,18 @@ export default {
 			{ class: 'kzsm-page' },
 			backlink,
 			noticeSlot,
-			product.type === 'variable'
+			hasVariations
 				? el(
 					'div',
 					{ class: 'kzsm-toolbar' },
 					el( 'p', { class: 'kzsm-help' }, strings.optionSetsVariableHelp ),
+					/*
+					 * A product that has no variations yet is being set up, and
+					 * creating them is the next step, so it is the main action.
+					 */
 					button( {
-						label: strings.manageVariations,
-						variant: 'secondary',
+						label: product.variationCount ? strings.manageVariations : strings.nextCreateVariations,
+						variant: product.variationCount ? 'secondary' : 'primary',
 						href: router.href( `/products/${ productId }/variations` ),
 						path: `/products/${ productId }/variations`,
 					} )

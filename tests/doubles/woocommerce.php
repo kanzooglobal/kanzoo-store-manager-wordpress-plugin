@@ -504,6 +504,47 @@ if ( ! class_exists( 'WC_Product_Variable' ) ) {
 
 // --- Function doubles -------------------------------------------------------
 
+if ( ! class_exists( 'WC_Product_External' ) ) {
+	/**
+	 * A product sold on another website.
+	 */
+	class WC_Product_External extends WC_Product { // phpcs:ignore
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'external';
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Product_Grouped' ) ) {
+	/**
+	 * A product made of other products.
+	 */
+	class WC_Product_Grouped extends WC_Product { // phpcs:ignore
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'grouped';
+		}
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_id_by_sku' ) ) {
+	/**
+	 * The product id holding a SKU, or 0.
+	 *
+	 * @param string $sku SKU.
+	 */
+	function wc_get_product_id_by_sku( $sku ): int { // phpcs:ignore
+		return (int) ( WC_Test_State::$skus[ (string) $sku ] ?? 0 );
+	}
+}
+
 if ( ! function_exists( 'wc_get_product' ) ) {
 	/**
 	 * Load a product.

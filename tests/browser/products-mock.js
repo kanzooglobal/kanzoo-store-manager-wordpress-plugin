@@ -35,6 +35,41 @@ const BACKORDERS = [
   { value: 'yes', label: 'Allow' },
 ];
 
+// Mirrors ProductTypes: which parts of a product each kind has.
+const TYPE_PARTS = {
+  pricing: ['regularPrice', 'salePrice', 'saleFrom', 'saleTo'],
+  stock: ['manageStock', 'stockQuantity', 'backorders', 'lowStockAmount'],
+  stockStatus: ['stockStatus'],
+  inventory: ['sku', 'soldIndividually'],
+};
+
+function typeSupports(type) {
+  const inventory = type !== 'grouped';
+  const stock = inventory && type !== 'external';
+  return {
+    pricing: type !== 'variable' && type !== 'grouped',
+    inventory,
+    stock,
+    stockStatus: stock && !['variable', 'grouped', 'external'].includes(type),
+  };
+}
+
+function typeRefusal(type, field) {
+  const supports = typeSupports(type);
+  for (const part of Object.keys(TYPE_PARTS)) {
+    if (!TYPE_PARTS[part].includes(field) || supports[part]) continue;
+    if (part === 'pricing') return type === 'variable' ? "This product's price is set on each of its variations." : "This product's price comes from the products grouped in it.";
+    if (part === 'stockStatus' && supports.stock) return "This product's availability is worked out from its variations.";
+    return 'This kind of product does not keep stock or a reference code of its own.';
+  }
+  return '';
+}
+
+const CREATABLE_TYPES = [
+  { value: 'simple', label: 'Simple product', description: 'One price and one stock level.', supports: typeSupports('simple') },
+  { value: 'variable', label: 'Product with variations', description: 'Comes in options such as size or colour, each with its own price and stock.', supports: typeSupports('variable') },
+];
+
 const BLANK = {
   id: 0, type: 'simple', typeLabel: 'Simple product', name: '', status: 'draft',
   shortDescription: '', description: '', regularPrice: '', salePrice: '', saleFrom: '', saleTo: '',
@@ -42,8 +77,8 @@ const BLANK = {
   lowStockAmount: '', soldIndividually: false, categories: [], tags: [],
   imageId: 0, galleryIds: [], gallery: [],
   statusLabel: 'Draft', isOnSale: false, image: null, permalink: '', version: '', updatedAt: '',
-  supports: { pricing: true, inventory: true, stockStatus: true },
-  capabilities: { canEdit: true, canDelete: false }, notice: '',
+  supports: typeSupports('simple'),
+  capabilities: { canEdit: true, canDelete: false, canDuplicate: false }, notice: '', variationCount: 0,
 };
 
 // Images are inline SVG data urls: the harness needs something that renders in
@@ -169,8 +204,8 @@ function buildProducts() {
       version: String(1700000000 + index) + ':' + (managed ? String(quantity) : 'n'),
       priceOutOfDate: index === 1,
       updatedAt: `2026-09-${String(1 + (index % 22)).padStart(2, '0')}T10:00:00+00:00`,
-      supports: { pricing: type !== 'variable' && type !== 'grouped', inventory: type !== 'grouped', stockStatus: type !== 'variable' && type !== 'grouped' },
-      capabilities: { canEdit: true, canDelete: index !== 0 },
+      supports: typeSupports(type),
+      capabilities: { canEdit: true, canDelete: index !== 0, canDuplicate: type === 'simple' },
       notice: type === 'variable' ? 'hasOptions' : type === 'simple' ? '' : 'otherType',
     };
   });
@@ -387,6 +422,9 @@ let coupons = buildCoupons();
 let nextCouponId = 7100;
 let attributes = buildAttributes();
 let variations = buildVariations();
+
+// Every body the create endpoint received, so a test can see what was sent.
+let createdLog = [];
 let nextVariationId = 9100;
 let photos = buildPhotos();
 let nextId = 500;
@@ -409,6 +447,7 @@ function customValuesFor(p) {
 function withPhotos(p) {
   return {
     ...p,
+    variationCount: (variations[p.id] || []).length,
     attributes: attributes[p.id] || [],
     customFields: CUSTOM_FIELDS,
     customFieldSections: CUSTOM_SECTIONS,
@@ -505,7 +544,7 @@ function toRow(p) {
       isLow: p.manageStock && p.stockStatus === 'instock' && quantity !== null && quantity > 0 && quantity <= 2,
     },
     updatedAt: p.updatedAt, permalink: p.permalink,
-    canEdit: p.capabilities.canEdit, canDelete: p.capabilities.canDelete,
+    canEdit: p.capabilities.canEdit, canDelete: p.capabilities.canDelete, canDuplicate: Boolean(p.capabilities.canDuplicate),
     version: p.version,
   };
 }
@@ -758,6 +797,11 @@ function handle(method, path, query, body) {
     }, meta: { generatedAt: '2026-09-22T15:00:00+00:00' } } };
   }
 
+  // Test-only: what the create endpoint was sent.
+  if (path === '__created') {
+    return { status: 200, payload: { data: createdLog } };
+  }
+
   if (path === 'products/options') {
     return { status: 200, payload: { data: {
       statuses: STATUSES, editableStatuses: STATUSES, types: TYPES,
@@ -768,6 +812,7 @@ function handle(method, path, query, body) {
       ],
       attributeVocabulary: VOCABULARY,
       stockStatuses: STOCK_STATUSES, backorders: BACKORDERS, blank: BLANK,
+      creatableTypes: CREATABLE_TYPES, typeParts: TYPE_PARTS,
     } } };
   }
 
@@ -891,6 +936,8 @@ function handle(method, path, query, body) {
   if (dup && method === 'POST') {
     const source = products.find(p => p.id === Number(dup[1]));
     if (!source) return { status: 404, payload: { code: 'kzsm_product_not_found', message: 'We could not find that product.', data: { status: 404 } } };
+    // Mirrors ProductWriter::duplicate: only a simple product is copied.
+    if (source.type !== 'simple') return { status: 422, payload: { code: 'kzsm_product_not_copyable', message: 'Only simple products can be copied here. Products with variations, and other kinds of product, can be copied in the WordPress admin.', data: { status: 422 } } };
     const copy = { ...source, id: nextId++, name: `${source.name} (Copy)`, status: 'draft', statusLabel: 'Draft', sku: `${source.sku}-1` };
     products.unshift(copy);
     return { status: 200, payload: { data: copy } };
@@ -898,13 +945,31 @@ function handle(method, path, query, body) {
 
   if (path === 'products' && method === 'POST') {
     const errors = {};
+    // Mirrors ProductWriter::create: the kind is chosen once, from two.
+    const type = Object.prototype.hasOwnProperty.call(body, 'type') ? (typeof body.type === 'string' ? body.type : '') : 'simple';
+    if (!['simple', 'variable'].includes(type)) errors.type = 'Please choose one of the listed kinds of product.';
+    Object.keys(body).forEach(key => {
+      const refusal = typeRefusal(type, key);
+      if (refusal) errors[key] = refusal;
+    });
     if (!String(body.name || '').trim()) errors.name = 'Please give this product a name.';
+    createdLog.push(body);
     if (Object.keys(errors).length) {
       return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors } } };
     }
-    const created = { ...BLANK, ...body, id: nextId++, typeLabel: 'Simple product', version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: 'http://localhost:8765/product/new/' };
+    const { type: _ignored, ...fields } = body;
+    const created = {
+      ...BLANK, ...fields, id: nextId++, type,
+      typeLabel: type === 'variable' ? 'Variable product' : 'Simple product',
+      supports: typeSupports(type),
+      notice: type === 'variable' ? 'hasOptions' : '',
+      capabilities: { canEdit: true, canDelete: true, canDuplicate: type === 'simple' },
+      version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: 'http://localhost:8765/product/new/',
+    };
     created.statusLabel = (STATUSES.find(s => s.value === created.status) || {}).label;
     products.unshift(created);
+    attributes[created.id] = [];
+    variations[created.id] = [];
     return { status: 200, payload: { data: withPhotos(created) } };
   }
 
@@ -1655,6 +1720,7 @@ function reset() {
   photos = buildPhotos();
   attributes = buildAttributes();
   variations = buildVariations();
+  createdLog = [];
   nextId = 500;
   nextPhotoId = 950;
   nextVariationId = 9100;

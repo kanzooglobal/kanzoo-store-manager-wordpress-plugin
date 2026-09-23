@@ -24,6 +24,7 @@ import {
 	input,
 	inputGroup,
 	section,
+	segmented,
 	select,
 	setBusy,
 	setFieldError,
@@ -212,6 +213,34 @@ export default {
 			draft[ key ] = Array.isArray( baseline[ key ] ) ? baseline[ key ].slice() : baseline[ key ];
 		} );
 
+		/*
+		 * The kind of product. Fixed for one that exists; chosen here for a new
+		 * one, where it decides which parts of the form apply and which fields
+		 * are sent. What each kind owns comes from the server, which refuses
+		 * anything else: this screen only follows its answer.
+		 */
+		const creatable = isNew && Array.isArray( options.creatableTypes ) ? options.creatableTypes : [];
+		const typeParts = options.typeParts || {};
+		let productType = isNew ? 'simple' : baseline.type;
+
+		const supportsFor = ( type ) => {
+			const choice = creatable.find( ( entry ) => entry.value === type );
+
+			return ( choice && choice.supports ) || baseline.supports || {};
+		};
+
+		let supports = supportsFor( productType );
+
+		/**
+		 * Whether a field belongs to a part of the product this kind has.
+		 *
+		 * @param {string} key Field key.
+		 *
+		 * @return {boolean} True when the field may be sent.
+		 */
+		const owned = ( key ) =>
+			Object.keys( typeParts ).every( ( part ) => ! typeParts[ part ].includes( key ) || supports[ part ] !== false );
+
 		const controls = {};
 		const state = { busy: false };
 
@@ -328,10 +357,28 @@ export default {
 		// Sections
 		// ---------------------------------------------------------------
 
+		const typeHelp = el( 'p', { class: 'kzsm-help', id: 'kzsm-type-help' } );
+
+		const typeField = creatable.length > 1
+			? el(
+				'div',
+				{ class: 'kzsm-field' },
+				el( 'span', { class: 'kzsm-label' }, strings.productTypeLabel ),
+				segmented( {
+					label: strings.productTypeLabel,
+					choices: creatable.map( ( choice ) => ( { value: choice.value, label: choice.label } ) ),
+					value: productType,
+					onChange: ( next ) => applyType( next ),
+				} ),
+				typeHelp
+			)
+			: null;
+
 		const generalCard = card( {
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
+				typeField,
 				field( {
 					id: 'kzsm-name',
 					label: strings.productName,
@@ -479,10 +526,33 @@ export default {
 			} )
 		);
 
-		const offersStockStatus = baseline.supports.stockStatus !== false;
+		let offersStockStatus = supports.stockStatus !== false;
 
 		trackedGroup.hidden = ! draft.manageStock;
 		untrackedGroup.hidden = Boolean( draft.manageStock ) || ! offersStockStatus;
+
+		/*
+		 * Stock counting, as its own block: a product sold on another website
+		 * keeps a reference code here but no stock, and WooCommerce refuses
+		 * any attempt to give it some.
+		 */
+		const stockBlock = ! isNew && supports.stock === false ? null : el(
+			'div',
+			{ class: 'kzsm-fieldset' },
+			toggle( {
+				id: 'kzsm-manageStock',
+				label: strings.manageStock,
+				description: strings.manageStockHelp,
+				checked: Boolean( draft.manageStock ),
+				onChange: ( on ) => {
+					trackedGroup.hidden = ! on;
+					untrackedGroup.hidden = on || ! offersStockStatus;
+					change( 'manageStock', on );
+				},
+			} ),
+			trackedGroup,
+			untrackedGroup
+		);
 
 		const inventoryCard = card( {
 			body: el(
@@ -496,19 +566,7 @@ export default {
 					optional: true,
 					optionalLabel: strings.optionalLabel,
 				} ),
-				toggle( {
-					id: 'kzsm-manageStock',
-					label: strings.manageStock,
-					description: strings.manageStockHelp,
-					checked: Boolean( draft.manageStock ),
-					onChange: ( on ) => {
-						trackedGroup.hidden = ! on;
-						untrackedGroup.hidden = on || ! offersStockStatus;
-						change( 'manageStock', on );
-					},
-				} ),
-				trackedGroup,
-				untrackedGroup,
+				stockBlock,
 				toggle( {
 					id: 'kzsm-soldIndividually',
 					label: strings.soldIndividually,
@@ -858,6 +916,13 @@ export default {
 						{ class: 'kzsm-help' },
 						'variable' === baseline.type ? strings.optionsLinkVariableHelp : strings.optionsLinkHelp
 					),
+					'variable' === baseline.type
+						? el(
+							'p',
+							{ class: 'kzsm-help' },
+							sprintf( strings.variationCountText, context.formatter.number( baseline.variationCount || 0 ) )
+						)
+						: null,
 					el(
 						'div',
 						{ class: 'kzsm-button-row' },
@@ -901,15 +966,13 @@ export default {
 
 		controls.status = statusSelect;
 
+		const newPublishingHelp = el( 'p', { class: 'kzsm-help' } );
+
 		const publishingBody = el(
 			'div',
 			{ class: 'kzsm-fieldset' },
 			isNew
-				? el(
-					'p',
-					{ class: 'kzsm-help' },
-					canPublish ? strings.newProductPublishingHelp : strings.newProductDraftHelp
-				)
+				? newPublishingHelp
 				: field( { id: 'kzsm-status', label: strings.status, control: statusSelect } ),
 			! isNew && baseline.updatedAt
 				? el(
@@ -947,8 +1010,11 @@ export default {
 			 * explicitly. Without the override it saved the blank record's
 			 * status and did exactly what Save draft does, while telling the
 			 * person their product was on sale.
+			 *
+			 * A new product with variations is always saved as a draft: it has
+			 * nothing anybody can buy until its variations exist.
 			 */
-			onClick: () => save( isNew ? { status: canPublish ? 'publish' : 'draft' } : {} ),
+			onClick: () => save( isNew ? { status: canPublish && 'variable' !== productType ? 'publish' : 'draft' } : {} ),
 		} );
 
 		// Only worth a second button when it does something the first does not.
@@ -987,6 +1053,65 @@ export default {
 			otherType: { title: strings.otherTypeTitle, text: strings.otherTypeText },
 		};
 
+		/*
+		 * A product that exists cannot change kind, so a part it does not have
+		 * is not drawn at all. Only a new product, whose kind is still being
+		 * chosen, draws every part and hides the ones that do not apply.
+		 */
+		const pricingSection = isNew || supports.pricing !== false ? section( { title: strings.sectionPricing, body: pricingCard } ) : null;
+		const inventorySection = isNew || supports.inventory !== false ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null;
+
+		/**
+		 * Redraw the form for a kind of product.
+		 *
+		 * Only a new product can change kind, and only here, before it exists.
+		 * Values typed into a part that goes away are kept in the draft but not
+		 * sent, so switching back and forth loses nothing.
+		 *
+		 * @param {string} type Product type.
+		 */
+		function applyType( type ) {
+			productType = type;
+			supports = supportsFor( type );
+			offersStockStatus = supports.stockStatus !== false;
+
+			if ( pricingSection ) {
+				pricingSection.hidden = supports.pricing === false;
+			}
+
+			if ( inventorySection ) {
+				inventorySection.hidden = supports.inventory === false;
+			}
+
+			if ( stockBlock ) {
+				stockBlock.hidden = supports.stock === false;
+			}
+
+			untrackedGroup.hidden = Boolean( draft.manageStock ) || ! offersStockStatus;
+
+			if ( ! isNew ) {
+				return;
+			}
+
+			const variable = 'variable' === type;
+			const choice = creatable.find( ( entry ) => entry.value === type );
+
+			typeHelp.textContent = choice ? choice.description : '';
+			newPublishingHelp.textContent = variable
+				? strings.newVariableHelp
+				: ( canPublish ? strings.newProductPublishingHelp : strings.newProductDraftHelp );
+
+			const label = primaryButton.querySelector( 'span' );
+
+			if ( label ) {
+				label.textContent = variable ? strings.saveAndAddOptions : ( canPublish ? strings.publish : strings.saveDraft );
+			}
+
+			if ( draftButton ) {
+				draftButton.hidden = variable;
+			}
+		}
+
 		const form = el(
 			'form',
 			{
@@ -1007,9 +1132,12 @@ export default {
 				baseline.priceOutOfDate
 					? alert( { tone: 'warning', title: strings.priceOutOfDateTitle, text: strings.priceOutOfDateText } )
 					: null,
+				! isNew && 'variable' === baseline.type && ! baseline.variationCount
+					? alert( { tone: 'warning', title: strings.noVariationsYetTitle, text: strings.noVariationsYetText } )
+					: null,
 				section( { title: strings.sectionGeneral, body: generalCard } ),
-				baseline.supports.pricing ? section( { title: strings.sectionPricing, body: pricingCard } ) : null,
-				baseline.supports.inventory ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null,
+				pricingSection,
+				inventorySection,
 				custom.sections
 			),
 			el(
@@ -1031,6 +1159,7 @@ export default {
 
 		const page = el( 'div', { class: 'kzsm-page' }, backlink, form, savebar );
 
+		applyType( productType );
 		refreshState();
 
 		// ---------------------------------------------------------------
@@ -1131,9 +1260,10 @@ export default {
 				const customChanges = changedCustomFields( customValues, customBaseline );
 
 				if ( isNew ) {
-					const body = {};
+					const body = { type: productType };
 
-					EDITABLE.forEach( ( key ) => {
+					// Only what this kind of product has. The server refuses the rest.
+					EDITABLE.filter( owned ).forEach( ( key ) => {
 						body[ key ] = draft[ key ];
 					} );
 
@@ -1161,6 +1291,19 @@ export default {
 
 				if ( isNew ) {
 					showing = false;
+
+					/*
+					 * A product with variations goes straight on to its options:
+					 * that is the next thing it needs, and the product screen
+					 * would only point there.
+					 */
+					if ( 'variable' === saved.type ) {
+						toasts.success( strings.variableProductCreated );
+						router.navigate( `/products/${ saved.id }/options`, { replace: true, force: true } );
+
+						return;
+					}
+
 					toasts.success( strings.productCreated );
 					router.navigate( `/products/${ saved.id }`, { replace: true, force: true } );
 

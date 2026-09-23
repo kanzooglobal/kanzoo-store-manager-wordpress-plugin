@@ -117,8 +117,26 @@ final class ProductWriter {
 	 */
 	public function create( array $submitted ) {
 		$fields    = $this->managed_fields( $submitted );
-		$product   = new \WC_Product_Simple();
 		$validator = new Validator();
+
+		/*
+		 * The kind of product is chosen once, here, and never written again.
+		 * Each kind is created as its own WooCommerce class rather than made
+		 * simple and converted afterwards: converting means rewriting the type
+		 * term and hoping everything that type owns follows, which is exactly
+		 * the operation update() refuses to do by accident.
+		 */
+		$type = array_key_exists( 'type', $submitted )
+			? ( is_string( $submitted['type'] ) ? $submitted['type'] : '' )
+			: 'simple';
+
+		if ( ! in_array( $type, ProductTypes::CREATABLE, true ) ) {
+			$validator->add_error( 'type', __( 'Please choose one of the listed kinds of product.', 'kanzoo-store-manager' ) );
+
+			return $validator->to_wp_error( 'kzsm_invalid_product', $this->invalid_message() );
+		}
+
+		$product = 'variable' === $type ? new \WC_Product_Variable() : new \WC_Product_Simple();
 
 		$this->validate( $validator, $fields, $product, true );
 
@@ -229,6 +247,21 @@ final class ProductWriter {
 
 		if ( null !== $type_error ) {
 			return $type_error;
+		}
+
+		/*
+		 * The copy below is a simple product built from the fields this editor
+		 * manages. For a simple product that is the product. For one with
+		 * variations it was a simple product carrying none of them — a
+		 * different product with the same name — so only simple products are
+		 * copied here.
+		 */
+		if ( 'simple' !== $product->get_type() ) {
+			return new \WP_Error(
+				'kzsm_product_not_copyable',
+				__( 'Only simple products can be copied here. Products with variations, and other kinds of product, can be copied in the WordPress admin.', 'kanzoo-store-manager' ),
+				array( 'status' => 422 )
+			);
 		}
 
 		$copy = new \WC_Product_Simple();
@@ -391,6 +424,19 @@ final class ProductWriter {
 	 * @param bool                 $is_new    Whether this is a creation.
 	 */
 	private function validate( Validator $validator, array $fields, \WC_Product $product, bool $is_new ): void {
+		/*
+		 * A field this kind of product does not have is refused, not quietly
+		 * stored. WooCommerce would keep a price written onto a product with
+		 * variations and then ignore it — until a report or an export read it.
+		 */
+		foreach ( array_keys( $fields ) as $key ) {
+			$refusal = ProductTypes::refusal( $product->get_type(), (string) $key );
+
+			if ( '' !== $refusal ) {
+				$validator->add_error( (string) $key, $refusal );
+			}
+		}
+
 		if ( $is_new && ! array_key_exists( 'name', $fields ) ) {
 			$validator->add_error( 'name', __( 'Please give this product a name.', 'kanzoo-store-manager' ) );
 		}

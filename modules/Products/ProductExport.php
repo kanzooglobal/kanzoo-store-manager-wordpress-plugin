@@ -282,6 +282,22 @@ final class ProductExport {
 				$entry['note'] = __( 'This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.', 'kanzoo-store-manager' );
 			}
 
+			/*
+			 * A column this kind of product does not have — a price for one
+			 * whose price lives on its variations — is said so in the preview,
+			 * not discovered as a failure after "Apply". The writer refuses it
+			 * either way; this is where the person can still read why.
+			 */
+			foreach ( array_keys( $wanted ) as $field ) {
+				$refusal = ProductTypes::refusal( $product->get_type(), (string) $field );
+
+				if ( '' !== $refusal ) {
+					unset( $wanted[ $field ] );
+
+					$entry['note'] = $refusal . ' ' . __( 'That part of the row was left out.', 'kanzoo-store-manager' );
+				}
+			}
+
 			if ( array() === $wanted ) {
 				if ( '' !== $entry['note'] ) {
 					++$problems;
@@ -312,7 +328,10 @@ final class ProductExport {
 				$result = $this->writer->update( $product, $fields, '' );
 
 				if ( is_wp_error( $result ) ) {
-					$entry['problem'] = $result->get_error_message();
+					// The reason given against a field says more than the summary.
+					$data             = $result->get_error_data();
+					$reasons          = is_array( $data ) && isset( $data['fields'] ) && is_array( $data['fields'] ) ? array_values( $data['fields'] ) : array();
+					$entry['problem'] = array() !== $reasons ? (string) $reasons[0] : $result->get_error_message();
 					$entry['changes'] = array();
 					--$changing;
 					++$problems;
