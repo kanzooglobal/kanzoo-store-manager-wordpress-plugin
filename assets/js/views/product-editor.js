@@ -284,6 +284,12 @@ export default {
 			const dirty = isDirty();
 
 			unsavedChanges = dirty;
+
+			// While a save runs the bar says so; the save puts it right after.
+			if ( state.busy ) {
+				return;
+			}
+
 			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
 			stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
 		};
@@ -1294,6 +1300,24 @@ export default {
 				}
 			} );
 
+			/*
+			 * What this save sends. The fields stay editable while it runs, so
+			 * anything typed in the meantime has to be told apart from what
+			 * was sent when the answer comes back, or it is quietly replaced
+			 * and the bar says everything is saved.
+			 */
+			const copy = ( value ) => ( Array.isArray( value ) ? value.slice() : value );
+			const sent = {};
+			const sentCustom = {};
+
+			EDITABLE.forEach( ( key ) => {
+				sent[ key ] = copy( draft[ key ] );
+			} );
+
+			Object.keys( customValues ).forEach( ( key ) => {
+				sentCustom[ key ] = copy( customValues[ key ] );
+			} );
+
 			clearErrors();
 			state.busy = true;
 			setBusy( primaryButton, true );
@@ -1377,19 +1401,27 @@ export default {
 
 				baseline = saved;
 
-				EDITABLE.forEach( ( key ) => {
-					draft[ key ] = Array.isArray( saved[ key ] ) ? saved[ key ].slice() : saved[ key ];
-				} );
-
 				/*
 				 * Adopt what the server stored rather than what was sent: a
 				 * value it normalised on the way in is the value the next diff
 				 * has to compare against, or the editor stays dirty forever.
+				 * A field changed again while the save was running keeps the
+				 * new value, so it still counts as a change to save.
 				 */
+				EDITABLE.forEach( ( key ) => {
+					if ( same( draft[ key ], sent[ key ], key ) ) {
+						draft[ key ] = copy( saved[ key ] );
+					}
+				} );
+
 				Object.keys( customValues ).forEach( ( key ) => {
 					const stored = ( saved.customFieldValues || {} )[ key ];
 
-					customBaseline[ key ] = Array.isArray( stored ) ? stored.slice() : stored;
+					customBaseline[ key ] = copy( stored );
+
+					if ( undefined !== stored && ! custom.isHidden( key ) && same( customValues[ key ], sentCustom[ key ], key ) ) {
+						customValues[ key ] = copy( stored );
+					}
 				} );
 
 				refreshState();

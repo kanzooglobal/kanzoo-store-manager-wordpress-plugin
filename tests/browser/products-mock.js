@@ -1072,7 +1072,11 @@ function handle(method, path, query, body) {
           const definition = CUSTOM_FIELDS.find(f => f.key === key);
           // A read-only field is never written, whatever the browser sent.
           if (!definition || definition.editable === false) return;
-          stored[key] = body.customFields[key];
+          // Mirrors FieldSanitizer: a number is stored in its plain form, so
+          // 3.50 comes back as 3.5.
+          stored[key] = definition.type === 'number' && body.customFields[key] !== '' && Number.isFinite(Number(body.customFields[key]))
+            ? String(Number(body.customFields[key]))
+            : body.customFields[key];
         });
         updated.customFieldValues = stored;
       }

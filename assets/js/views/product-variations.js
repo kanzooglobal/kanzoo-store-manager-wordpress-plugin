@@ -409,6 +409,20 @@ export default {
 				replaceChildren( errorSlot );
 				form.querySelectorAll( '.kzsm-field' ).forEach( ( node ) => setFieldError( node, '' ) );
 
+				// What this save sends, so a change typed while it runs can be
+				// told apart when the answer arrives, and kept.
+				const copy = ( value ) => ( Array.isArray( value ) ? value.slice() : value );
+				const sent = {};
+				const sentCustom = {};
+
+				EDITABLE.forEach( ( key ) => {
+					sent[ key ] = copy( draft[ key ] );
+				} );
+
+				Object.keys( custom.values ).forEach( ( key ) => {
+					sentCustom[ key ] = copy( custom.values[ key ] );
+				} );
+
 				const body = { version: record.version };
 
 				changedKeys().forEach( ( key ) => {
@@ -432,12 +446,29 @@ export default {
 					const saved = await api.patch( `products/${ productId }/variations/${ record.id }`, body );
 
 					Object.assign( record, saved );
+
+					/*
+					 * What was stored becomes the baseline, and the value shown,
+					 * so a value the store tidied does not leave the row
+					 * unsaved. A field changed again while the save ran keeps
+					 * the new value, and still counts as a change.
+					 */
+					baseline = {};
 					EDITABLE.forEach( ( key ) => {
-						draft[ key ] = saved[ key ];
+						baseline[ key ] = copy( saved[ key ] );
+
+						if ( same( draft[ key ], sent[ key ] ) ) {
+							draft[ key ] = copy( saved[ key ] );
+						}
 					} );
-					baseline = { ...draft };
 					Object.keys( custom.values ).forEach( ( key ) => {
-						customBaseline[ key ] = ( saved.customFieldValues || {} )[ key ];
+						const stored = ( saved.customFieldValues || {} )[ key ];
+
+						customBaseline[ key ] = copy( stored );
+
+						if ( undefined !== stored && ! custom.isHidden( key ) && same( custom.values[ key ], sentCustom[ key ] ) ) {
+							custom.values[ key ] = copy( stored );
+						}
 					} );
 
 					// Drawn again from what was stored, which is what the
@@ -447,9 +478,15 @@ export default {
 					toasts.success( strings.variationSaved );
 				} catch ( error ) {
 					if ( error instanceof ApiError && error.status === 409 ) {
+						// Only a conflict is somebody else's change; another
+						// refusal is titled as what it is.
 						replaceChildren(
 							errorSlot,
-							alert( { tone: 'warning', title: strings.conflictTitle, text: error.message } )
+							alert( {
+								tone: 'warning',
+								title: error.code === 'kzsm_variation_conflict' ? strings.variationConflictTitle : strings.couldNotSave,
+								text: error.message,
+							} )
 						);
 					} else if (
 						error instanceof ApiError

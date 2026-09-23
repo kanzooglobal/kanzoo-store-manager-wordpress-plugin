@@ -151,6 +151,41 @@ const fail = (m) => results.push(['FAIL', m]);
   fatalToasts.some((t) => t.includes('Something went wrong')) && !fatalToasts.some((t) => t.includes('<p>') || t.includes('troubleshooting'))
     ? pass('a WordPress fatal error is reported in plain words, not as its HTML') : fail('toasts were ' + JSON.stringify(fatalToasts));
 
+  // ---- Typed while a save is on its way ----
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.continue();
+  });
+  await page.fill('#kzsm-name', 'First jug');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(200);
+  await page.fill('#kzsm-name', 'Second jug');
+  await page.waitForTimeout(1200);
+
+  (await state()) === 'Unsaved changes'
+    ? pass('a change typed while a save runs is still counted as unsaved') : fail('after the save the bar said ' + JSON.stringify(await state()));
+  (await page.inputValue('#kzsm-name')) === 'Second jug' ? pass('and it is still in the box') : fail('the box lost what was typed');
+
+  let secondBody = null;
+  await page.unroute('**/v1/products/100');
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') secondBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/100');
+  secondBody && secondBody.name === 'Second jug' ? pass('and the next save sends it') : fail('the next save sent ' + JSON.stringify(secondBody));
+
+  // ---- A value the store tidies on the way in ----
+  await page.fill('#kzsm-cf-batch', '3.50');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  (await state()) === 'All changes saved'
+    ? pass('a value stored in a tidier form does not leave the screen unsaved') : fail('after saving 3.50 the bar said ' + JSON.stringify(await state()));
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });

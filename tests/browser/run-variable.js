@@ -280,6 +280,44 @@ const fail = (m) => results.push(['FAIL', m]);
 
   await page.unroute('**/v1/products/114/variations/*');
 
+  // ---- A variation's price typed while its save runs ----
+  const rowState = async (id) => ((await cardOf(id).locator('.kzsm-savebar__state').textContent()) || '').trim();
+  await page.route('**/v1/products/114/variations/*', async (route) => {
+    if (route.request().method() === 'PATCH') await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.continue();
+  });
+  await page.fill('#kzsm-v9012-regularPrice', '12');
+  await cardOf(9012).locator('.kzsm-savebar .kzsm-button--primary').click();
+  await page.waitForTimeout(200);
+  await page.fill('#kzsm-v9012-regularPrice', '13');
+  await page.waitForTimeout(1200);
+  await page.unroute('**/v1/products/114/variations/*');
+
+  (await rowState(9012)) === 'Unsaved changes' && (await page.inputValue('#kzsm-v9012-regularPrice')) === '13'
+    ? pass('a variation price typed while its save runs is kept and still unsaved')
+    : fail('the row said ' + JSON.stringify(await rowState(9012)) + ' with ' + JSON.stringify(await page.inputValue('#kzsm-v9012-regularPrice')));
+
+  // ---- A refusal that is not somebody else's change ----
+  await page.route('**/v1/products/114/variations/*', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({
+        code: 'kzsm_variations_elsewhere',
+        message: 'The variations of this kind of product have settings this screen cannot show, so they cannot be changed here.',
+        data: { status: 409 },
+      }) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.fill('#kzsm-v9012-regularPrice', '14');
+  await cardOf(9012).locator('.kzsm-savebar .kzsm-button--primary').click({ timeout: 3000 }).catch(() => fail('the variation could not be saved again'));
+  await page.waitForTimeout(500);
+  await page.unroute('**/v1/products/114/variations/*');
+
+  const refusal = (await page.$$eval('.kzsm-alert', (n) => n.map((x) => x.textContent).join(' | ')).catch(() => ''));
+  refusal.includes('That could not be saved') && !refusal.includes('Someone else changed')
+    ? pass('a refusal that is not a conflict is not titled as somebody else\'s change') : fail('the alert said ' + JSON.stringify(refusal));
+
   return finish();
 
   async function finish() {
