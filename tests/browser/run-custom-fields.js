@@ -175,6 +175,34 @@ const fail = (m) => results.push(['FAIL', m]);
   secondState === 'All changes saved' && !secondSave
     ? pass('a variation does not count, or send, a field its switch has hidden') : fail(`row said ${JSON.stringify(secondState)}, save enabled=${secondSave}`);
 
+  // ---- A chain of conditions reads a hidden field as stored ----
+  // The server reads a field it will not be sent at its stored value. The
+  // screen has to read it the same way, or it shows a field the save skips.
+  await install({
+    fields: [
+      { key: 'has_warranty', label: 'Has warranty', type: 'toggle' },
+      { key: 'warranty_type', label: 'Warranty type', type: 'select', options: [{ value: 'standard', label: 'Standard' }, { value: 'extended', label: 'Extended' }],
+        conditional: [[{ field: 'has_warranty', operator: '==', value: '1' }]] },
+      { key: 'extended_years', label: 'Extra years', type: 'number', conditional: [[{ field: 'warranty_type', operator: '==', value: 'extended' }]] },
+    ],
+    values: { 100: { has_warranty: true, warranty_type: 'standard', extended_years: '' } },
+  });
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-cf-has_warranty', { state: 'attached', timeout: 6000 });
+  await page.selectOption('#kzsm-cf-warranty_type', 'extended');
+  (await page.isVisible('#kzsm-cf-extended_years')) ? pass('choosing the extended warranty shows the extra years') : fail('extra years stayed hidden');
+  await page.fill('#kzsm-cf-extended_years', '5');
+  await page.click('label[for="kzsm-cf-has_warranty"]');
+  !(await page.isVisible('#kzsm-cf-warranty_type')) && !(await page.isVisible('#kzsm-cf-extended_years'))
+    ? pass('switching the warranty off hides the type and what depends on it') : fail('a field depending on a hidden one still showed');
+  const chainWrites = capture(/products\/100$/);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+  chainWrites.stop();
+  const chainBody = (chainWrites.bodies[0] || {}).customFields || {};
+  chainBody.has_warranty === false && !('warranty_type' in chainBody) && !('extended_years' in chainBody)
+    ? pass('neither hidden field is sent') : fail('save body was ' + JSON.stringify(chainWrites.bodies));
+
   // ---- Every kind of field shows what it holds ----
   const PHOTO = { id: 901, url: '/plugin/assets/images/placeholder.svg', preview: '/plugin/assets/images/placeholder.svg', alt: 'Mug', title: 'Mug', filename: 'mug.jpg', mime: 'image/jpeg' };
   await install({

@@ -71,7 +71,8 @@ const HEX = /^#([0-9a-f]{3}){1,2}$/i;
  * @return {boolean} Whether the rule holds.
  */
 function ruleHolds( rule, raw ) {
-	const value = typeof raw === 'boolean' || Array.isArray( raw ) ? raw : String( raw ?? '' );
+	// Trimmed, as the server compares the value it would store, which is trimmed.
+	const value = typeof raw === 'boolean' || Array.isArray( raw ) ? raw : String( raw ?? '' ).trim();
 	const list = Array.isArray( value ) ? value.map( String ) : null;
 	const text = typeof value === 'boolean' ? ( value ? '1' : '0' ) : ( list ? list.join( ',' ) : value );
 	const expected = String( rule.value ?? '' );
@@ -93,7 +94,8 @@ function ruleHolds( rule, raw ) {
 			return list ? ! list.includes( expected ) : ! text.includes( expected );
 		case '==pattern':
 			try {
-				return new RegExp( expected, 'i' ).test( text );
+				// Unicode-aware and case-blind, as the server's /iu pattern is.
+				return new RegExp( expected, 'iu' ).test( text );
 			} catch ( error ) {
 				// A pattern this browser cannot read shows the field.
 				return true;
@@ -170,17 +172,37 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	 * when nothing in it is left to show.
 	 */
 	const refreshVisibility = () => {
+		/*
+		 * A field its own conditions hide is not sent, so the server works out
+		 * the rules that depend on it from what is stored, and this does too.
+		 * Reading what was typed into it instead would show a field the save
+		 * then skips. Hiding one field can hide another that depends on it, so
+		 * the rules are read again until nothing changes; a set of rules that
+		 * depend on each other in a circle stops after one pass per field.
+		 */
+		const valueOf = ( key ) => ( hidden.has( key ) || ! ( key in values ) ? stored[ key ] : values[ key ] );
+
+		for ( let pass = 0, changed = true; changed && pass <= definitions.length; pass++ ) {
+			changed = false;
+
+			definitions.forEach( ( definition ) => {
+				const shown = isShown( definition.conditional, valueOf );
+
+				if ( shown === hidden.has( definition.key ) ) {
+					changed = true;
+
+					if ( shown ) {
+						hidden.delete( definition.key );
+					} else {
+						hidden.add( definition.key );
+					}
+				}
+			} );
+		}
+
 		definitions.forEach( ( definition ) => {
-			const shown = isShown( definition.conditional, ( key ) => ( key in values ? values[ key ] : stored[ key ] ) );
-
-			if ( shown ) {
-				hidden.delete( definition.key );
-			} else {
-				hidden.add( definition.key );
-			}
-
 			if ( nodes[ definition.key ] ) {
-				nodes[ definition.key ].hidden = ! shown;
+				nodes[ definition.key ].hidden = hidden.has( definition.key );
 			}
 		} );
 
