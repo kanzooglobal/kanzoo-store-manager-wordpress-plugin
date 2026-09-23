@@ -133,7 +133,15 @@ final class InventoryWriter {
 			}
 		}
 
-		return $product;
+		/*
+		 * Read back, as the product editor's writer does: WooCommerce writes the
+		 * new modified time to the database, not to the object it saved, and a
+		 * version taken from that object would refuse the next save as somebody
+		 * else's change.
+		 */
+		$fresh = wc_get_product( $product->get_id() );
+
+		return $fresh instanceof \WC_Product ? $fresh : $product;
 	}
 
 	/**

@@ -154,6 +154,27 @@ final class InventoryWriterTest extends TestCase {
 	}
 
 	/**
+	 * Two stock saves in a row, each on the version the last one answered
+	 * with, both go through: the answer carries what was stored, not the
+	 * object as it was before WooCommerce wrote the new modified time.
+	 */
+	public function test_a_second_save_on_the_answered_version_goes_through(): void {
+		$product = $this->product();
+
+		$first = $this->writer->update( $product, array( 'stockQuantity' => '9' ), ProductPresenter::version_token( $product ) );
+
+		$this->assertInstanceOf( WC_Product::class, $first );
+
+		// The screen holds the version from the answer; the next request loads
+		// the product afresh, as the controller does.
+		$answered = ProductPresenter::version_token( $first );
+		$second   = $this->writer->update( wc_get_product( 42 ), array( 'stockQuantity' => '10' ), $answered );
+
+		$this->assertInstanceOf( WC_Product::class, $second, 'The second save is not refused as somebody else\'s change.' );
+		$this->assertSame( 10, WC_Test_State::$products[42]->get( 'stock_quantity' ) );
+	}
+
+	/**
 	 * A product whose type's plugin is switched off loads as a simple one.
 	 * Saving its stock would store it as simple for good, so it is refused.
 	 */
