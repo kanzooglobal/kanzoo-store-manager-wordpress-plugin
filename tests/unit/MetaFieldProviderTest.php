@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Tests\Unit;
 
+use Kanzoo\StoreManager\Fields\FieldDefinition;
 use Kanzoo\StoreManager\Fields\Providers\MetaFieldProvider;
 use Kanzoo\StoreManager\Settings;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +58,62 @@ final class MetaFieldProviderTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $provider->save_value( 42, $field, 'Pine' ) );
 		$this->assertSame( 'a:2:{i:0;s:3:"oak";i:1;s:3:"ash";}', WC_Test_State::$meta[42]['material'] );
+	}
+
+	/**
+	 * A name an ACF group on products uses is left to ACF even where ACF has
+	 * saved nothing yet: on a product being created, and on one made in the
+	 * portal or imported. Otherwise the text box added by hand is offered,
+	 * writes its text under ACF's name, and the ACF field is never offered
+	 * there again.
+	 */
+	public function test_a_name_acf_uses_is_left_to_acf_before_acf_saves_anything(): void {
+		\ACF_Test_State::reset();
+		\ACF_Test_State::$groups     = array(
+			array(
+				'key'      => 'group_materials',
+				'title'    => 'Materials',
+				'location' => array(
+					array(
+						array(
+							'param'    => 'post_type',
+							'operator' => '==',
+							'value'    => 'product',
+						),
+					),
+				),
+				'fields'   => array(
+					array(
+						'key'     => 'field_material',
+						'name'    => 'material',
+						'label'   => 'Material',
+						'type'    => 'checkbox',
+						'choices' => array( 'wool' => 'Wool' ),
+					),
+				),
+			),
+		);
+		\ACF_Test_State::$post_types = array( 42 => 'product' );
+		WC_Test_State::$meta[42]     = array();
+
+		$provider = new MetaFieldProvider();
+
+		$this->assertSame( array(), $provider->get_fields( 0 ), 'Not offered on a new product.' );
+		$this->assertSame( array(), $provider->get_fields( 42 ), 'Not offered on a product ACF has not saved.' );
+
+		$field = FieldDefinition::from_array(
+			array(
+				'key'      => 'material',
+				'label'    => 'Material',
+				'type'     => 'text',
+				'provider' => 'meta',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $provider->save_value( 42, $field, 'wool, cotton' ) );
+		$this->assertArrayNotHasKey( 'material', WC_Test_State::$meta[42] );
+
+		\ACF_Test_State::reset();
 	}
 
 	/**

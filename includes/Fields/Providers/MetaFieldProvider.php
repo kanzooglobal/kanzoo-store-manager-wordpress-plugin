@@ -32,6 +32,13 @@ defined( 'ABSPATH' ) || exit;
 final class MetaFieldProvider implements ProductFieldProviderInterface {
 
 	/**
+	 * The field names ACF uses, by object and scope, for this request.
+	 *
+	 * @var array<string, array<string, bool>>
+	 */
+	private array $acf_names = array();
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function id(): string {
@@ -73,14 +80,15 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 			}
 
 			/*
-			 * A key Advanced Custom Fields keeps on this product is ACF's to
+			 * A name Advanced Custom Fields uses on this product is ACF's to
 			 * read and write, through the ACF field once it is approved. Left
 			 * here, a text box added by hand under the same name would win,
 			 * because this provider is asked first, and would write its text
 			 * over whatever ACF keeps there: a list, a gallery, the row count
-			 * of a repeater.
+			 * of a repeater. That holds whether or not ACF has saved a value
+			 * yet, including on a product being created.
 			 */
-			if ( $object_id > 0 && $this->kept_by_acf( $object_id, $definition->key() ) ) {
+			if ( $this->kept_by_acf( $object_id, $definition->key(), $scope ) ) {
 				continue;
 			}
 
@@ -100,18 +108,68 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 	}
 
 	/**
-	 * Whether Advanced Custom Fields keeps this key on this object.
+	 * Whether Advanced Custom Fields keeps this name on this object.
 	 *
-	 * ACF stores a pointer to its field beside every value it saves, under the
-	 * same name with an underscore in front, holding the field's `field_` key.
+	 * Two ways. A field group that applies to the object has a field of that
+	 * name, which is how ACF itself decides, and covers a product ACF has not
+	 * saved yet. Or ACF has already saved a value under it: ACF stores a pointer
+	 * to its field beside every value, under the same name with an underscore
+	 * in front, holding the field's `field_` key, and that pointer outlives a
+	 * group that no longer applies.
 	 *
-	 * @param int    $object_id Product or variation id.
+	 * Only the groups that apply to this object are asked. A field of the same
+	 * name on posts or pages is somebody else's business.
+	 *
+	 * @param int    $object_id Product or variation id, or 0 for a new one.
 	 * @param string $key       Meta key.
+	 * @param string $scope     Either `product` or `variation`.
 	 */
-	private function kept_by_acf( int $object_id, string $key ): bool {
-		$pointer = get_post_meta( $object_id, '_' . $key, true );
+	private function kept_by_acf( int $object_id, string $key, string $scope ): bool {
+		if ( $object_id > 0 ) {
+			$pointer = get_post_meta( $object_id, '_' . $key, true );
 
-		return is_string( $pointer ) && 0 === strpos( $pointer, 'field_' );
+			if ( is_string( $pointer ) && 0 === strpos( $pointer, 'field_' ) ) {
+				return true;
+			}
+		}
+
+		return isset( $this->acf_names_for( $object_id, $scope )[ $key ] );
+	}
+
+	/**
+	 * The names of the ACF fields in the groups that apply to an object.
+	 *
+	 * @param int    $object_id Product or variation id, or 0 for a new one.
+	 * @param string $scope     Either `product` or `variation`.
+	 *
+	 * @return array<string, bool>
+	 */
+	private function acf_names_for( int $object_id, string $scope ): array {
+		$cache = $object_id . ':' . $scope;
+
+		if ( isset( $this->acf_names[ $cache ] ) ) {
+			return $this->acf_names[ $cache ];
+		}
+
+		$names = array();
+
+		if ( function_exists( 'acf_get_field_groups' ) && function_exists( 'acf_get_fields' ) ) {
+			$args = $object_id > 0
+				? array( 'post_id' => $object_id )
+				: array( 'post_type' => FieldDefinition::SCOPE_VARIATION === $scope ? 'product_variation' : 'product' );
+
+			foreach ( (array) acf_get_field_groups( $args ) as $group ) {
+				foreach ( (array) acf_get_fields( $group ) as $field ) {
+					if ( is_array( $field ) && '' !== (string) ( $field['name'] ?? '' ) ) {
+						$names[ (string) $field['name'] ] = true;
+					}
+				}
+			}
+		}
+
+		$this->acf_names[ $cache ] = $names;
+
+		return $names;
 	}
 
 	/**
@@ -150,7 +208,7 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 		// that reaches a save without asking for the fields first.
 		$stored = get_post_meta( $object_id, $field->key(), true );
 
-		if ( $this->kept_by_acf( $object_id, $field->key() ) || ( ! $this->is_list( $field ) && ! is_scalar( $stored ) && '' !== $stored ) ) {
+		if ( $this->kept_by_acf( $object_id, $field->key(), $field->scope() ) || ( ! $this->is_list( $field ) && ! is_scalar( $stored ) && '' !== $stored ) ) {
 			return new \WP_Error( 'kzsm_field_kept_elsewhere', __( 'This detail is kept by another part of your store, so it cannot be changed here.', 'kanzoo-store-manager' ) );
 		}
 
