@@ -46,6 +46,23 @@ const fail = (m) => results.push(['FAIL', m]);
   (await page.$('#kzsm-description.kzsm-richtext__surface')) === null
     ? pass('a link that runs code keeps a description out of the formatting editor') : fail('a javascript: link was accepted into the formatting editor');
 
+  /*
+   * Content the visual editor can hold, with a blank line inside an attribute.
+   * Parsed whole it is a link with a title; cut at its blank lines and put
+   * back together as paragraphs, the title's text becomes an image of its own.
+   */
+  await plant(104, 'Intro\n\n<a title=\n\n<img/src="z-missing.png"/onerror=window.__ran=(window.__ran||0)+1>hi</a>');
+  await page.goto(BASE + '/manage/products/104/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.waitForTimeout(800);
+
+  const ranFromParagraphs = await page.evaluate(() => window.__ran || 0);
+  ranFromParagraphs === 0
+    ? pass('making paragraphs of a description cannot turn an attribute into markup that runs')
+    : fail('markup hidden in an attribute ran ' + ranFromParagraphs + ' time(s) once paragraphs were made');
+  (await page.$$eval('#kzsm-description img', (n) => n.length).catch(() => 0)) === 0
+    ? pass('and nothing inside the editor became an image') : fail('an image appeared in the formatting editor');
+
   // Something typed into the HTML view is checked before it goes back.
   await plant(105, '<p>A plain description.</p>');
   await page.goto(BASE + '/manage/products/105/', { waitUntil: 'networkidle' });

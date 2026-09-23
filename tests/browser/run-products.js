@@ -742,6 +742,7 @@ const pass = (m) => results.push(['ok  ', m]);
       alreadyBlocks: m.toEditable('<p>One</p><p>Two</p>'),
       singleLine: m.toEditable('Just one line'),
       singleNewline: m.toEditable('One\nTwo'),
+      blankInsideTag: m.toEditable('One\n\n<a title="x\n\ny" href="/a">Two</a>\nThree\n'),
     };
   });
 
@@ -755,6 +756,10 @@ const pass = (m) => results.push(['ok  ', m]);
 
   paragraphs.singleLine === 'Just one line'
     ? pass('a single line is not wrapped in anything') : fail('one line gave ' + JSON.stringify(paragraphs.singleLine));
+
+  paragraphs.blankInsideTag === '<p>One</p><p><a title="x\n\ny" href="/a">Two</a><br>Three</p>'
+    ? pass('a blank line inside a tag is left where it is')
+    : fail('a blank line inside a tag gave ' + JSON.stringify(paragraphs.blankInsideTag));
 
   paragraphs.singleNewline === '<p>One<br>Two</p>'
     ? pass('a single newline becomes a line break, as WordPress would render it')

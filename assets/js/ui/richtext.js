@@ -127,6 +127,14 @@ const BLOCKS = 'p, div, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table, 
  * result renders identically, and the field is still only written when somebody
  * edits it — so a description nobody touches is stored exactly as it was.
  *
+ * The paragraphs are built from the parsed content, never by cutting the stored
+ * text at its blank lines. A blank line can sit inside a tag, in an attribute
+ * value, and cutting there turns text that was only an attribute into a tag of
+ * its own: `<a title=` then a blank line then `<img onerror=…>` is one harmless
+ * link until it is split, and a working image after. Only text between tags is
+ * divided here, and what comes back is the parsed content written out again, so
+ * it can hold nothing that `canEditVisually()` did not look at.
+ *
  * @param {string} html Stored markup.
  *
  * @return {string} Markup with its paragraphs made explicit.
@@ -140,21 +148,75 @@ export function toEditable( html ) {
 
 	const holder = parseInert( text );
 
-	// Markup that already says where its paragraphs are is left alone.
-	if ( holder.querySelector( BLOCKS ) ) {
-		return text;
+	// Markup that already says where its paragraphs are is left alone, as is a
+	// single line that has nothing to divide.
+	if ( holder.querySelector( BLOCKS ) || ! /\n/.test( text ) ) {
+		return holder.innerHTML;
 	}
 
-	if ( ! /\n\s*\n/.test( text ) && ! /\n/.test( text ) ) {
-		return text;
+	const doc = holder.ownerDocument;
+	const out = doc.createElement( 'div' );
+	let paragraph = null;
+
+	const current = () => paragraph || ( paragraph = doc.createElement( 'p' ) );
+
+	// Close the paragraph being built, without the line breaks and spaces at
+	// either end that the old blank line left behind.
+	const close = () => {
+		if ( ! paragraph ) {
+			return;
+		}
+
+		for ( const edge of [ 'firstChild', 'lastChild' ] ) {
+			while ( paragraph[ edge ] && (
+				paragraph[ edge ].nodeName === 'BR' ||
+				( paragraph[ edge ].nodeType === 3 && paragraph[ edge ].data.trim() === '' )
+			) ) {
+				paragraph[ edge ].remove();
+			}
+		}
+
+		if ( paragraph.firstChild && paragraph.firstChild.nodeType === 3 ) {
+			paragraph.firstChild.data = paragraph.firstChild.data.replace( /^\s+/, '' );
+		}
+
+		if ( paragraph.lastChild && paragraph.lastChild.nodeType === 3 ) {
+			paragraph.lastChild.data = paragraph.lastChild.data.replace( /\s+$/, '' );
+		}
+
+		if ( paragraph.firstChild ) {
+			out.appendChild( paragraph );
+		}
+
+		paragraph = null;
+	};
+
+	for ( const node of Array.from( holder.childNodes ) ) {
+		if ( node.nodeType !== 3 ) {
+			current().appendChild( node );
+			continue;
+		}
+
+		node.data.split( /\n\s*\n/ ).forEach( ( part, index ) => {
+			if ( index > 0 ) {
+				close();
+			}
+
+			part.split( '\n' ).forEach( ( line, lineIndex ) => {
+				if ( lineIndex > 0 ) {
+					current().appendChild( doc.createElement( 'br' ) );
+				}
+
+				if ( line !== '' ) {
+					current().appendChild( doc.createTextNode( line ) );
+				}
+			} );
+		} );
 	}
 
-	return text
-		.split( /\n\s*\n/ )
-		.map( ( block ) => block.trim() )
-		.filter( ( block ) => block !== '' )
-		.map( ( block ) => `<p>${ block.replace( /\n/g, '<br>' ) }</p>` )
-		.join( '' );
+	close();
+
+	return out.innerHTML;
 }
 
 /**
