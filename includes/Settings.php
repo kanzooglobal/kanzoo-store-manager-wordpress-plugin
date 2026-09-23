@@ -60,6 +60,7 @@ final class Settings {
 			'allowed_roles'  => array( Capabilities::ROLE ),
 			'block_admin'    => true,
 			'hide_admin_bar' => true,
+			'branded_login'  => true,
 			'portal_title'   => '',
 			'store_name'     => '',
 			'logo_id'        => 0,
@@ -137,6 +138,10 @@ final class Settings {
 
 		if ( array_key_exists( 'block_admin', $values ) ) {
 			$clean['block_admin'] = self::to_bool( $values['block_admin'] );
+		}
+
+		if ( array_key_exists( 'branded_login', $values ) ) {
+			$clean['branded_login'] = self::to_bool( $values['branded_login'] );
 		}
 
 		if ( array_key_exists( 'hide_admin_bar', $values ) ) {

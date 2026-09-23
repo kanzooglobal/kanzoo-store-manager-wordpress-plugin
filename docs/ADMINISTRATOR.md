@@ -126,6 +126,14 @@ those appear.
   Administrators are left out, because listing them would bury the answer.
 - **WordPress admin.** When on, a portal user who opens `/wp-admin/` is sent
   back to the portal. Administrators are never affected.
+- **Sign-in screen.** When on, the WordPress sign-in screen carries the store's
+  logo, colours and name instead of the WordPress logo, and says where signing
+  in leads when it leads to the portal. WordPress still does the signing in, so
+  two-factor plugins, single sign-on, brute-force limits, password policies and
+  reset links all behave exactly as they did; only the appearance changes. It
+  applies to everyone who signs in to the site, administrators included, because
+  a bookmarked address or a password reset link has to arrive at the same screen
+  as the portal does. Switch it off and WordPress's own screen returns untouched.
 - **Toolbar.** Hides the WordPress toolbar for portal users on the public site.
   Administrators keep theirs.
 

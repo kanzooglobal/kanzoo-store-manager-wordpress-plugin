@@ -105,6 +105,28 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Portal switched off in settings | `/manage/` returns the theme's 404 page |
 | `define( 'KZSM_DISABLE_ADMIN_BLOCK', true )` set | Store Manager reaches wp-admin again |
 
+### Sign-in screen
+
+WordPress renders this page, not the plugin, so the browser harness cannot
+reach it: it stands in for WordPress around the portal's own templates and has
+no `wp-login.php`. Two unit tests cover what can be checked without a browser —
+that every rule is confined to a screen the plugin has branded, and that every
+value it reads is one the portal defines — and the rest is looked at here.
+
+| Case | Expected |
+| --- | --- |
+| Signed-out visitor opens `/manage/` | The sign-in screen carries the store's logo and colours, and says "Sign in to <portal name>" |
+| Store has no logo set | The store's name appears as words, not the WordPress logo |
+| Store has a separate dark logo | That one appears when the browser is in dark mode |
+| Sign in with the wrong password | WordPress's own error, unchanged in wording, in a red panel |
+| A page that needs a sign-in sends you here | WordPress's own message appears and the "Sign in to…" line steps aside |
+| Open `/wp-login.php` directly | Same screen; no "Sign in to…" line, because this sign-in is not for the portal |
+| Click the logo | Goes to the shop front, not to wordpress.org |
+| Sign-in screen setting switched off | WordPress's own screen returns, WordPress logo and all |
+| A two-factor or security plugin is active | Its own step appears and works exactly as before |
+| Password reset, from the link to the new password | Every screen in the run carries the same branding |
+| At 390px wide | The card fits with a gutter, nothing overflows sideways |
+
 ### Branding
 
 The accent colour is the one setting that can make the whole portal hard to read

@@ -73,6 +73,13 @@ final class Plugin {
 	private ?AdminAccess $admin_access = null;
 
 	/**
+	 * The branded sign-in screen.
+	 *
+	 * @var LoginScreen|null
+	 */
+	private ?LoginScreen $login_screen = null;
+
+	/**
 	 * REST server.
 	 *
 	 * @var RestServer|null
@@ -139,6 +146,7 @@ final class Plugin {
 
 		$this->router()->boot();
 		$this->admin_access()->boot();
+		$this->login_screen()->boot();
 		$this->rest()->boot();
 
 		if ( is_admin() ) {
@@ -353,6 +361,17 @@ final class Plugin {
 		}
 
 		return $this->admin_access;
+	}
+
+	/**
+	 * The sign-in screen's branding.
+	 */
+	public function login_screen(): LoginScreen {
+		if ( null === $this->login_screen ) {
+			$this->login_screen = new LoginScreen();
+		}
+
+		return $this->login_screen;
 	}
 
 	/**

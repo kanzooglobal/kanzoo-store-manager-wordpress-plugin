@@ -505,6 +505,14 @@ final class SettingsPage {
 		);
 
 		$this->checkbox_row(
+			'branded_login',
+			__( 'Sign-in screen', 'kanzoo-store-manager' ),
+			__( 'Show the store\'s logo and colours on the sign-in screen', 'kanzoo-store-manager' ),
+			__( 'WordPress still does the signing in, so two-factor, single sign-on and security plugins are unaffected. Everyone who signs in to this site sees it, including administrators.', 'kanzoo-store-manager' ),
+			(bool) $settings['branded_login']
+		);
+
+		$this->checkbox_row(
 			'hide_admin_bar',
 			__( 'Toolbar', 'kanzoo-store-manager' ),
 			__( 'Hide the WordPress toolbar for portal users', 'kanzoo-store-manager' ),

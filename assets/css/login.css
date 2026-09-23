@@ -1,0 +1,336 @@
+/**
+ * The sign-in screen, wearing the portal's clothes.
+ *
+ * WordPress renders this page and keeps doing the signing in; this only
+ * changes what it looks like. Every rule is hung off `body.kzsm-login`, a
+ * class the plugin adds only when branding is switched on, so turning the
+ * setting off leaves WordPress's own screen exactly as it was.
+ *
+ * The values come from app.css, which is loaded first for its custom
+ * properties and contributes nothing else outside its own scope. Nothing here
+ * is restated: a colour changed for the portal changes here too.
+ */
+
+body.kzsm-login {
+	background: var(--kzsm-canvas);
+	color: var(--kzsm-text);
+	font-family: var(--kzsm-font);
+	font-size: var(--kzsm-text-base);
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+body.kzsm-login #login {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 400px;
+	padding: var(--kzsm-space-16) var(--kzsm-space-4) var(--kzsm-space-10);
+}
+
+/*
+ * The heading is the store's logo. A store that has not set one keeps its name
+ * here as words — the alternative is the WordPress logo, which is the thing
+ * this screen exists to stop showing.
+ */
+body.kzsm-login #login h1 a {
+	width: 100%;
+	max-width: 240px;
+	height: 60px;
+	margin: 0 auto var(--kzsm-space-6);
+	background-position: center center;
+	background-size: contain;
+	color: var(--kzsm-text);
+	font-family: var(--kzsm-font);
+	font-size: var(--kzsm-text-xl);
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+body.kzsm-login #login h1 a:hover {
+	color: var(--kzsm-text);
+}
+
+body.kzsm-login #login h1 a:focus {
+	outline: 2px solid var(--kzsm-accent);
+	outline-offset: 4px;
+	box-shadow: none;
+}
+
+/* The card. Also the one the password reset and the check-your-email use. */
+body.kzsm-login #login form {
+	margin: 0 0 var(--kzsm-space-4);
+	padding: var(--kzsm-space-8) var(--kzsm-space-6);
+	border: 1px solid var(--kzsm-border);
+	border-radius: var(--kzsm-radius-lg);
+	background: var(--kzsm-surface);
+	box-shadow: var(--kzsm-shadow-md);
+	font-size: var(--kzsm-text-base);
+	overflow: visible;
+}
+
+body.kzsm-login #login form p {
+	margin-bottom: var(--kzsm-space-4);
+}
+
+/* Where this sign-in leads, shown only when it leads to the portal. */
+body.kzsm-login .kzsm-login__destination {
+	margin: 0 0 var(--kzsm-space-5);
+	color: var(--kzsm-text-muted);
+	font-size: var(--kzsm-text-sm);
+	text-align: center;
+}
+
+body.kzsm-login #login form label {
+	display: block;
+	margin: 0 0 var(--kzsm-space-1);
+	color: var(--kzsm-text);
+	font-size: var(--kzsm-text-sm);
+	font-weight: 550;
+	line-height: 1.4;
+}
+
+body.kzsm-login #login form input[type="text"],
+body.kzsm-login #login form input[type="email"],
+body.kzsm-login #login form input[type="password"],
+body.kzsm-login #login form input[type="tel"] {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: var(--kzsm-control-height-lg);
+	margin: 0 0 var(--kzsm-space-4);
+	padding: var(--kzsm-space-2) var(--kzsm-space-3);
+	border: 1px solid var(--kzsm-border-strong);
+	border-radius: var(--kzsm-radius);
+	background: var(--kzsm-surface);
+	color: var(--kzsm-text);
+	font-family: inherit;
+	font-size: var(--kzsm-text-md);
+	line-height: 1.45;
+	box-shadow: none;
+	transition: border-color var(--kzsm-duration) var(--kzsm-ease), box-shadow var(--kzsm-duration) var(--kzsm-ease);
+}
+
+body.kzsm-login #login form input[type="text"]:focus,
+body.kzsm-login #login form input[type="email"]:focus,
+body.kzsm-login #login form input[type="password"]:focus,
+body.kzsm-login #login form input[type="tel"]:focus {
+	outline: none;
+	border-color: var(--kzsm-accent);
+	box-shadow: 0 0 0 3px var(--kzsm-accent-ring);
+}
+
+/* The eye that shows the password sits inside the field, so it matches it. */
+body.kzsm-login #login form .wp-pwd {
+	position: relative;
+}
+
+body.kzsm-login #login form input.password-input {
+	padding-right: 44px;
+	font-family: inherit;
+}
+
+body.kzsm-login #login form .button.wp-hide-pw {
+	top: 0;
+	right: 0;
+	width: 44px;
+	min-width: 0;
+	height: var(--kzsm-control-height-lg);
+	min-height: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--kzsm-text-subtle);
+}
+
+body.kzsm-login #login form .button.wp-hide-pw:hover {
+	color: var(--kzsm-text);
+}
+
+body.kzsm-login #login form .button.wp-hide-pw:focus {
+	outline: 2px solid var(--kzsm-accent);
+	outline-offset: -2px;
+	box-shadow: none;
+}
+
+body.kzsm-login #login form input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	border: 1px solid var(--kzsm-border-strong);
+	border-radius: var(--kzsm-radius-sm);
+	background: var(--kzsm-surface);
+	box-shadow: none;
+}
+
+body.kzsm-login #login form input[type="checkbox"]:checked {
+	border-color: var(--kzsm-accent);
+	background: var(--kzsm-accent);
+}
+
+body.kzsm-login #login form input[type="checkbox"]:checked::before {
+	margin: -3px 0 0 -4px;
+	color: var(--kzsm-accent-contrast);
+}
+
+body.kzsm-login #login form input[type="checkbox"]:focus-visible {
+	outline: 2px solid var(--kzsm-accent);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+body.kzsm-login #login form .forgetmenot {
+	float: none;
+	margin: 0;
+}
+
+body.kzsm-login #login form .forgetmenot label {
+	display: inline-block;
+	margin: 0;
+	font-weight: 400;
+}
+
+/* The one button on the screen, in the store's colour. */
+body.kzsm-login.wp-core-ui #login form .button-primary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	float: none;
+	width: 100%;
+	min-height: var(--kzsm-control-height-lg);
+	padding: 0 var(--kzsm-space-4);
+	border: 1px solid var(--kzsm-accent-edge);
+	border-radius: var(--kzsm-radius);
+	background: var(--kzsm-accent);
+	color: var(--kzsm-accent-contrast);
+	font-size: var(--kzsm-text-md);
+	font-weight: 550;
+	line-height: 1;
+	text-shadow: none;
+	box-shadow: var(--kzsm-shadow-sm);
+	transition: background var(--kzsm-duration) var(--kzsm-ease);
+}
+
+body.kzsm-login.wp-core-ui #login form .button-primary:hover,
+body.kzsm-login.wp-core-ui #login form .button-primary:focus {
+	background: var(--kzsm-accent-hover);
+	border-color: var(--kzsm-accent-edge);
+	color: var(--kzsm-accent-contrast);
+	box-shadow: var(--kzsm-shadow-sm);
+}
+
+body.kzsm-login.wp-core-ui #login form .button-primary:active {
+	background: var(--kzsm-accent-active);
+}
+
+body.kzsm-login.wp-core-ui #login form .button-primary:focus-visible {
+	outline: 2px solid var(--kzsm-accent);
+	outline-offset: 2px;
+}
+
+body.kzsm-login #login form .submit {
+	margin-top: var(--kzsm-space-6);
+	margin-bottom: 0;
+}
+
+/* The links under the card. */
+body.kzsm-login #login #nav,
+body.kzsm-login #login #backtoblog {
+	margin: var(--kzsm-space-4) 0 0;
+	padding: 0;
+	text-align: center;
+}
+
+body.kzsm-login #login #nav a,
+body.kzsm-login #login #backtoblog a,
+body.kzsm-login .privacy-policy-page-link a {
+	color: var(--kzsm-accent-text);
+	font-size: var(--kzsm-text-sm);
+	text-decoration: none;
+}
+
+body.kzsm-login #login #nav a:hover,
+body.kzsm-login #login #backtoblog a:hover,
+body.kzsm-login .privacy-policy-page-link a:hover {
+	color: var(--kzsm-accent-text);
+	text-decoration: underline;
+}
+
+body.kzsm-login #login #nav a:focus,
+body.kzsm-login #login #backtoblog a:focus,
+body.kzsm-login .privacy-policy-page-link a:focus {
+	outline: 2px solid var(--kzsm-accent);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+/*
+ * What WordPress has to say — a failed sign-in, a sent reset link, a notice
+ * from a security plugin. The wording is left exactly as WordPress wrote it;
+ * only the panel around it changes.
+ */
+body.kzsm-login #login .message,
+body.kzsm-login #login .notice,
+body.kzsm-login #login .success,
+body.kzsm-login #login #login_error {
+	margin: 0 0 var(--kzsm-space-4);
+	padding: var(--kzsm-space-3) var(--kzsm-space-4);
+	border: 1px solid var(--kzsm-border);
+	border-left-width: 4px;
+	border-radius: var(--kzsm-radius);
+	background: var(--kzsm-surface);
+	color: var(--kzsm-text);
+	font-size: var(--kzsm-text-sm);
+	box-shadow: var(--kzsm-shadow-sm);
+}
+
+body.kzsm-login #login .message,
+body.kzsm-login #login .notice-info {
+	border-left-color: var(--kzsm-info);
+	background: var(--kzsm-info-bg);
+	color: var(--kzsm-info);
+}
+
+body.kzsm-login #login .success,
+body.kzsm-login #login .notice-success {
+	border-left-color: var(--kzsm-success);
+	background: var(--kzsm-success-bg);
+	color: var(--kzsm-success);
+}
+
+body.kzsm-login #login #login_error,
+body.kzsm-login #login .notice-error {
+	border-left-color: var(--kzsm-danger);
+	background: var(--kzsm-danger-bg);
+	color: var(--kzsm-danger);
+}
+
+body.kzsm-login #login .message a,
+body.kzsm-login #login .notice a,
+body.kzsm-login #login #login_error a {
+	color: inherit;
+	font-weight: 550;
+}
+
+/* The language picker, when the site offers one. */
+body.kzsm-login .language-switcher {
+	margin: var(--kzsm-space-5) 0 0;
+}
+
+body.kzsm-login .language-switcher select {
+	min-height: var(--kzsm-control-height);
+	border: 1px solid var(--kzsm-border-strong);
+	border-radius: var(--kzsm-radius);
+	background-color: var(--kzsm-surface);
+	color: var(--kzsm-text);
+	font-size: var(--kzsm-text-sm);
+	box-shadow: none;
+}
+
+@media (max-width: 480px) {
+	body.kzsm-login #login {
+		padding-top: var(--kzsm-space-10);
+	}
+
+	body.kzsm-login #login form {
+		padding: var(--kzsm-space-6) var(--kzsm-space-4);
+	}
+}

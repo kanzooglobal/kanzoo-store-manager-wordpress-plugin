@@ -92,9 +92,8 @@ final class Assets {
 		 * both in the same element makes the order irrelevant.
 		 */
 		printf(
-			'<style id="kzsm-brand">:root{%1$s}@media (prefers-color-scheme:dark){:root{%2$s}}</style>' . "\n",
-			esc_html( self::declarations( $branding->css_variables() ) ),
-			esc_html( self::declarations( $branding->dark_css_variables() ) )
+			'<style id="kzsm-brand">%s</style>' . "\n",
+			esc_html( self::brand_css( $branding ) )
 		);
 
 		/**
@@ -103,6 +102,23 @@ final class Assets {
 		 * @param Branding $branding Branding service.
 		 */
 		do_action( 'kanzoo_store_manager_head', $branding );
+	}
+
+	/**
+	 * The store's colours as a stylesheet, light and dark.
+	 *
+	 * Shared by the portal document and the sign-in screen, which is rendered
+	 * by WordPress rather than by this plugin and so has to be given the same
+	 * values through the ordinary enqueue pipeline.
+	 *
+	 * @param Branding $branding Branding service.
+	 */
+	public static function brand_css( Branding $branding ): string {
+		return sprintf(
+			':root{%1$s}@media (prefers-color-scheme:dark){:root{%2$s}}',
+			self::declarations( $branding->css_variables() ),
+			self::declarations( $branding->dark_css_variables() )
+		);
 	}
 
 	/**

@@ -86,6 +86,10 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
 == Changelog ==
 
 = 1.1.1 =
+* The sign-in screen carries the store's logo, colours and name rather than the
+  WordPress logo, and says where signing in leads when it leads to the portal.
+  WordPress still does the signing in, so two-factor, single sign-on and
+  security plugins are unaffected. It can be switched off in Access.
 * An order can be opened by clicking its row, and every row now carries an Open
   button. The order number was already a link, but it was drawn in the colour of
   the text beside it, so nothing on the screen said an order could be opened at
