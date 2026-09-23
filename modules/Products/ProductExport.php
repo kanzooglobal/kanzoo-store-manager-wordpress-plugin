@@ -288,6 +288,14 @@ final class ProductExport {
 			$wanted = $this->wanted_changes( $product, $row );
 
 			/*
+			 * Every part of the row left out says so, in the one note. A row
+			 * can lose its quantity and its price for different reasons, and
+			 * reporting only the last would leave the other unmentioned. The
+			 * same reason given for two columns is said once.
+			 */
+			$notes = array();
+
+			/*
 			 * A quantity means nothing on a product that is not counting stock:
 			 * WooCommerce stores the number and ignores it. Applying it would
 			 * be a change that changes nothing, reported as done — which is
@@ -297,7 +305,7 @@ final class ProductExport {
 			if ( isset( $wanted['stockQuantity'] ) && ! $product->get_manage_stock() ) {
 				unset( $wanted['stockQuantity'] );
 
-				$entry['note'] = __( 'This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.', 'kanzoo-store-manager' );
+				$notes[] = __( 'This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.', 'kanzoo-store-manager' );
 			}
 
 			/*
@@ -312,9 +320,11 @@ final class ProductExport {
 				if ( '' !== $refusal ) {
 					unset( $wanted[ $field ] );
 
-					$entry['note'] = $refusal . ' ' . __( 'That part of the row was left out.', 'kanzoo-store-manager' );
+					$notes[] = $refusal . ' ' . __( 'That part of the row was left out.', 'kanzoo-store-manager' );
 				}
 			}
+
+			$entry['note'] = implode( ' ', array_unique( $notes ) );
 
 			if ( array() === $wanted ) {
 				if ( '' !== $entry['note'] ) {

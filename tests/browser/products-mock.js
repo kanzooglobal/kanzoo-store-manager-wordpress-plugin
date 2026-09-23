@@ -1717,12 +1717,26 @@ function filterProducts(query) {
         entry.changes[field] = { from: current[field], to: value };
       });
 
+      // Mirrors ProductExport: every part of the row left out says so in the
+      // one note, and a reason shared by two columns is said once.
+      const notes = [];
+
       // A quantity means nothing on a product that is not counting stock, so
       // it is refused rather than applied and reported as done.
       if (entry.changes.stockQuantity && !product.manageStock) {
         delete entry.changes.stockQuantity;
-        entry.note = 'This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.';
+        notes.push('This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.');
       }
+
+      // A column this kind of product does not have is left out, with why.
+      Object.keys(entry.changes).forEach(field => {
+        const refusal = typeRefusal(product.type, field);
+        if (!refusal) return;
+        delete entry.changes[field];
+        notes.push(refusal + ' That part of the row was left out.');
+      });
+
+      entry.note = Array.from(new Set(notes)).join(' ');
 
       if (Object.keys(entry.changes).length === 0 && entry.note) {
         problems += 1;
