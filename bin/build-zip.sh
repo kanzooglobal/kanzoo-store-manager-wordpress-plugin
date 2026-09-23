@@ -151,8 +151,20 @@ echo "  ok: every class loads from the archive"
 
 # ---- Package ---------------------------------------------------------------
 
-( cd "$root/build" && zip -rq "$archive" "$slug" -x '*.DS_Store' )
+# The same commit always builds the same zip, byte for byte, so anyone holding
+# a release can rebuild it from its tag and compare checksums. A zip records
+# each file's time and permissions, so both are fixed: every file carries the
+# time of the commit being built, files are 644 and directories 755, entries
+# are added in sorted order, and nothing specific to this machine (owner,
+# extra timestamps) is stored.
+stamp="${SOURCE_DATE_EPOCH:-$( git -C "$root" log -1 --format=%ct 2> /dev/null || echo 315532800 )}"
+
+find "$staging" -type d -exec chmod 755 {} +
+find "$staging" -type f -exec chmod 644 {} +
+find "$staging" -exec touch -h -d "@$stamp" {} +
+
+( cd "$root/build" && find "$slug" -print | LC_ALL=C sort | TZ=UTC zip -qX -@ "$archive" )
 
 rm -rf "$staging"
 
-printf '\n%s\n%s\n' "$archive" "$( du -h "$archive" | cut -f1 ) — upload this under Plugins → Add New → Upload Plugin."
+printf '\n%s\n%s\n%s\n' "$archive" "$( du -h "$archive" | cut -f1 ) — upload this under Plugins → Add New → Upload Plugin." "SHA-256 $( sha256sum "$archive" | cut -d' ' -f1 )"

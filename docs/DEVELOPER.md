@@ -103,13 +103,18 @@ names the others.
    matrix. Everything else — tests, tooling, `vendor/`, the other docs — stays
    in the repository, and the build refuses to package dotfiles, archives,
    dumps, logs, screenshots, developer READMEs or anything shaped like a
-   credential. Take its SHA-256 (`sha256sum`).
+   credential. Anything that is not a PHP, script, style, SVG, translation,
+   JSON or text file fails the build. It prints the zip's SHA-256.
+
+   The build is reproducible: file times are set to the commit's time,
+   permissions are fixed and entries sorted, so the same commit gives the same
+   zip, byte for byte, on any machine with Info-ZIP 3.0. CI's *Installable
+   archive* job prints the same SHA-256 for the commit it builds.
 5. **Commit and tag.** Build from a clean working tree at the release commit,
    then tag that commit `vX.Y.Z` and push the tag.
 6. **GitHub release.** Create the release from the tag, attach the zip, and put
-   its SHA-256 in the notes, so anyone holding a zip can tell which commit it
-   came from. CI's *Installable archive* job builds the same zip from every
-   commit, which is a second copy to compare against.
+   its SHA-256 in the notes. Anyone holding a zip can then check it: check out
+   the tag, run `./bin/build-zip.sh`, and compare the SHA-256.
 
 The integration suites install the plugin from the zip, not the working tree,
 so what they test is what the release ships.

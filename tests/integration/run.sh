@@ -32,6 +32,7 @@ record() {
 
 	printf '%s\n' "$output" | grep -E '^  FAIL ' || true
 	printf '%s\n' "$output" | grep -E '^  SKIP ' || true
+	printf '%s\n' "$output" | grep -E '^  (portal page|other sites)' || true
 	summary="$( printf '%s\n' "$output" | grep -E '^[^ ].*: [0-9]+/[0-9]+ checks passed(, [0-9]+ skipped)?$' | tail -1 )"
 
 	if [[ -z "$summary" ]]; then
