@@ -1126,8 +1126,11 @@ nothing else. Both halves are enforced independently.
   three places. No ticketing, no in-portal messaging, no knowledge base.
 - **Reports read WooCommerce's figures; they never recompute them.** Every
   number comes from the order statistics WooCommerce maintains, through
-  `Revenue\Query` and `Products\Query`, which is the same source WooCommerce
-  Analytics reads. A second implementation of "what did we sell" would be a
+  `Revenue\Query` and, for product performance, `GenericQuery` with the
+  `products` report — the same data store and filters WooCommerce Analytics
+  reads. `Products\Query` is used only on WooCommerce before 9.3: from 9.3 it
+  is deprecated, and from 9.3.3 every use logs deprecation notices on each
+  request whatever `WP_DEBUG` says. A second implementation of "what did we sell" would be a
   second set of answers, and the client would be shown two different totals for
   the same week depending on which screen they opened. It follows that the
   portal is only as complete as those tables: when WooCommerce has not finished

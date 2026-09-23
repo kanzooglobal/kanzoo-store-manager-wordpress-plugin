@@ -35,7 +35,12 @@ final class ReportsQuery {
 	private const REVENUE_QUERY = '\Automattic\WooCommerce\Admin\API\Reports\Revenue\Query';
 
 	/**
-	 * The product performance query class WooCommerce exposes for this data.
+	 * The query WooCommerce 9.3 and later offer for any report's data.
+	 */
+	private const GENERIC_QUERY = '\Automattic\WooCommerce\Admin\API\Reports\GenericQuery';
+
+	/**
+	 * The product performance query class of WooCommerce before 9.3.
 	 */
 	private const PRODUCTS_QUERY = '\Automattic\WooCommerce\Admin\API\Reports\Products\Query';
 
@@ -66,6 +71,23 @@ final class ReportsQuery {
 	 * Cache key for the import backlog check.
 	 */
 	private const BACKLOG_KEY = 'kzsm_reports_backlog';
+
+	/**
+	 * The product query classes to try, newest first.
+	 *
+	 * @var array<int, string>
+	 */
+	private array $product_queries;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param array<int, string>|null $product_queries Product query classes to try, newest first. Only
+	 *                                                 tests pass this, to stand in for an older WooCommerce.
+	 */
+	public function __construct( ?array $product_queries = null ) {
+		$this->product_queries = $product_queries ?? array( self::GENERIC_QUERY, self::PRODUCTS_QUERY );
+	}
 
 	/**
 	 * Whether WooCommerce's reporting data is available at all.
@@ -145,12 +167,7 @@ final class ReportsQuery {
 	 * @return array<int, array<string, mixed>>|null
 	 */
 	public function top_products( DateRange $range, string $orderby, int $limit ): ?array {
-		if ( ! class_exists( self::PRODUCTS_QUERY ) ) {
-			return null;
-		}
-
-		$class = self::PRODUCTS_QUERY;
-		$args  = array_merge(
+		$args = array_merge(
 			$range->to_query_args(),
 			array(
 				'orderby'       => in_array( $orderby, array( 'net_revenue', 'items_sold' ), true ) ? $orderby : 'net_revenue',
@@ -172,8 +189,13 @@ final class ReportsQuery {
 		);
 
 		try {
-			$query = new $class( $args );
-			$data  = $query->get_data();
+			$query = $this->product_query( $args );
+
+			if ( null === $query ) {
+				return null;
+			}
+
+			$data = $query->get_data();
 		} catch ( \Throwable $exception ) {
 			Logger::error( 'Product performance report failed: ' . $exception->getMessage(), array( 'exception' => get_class( $exception ) ) );
 
@@ -252,6 +274,36 @@ final class ReportsQuery {
 		set_transient( self::BACKLOG_KEY, $state, self::BACKLOG_TTL );
 
 		return $state;
+	}
+
+	/**
+	 * The product performance query this WooCommerce offers.
+	 *
+	 * WooCommerce 9.3 deprecated its per-report query classes in favour of one
+	 * generic query. From 9.3.3, each use of the old products class writes three
+	 * deprecation lines to the PHP error log on every REST request, whatever
+	 * WP_DEBUG says, so every visit to Reports or the dashboard filled the log.
+	 * The generic query reads the same `report-products` data store through the
+	 * same two `woocommerce_analytics_products_*` filters, so the figures are
+	 * the same ones WooCommerce Analytics shows. The old class is only used on
+	 * a WooCommerce too old to have the new one, where it is not deprecated.
+	 *
+	 * @param array<string, mixed> $args Query arguments.
+	 *
+	 * @return object|null A query with get_data(), or null when there is none.
+	 */
+	private function product_query( array $args ): ?object {
+		foreach ( $this->product_queries as $class ) {
+			if ( ! class_exists( $class ) ) {
+				continue;
+			}
+
+			return self::GENERIC_QUERY === $class || is_a( $class, ltrim( self::GENERIC_QUERY, '\\' ), true )
+				? new $class( $args, 'products' )
+				: new $class( $args );
+		}
+
+		return null;
 	}
 
 	/**
