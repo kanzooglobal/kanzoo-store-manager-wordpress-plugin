@@ -1397,6 +1397,16 @@ export default {
 			} catch ( error ) {
 				if ( error instanceof ApiError && error.status === 409 ) {
 					/*
+					 * Only a conflict means somebody else saved first. Other
+					 * refusals arrive as a 409 too — a product whose kind is
+					 * looked after by a plugin that is not running, say — and
+					 * telling that person to reload would not help, so the
+					 * server's own words are shown instead.
+					 */
+					const isConflict = error.code === 'kzsm_product_conflict';
+					const text = isConflict ? strings.conflictText : error.message || strings.genericError;
+
+					/*
 					 * The conflict alert lives in the editor. Once that is gone
 					 * the alert would be written into a detached node and the
 					 * rejected save would produce no feedback at all, so say it
@@ -1405,10 +1415,10 @@ export default {
 					if ( showing ) {
 						replaceChildren(
 							conflictSlot,
-							alert( { tone: 'warning', title: strings.conflictTitle, text: strings.conflictText } )
+							alert( { tone: 'warning', title: isConflict ? strings.conflictTitle : strings.couldNotSave, text } )
 						);
 					} else {
-						toasts.error( strings.conflictText );
+						toasts.error( text );
 					}
 
 					return;

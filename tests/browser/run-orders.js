@@ -303,6 +303,8 @@ const fail = (m) => results.push(['FAIL', m]);
   const conflict = await page.textContent('.kzsm-alert--warning').catch(() => '');
   conflict.includes('changed while you were looking')
     ? pass('a stale status change is refused and says why') : fail('conflict text was ' + JSON.stringify(conflict));
+  conflict.includes('Someone else changed this order') && !conflict.includes('product')
+    ? pass('an order changed elsewhere is called an order') : fail('conflict text was ' + JSON.stringify(conflict));
 
   // ---- Notes ----
   await page.goto(BASE + '/manage/orders/5000/', { waitUntil: 'networkidle' });

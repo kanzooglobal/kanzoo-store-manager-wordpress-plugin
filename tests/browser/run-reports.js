@@ -56,6 +56,16 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
     ? pass('every figure is compared with the period before')
     : fail('a figure had no comparison: ' + JSON.stringify(figures.map((f) => f.change)));
 
+  // WooCommerce counts an order on the day it was paid for unless the store
+  // chose otherwise, so the orders figure says which date it goes by.
+  const hints = await page.$$eval('.kzsm-grid .kzsm-stat__hint', (n) => n.map((x) => x.textContent.trim()));
+  hints.includes('Orders paid for in this period') && !hints.some((h) => h.includes('placed'))
+    ? pass('orders are said to be counted by the date they were paid for')
+    : fail('hints were ' + JSON.stringify(hints));
+  hints.some((h) => h.includes('less any refunded'))
+    ? pass('items sold says refunded items come off')
+    : fail('hints were ' + JSON.stringify(hints));
+
   const period = await page.textContent('.kzsm-reports__period');
   /Compared with .*\d{4}/.test(period) ? pass('the screen names the period it compares against') : fail('period read ' + JSON.stringify(period));
 
@@ -109,7 +119,7 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
   amount('Discounts') < 0 && amount('Refunds') < 0 && /^-\D/.test(discount)
     ? pass(`money taken off is shown as a negative amount (${discount})`)
     : fail(`deductions read ${JSON.stringify(discount)} and ${amount('Refunds')}`);
-  near(amount('Before discounts') + amount('Discounts') + amount('Refunds'), amount('Sales'))
+  near(amount('Before discounts and refunds') + amount('Discounts') + amount('Refunds'), amount('Sales'))
     ? pass('the breakdown arrives at the sales figure it is under')
     : fail(`breakdown does not reconcile: ${JSON.stringify(lines)}`);
   near(amount('Sales') + amount('Tax') + amount('Delivery'), amount('Total taken from customers'))
@@ -118,6 +128,22 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
   near(amount('Sales'), money(figures[0].value))
     ? pass('the breakdown agrees with the headline figure')
     : fail(`breakdown says ${amount('Sales')} but the headline says ${figures[0].value}`);
+
+  // A store that counts orders on the day they were placed is told so.
+  await page.route('**/v1/reports?*', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.dateBasis = 'placed';
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto(BASE + '/manage/reports/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-grid .kzsm-stat__hint', { timeout: 6000 });
+  const placedHints = await page.$$eval('.kzsm-grid .kzsm-stat__hint', (n) => n.map((x) => x.textContent.trim()));
+  await page.unroute('**/v1/reports?*');
+  placedHints.includes('Orders placed in this period')
+    ? pass('a store counting orders by the day they were placed says placed')
+    : fail('hints were ' + JSON.stringify(placedHints));
 
   // ---- Date ranges ----
   await page.click('.kzsm-segmented__option:has-text("Today")');

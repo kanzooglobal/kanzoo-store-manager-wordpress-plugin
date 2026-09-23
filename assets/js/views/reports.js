@@ -392,6 +392,16 @@ function buildStats( context, report ) {
 	const previous = report.previous || {};
 	const change = report.change || {};
 
+	/*
+	 * WooCommerce counts an order on the day it was paid for unless the store
+	 * says otherwise, so "placed" is only true on some stores. The server says
+	 * which date this store uses.
+	 */
+	const ordersHint = {
+		placed: strings.statOrdersPlacedHint,
+		completed: strings.statOrdersCompletedHint,
+	}[ report.dateBasis ] || strings.statOrdersPaidHint;
+
 	const tiles = [
 		{
 			key: 'netRevenue',
@@ -403,7 +413,7 @@ function buildStats( context, report ) {
 		{
 			key: 'orders',
 			label: strings.statOrdersPlaced,
-			hint: strings.statOrdersPlacedHint,
+			hint: ordersHint,
 			iconName: 'orders',
 			format: ( value ) => formatter.number( value ),
 		},

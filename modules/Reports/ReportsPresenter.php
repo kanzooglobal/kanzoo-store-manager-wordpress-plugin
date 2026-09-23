@@ -86,11 +86,37 @@ final class ReportsPresenter {
 			'range'      => $range->to_array(),
 			'comparison' => $comparison->to_array(),
 			'interval'   => $range->interval(),
+			'dateBasis'  => self::date_basis(),
 			'totals'     => $totals,
 			'previous'   => $previous,
 			'change'     => $this->changes( $totals, $previous ),
 			'points'     => $points,
 		);
+	}
+
+	/**
+	 * Which of an order's dates puts it in a period.
+	 *
+	 * WooCommerce Analytics does not count an order on the day it was placed
+	 * unless it is told to. Its "Date type" setting chooses between the day
+	 * an order was placed, paid for or completed, and it starts at paid: an
+	 * order waiting on a bank transfer counts on the day the money arrives.
+	 * The screen says which, rather than calling every order "placed". The
+	 * fallback is the one WooCommerce itself uses for a value it does not
+	 * recognise.
+	 *
+	 * @return string `placed`, `paid` or `completed`.
+	 */
+	public static function date_basis(): string {
+		$bases = array(
+			'date_created'   => 'placed',
+			'date_paid'      => 'paid',
+			'date_completed' => 'completed',
+		);
+
+		$setting = (string) get_option( 'woocommerce_date_type', 'date_paid' );
+
+		return $bases[ $setting ] ?? 'paid';
 	}
 
 	/**

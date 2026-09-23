@@ -845,6 +845,8 @@ function handle(method, path, query, body) {
       range: rangePayload(range),
       comparison: rangePayload(comparison),
       interval: range.interval,
+      // Mirrors ReportsPresenter: WooCommerce's own default, date paid.
+      dateBasis: 'paid',
       totals,
       previous,
       change: reportChange(totals, previous),
@@ -1808,6 +1810,7 @@ function headline(rangeId) {
     range: rangePayload(range),
     comparison: rangePayload(comparison),
     interval: range.interval,
+    dateBasis: 'paid',
     totals,
     previous,
     change: reportChange(totals, previous),

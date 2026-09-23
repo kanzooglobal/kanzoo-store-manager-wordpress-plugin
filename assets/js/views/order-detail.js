@@ -207,7 +207,7 @@ export default {
 					noticeSlot,
 					alert( {
 						tone: 'warning',
-						title: error instanceof ApiError && error.status === 409 ? strings.conflictTitle : strings.couldNotSave,
+						title: error instanceof ApiError && error.status === 409 ? strings.orderConflictTitle : strings.couldNotSave,
 						text: error.message || strings.genericError,
 					} )
 				);

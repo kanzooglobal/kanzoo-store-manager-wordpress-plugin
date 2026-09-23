@@ -242,4 +242,44 @@ final class ReportsPresenterTest extends TestCase {
 		$this->assertSame( '2026-08-02', $payload['comparison']['from'] );
 		$this->assertSame( '2026-08-31', $payload['comparison']['to'] );
 	}
+
+	/**
+	 * The payload says which of an order's dates puts it in a period, as
+	 * WooCommerce Analytics is set up, so the screen does not call every order
+	 * "placed" on a store that counts them when they are paid for.
+	 *
+	 * @dataProvider provide_date_types
+	 *
+	 * @param string|null $setting  WooCommerce's "Date type" setting, or null
+	 *                              when it was never saved.
+	 * @param string      $expected What the payload should say.
+	 */
+	public function test_the_payload_says_which_date_counts_an_order( ?string $setting, string $expected ): void {
+		\WC_Test_State::reset();
+
+		if ( null !== $setting ) {
+			\WC_Test_State::$options['woocommerce_date_type'] = $setting;
+		}
+
+		try {
+			$this->assertSame( $expected, $this->summary( array( 'orders' => 3 ), array( 'orders' => 2 ) )['dateBasis'] );
+		} finally {
+			\WC_Test_State::reset();
+		}
+	}
+
+	/**
+	 * WooCommerce's settings and what each means on screen.
+	 *
+	 * @return array<string, array{0: string|null, 1: string}>
+	 */
+	public function provide_date_types(): array {
+		return array(
+			'never saved: WooCommerce uses paid' => array( null, 'paid' ),
+			'placed'                             => array( 'date_created', 'placed' ),
+			'paid'                               => array( 'date_paid', 'paid' ),
+			'completed'                          => array( 'date_completed', 'completed' ),
+			'unrecognised: as WooCommerce'       => array( 'date_shipped', 'paid' ),
+		);
+	}
 }
