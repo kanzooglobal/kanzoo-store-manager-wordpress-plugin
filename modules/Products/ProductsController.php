@@ -631,10 +631,11 @@ final class ProductsController extends AbstractController {
 	 * Undo a create whose custom fields could not be saved.
 	 *
 	 * The product was created moments earlier, as a draft, by this request, and
-	 * holds nothing that did not come from it. Removing it leaves the store as
-	 * it was and the form as the person filled it, so trying again is a clean
-	 * second attempt rather than a hunt for the half-made first one. If even
-	 * that fails, the draft is kept and the response says where it is.
+	 * holds nothing that did not come from it. Removing it, with any tags the
+	 * create made for it, leaves the store as it was and the form as the
+	 * person filled it, so trying again is a clean second attempt rather than
+	 * a hunt for the half-made first one. If even that fails, the draft is
+	 * kept and the response says where it is.
 	 *
 	 * @param \WC_Product           $product      The product just created.
 	 * @param array<string, string> $field_errors Custom field errors.
@@ -646,7 +647,7 @@ final class ProductsController extends AbstractController {
 		$removed = false;
 
 		try {
-			$removed = (bool) $product->delete( true );
+			$removed = $this->writer->discard_created( $product );
 		} catch ( \Throwable $exception ) {
 			$removed = false;
 		}

@@ -488,6 +488,62 @@ final class ProductWriterTest extends TestCase {
 	}
 
 	/**
+	 * Undoing a create removes the tags that create made, and no others:
+	 * not the ones that were already there, and not the ones another create
+	 * made for a product that stays.
+	 */
+	public function test_undoing_a_create_removes_only_the_tags_it_made(): void {
+		$kept    = $this->writer->create(
+			array(
+				'name' => 'Linen apron',
+				'tags' => array( 'aprons' ),
+			)
+		);
+		$undone  = $this->writer->create(
+			array(
+				'name' => 'Linen cloth',
+				'tags' => array( 'linen', 'cloths' ),
+			)
+		);
+		$removed = $this->writer->discard_created( $undone );
+
+		$this->assertInstanceOf( WC_Product::class, $kept );
+		$this->assertTrue( $removed );
+		$this->assertFalse( get_term_by( 'name', 'cloths', 'product_tag' ), 'The tag the undone create made is gone.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'linen', 'product_tag' ), 'A tag that was already there stays.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'aprons', 'product_tag' ), 'The tag of a product that stays, stays.' );
+	}
+
+	/**
+	 * A create that cannot be undone keeps its tags, because the draft it
+	 * leaves behind still uses them.
+	 */
+	public function test_a_create_that_cannot_be_undone_keeps_its_tags(): void {
+		$created = $this->writer->create(
+			array(
+				'name' => 'Linen cloth',
+				'tags' => array( 'cloths' ),
+			)
+		);
+
+		$this->assertInstanceOf( WC_Product::class, $created );
+
+		$stuck = new class( $created->get_id() ) extends \WC_Product_Simple {
+			/**
+			 * A delete WooCommerce refused.
+			 *
+			 * @param bool $force Whether to delete permanently.
+			 */
+			public function delete( bool $force = false ): bool {
+				return false;
+			}
+		};
+
+		$this->assertFalse( $this->writer->discard_created( $stuck ) );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'cloths', 'product_tag' ) );
+	}
+
+	/**
 	 * Someone who cannot create terms is told, rather than silently losing the
 	 * tag they typed.
 	 */

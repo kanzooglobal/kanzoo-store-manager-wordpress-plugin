@@ -308,6 +308,35 @@ final class ProductSavePipelineTest extends TestCase {
 	}
 
 	/**
+	 * A create undone because its custom field could not be stored takes
+	 * away the tag it made, and leaves the tag that was already there.
+	 */
+	public function test_a_create_that_is_undone_takes_its_new_tags_with_it(): void {
+		$GLOBALS['kzsm_test_caps'][] = 'manage_product_terms';
+
+		WC_Test_State::add_term( 'product_tag', 21, 'linen' );
+
+		\ACF_Test_State::$refuse['field_origin'] = true;
+
+		$result = $this->controller()->create_product(
+			$this->request(
+				array(
+					'name'         => 'Linen apron',
+					'status'       => 'publish',
+					'tags'         => array( 'linen', 'brand-new-tag' ),
+					'customFields' => array( 'origin' => 'Portugal' ),
+				)
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_product_not_created', $result->get_error_code() );
+		$this->assertSame( array(), WC_Test_State::$products );
+		$this->assertFalse( get_term_by( 'name', 'brand-new-tag', 'product_tag' ), 'The tag made for the product went with it.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'linen', 'product_tag' ), 'A tag that was already there stays.' );
+	}
+
+	/**
 	 * An update is all or nothing when a custom field fails.
 	 */
 	public function test_an_update_whose_custom_field_fails_changes_nothing(): void {
