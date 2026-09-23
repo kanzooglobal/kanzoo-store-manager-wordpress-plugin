@@ -32,6 +32,13 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 		private string $body = '';
 
 		/**
+		 * Headers, by WordPress's canonical name: lower case, underscores.
+		 *
+		 * @var array<string, string>
+		 */
+		private array $headers = array();
+
+		/**
 		 * Constructor.
 		 *
 		 * @param string $method HTTP method.
@@ -60,6 +67,27 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 		 */
 		public function get_param( $key ) {
 			return $this->params[ (string) $key ] ?? null;
+		}
+
+		/**
+		 * Set a header, as WordPress fills them from the server's variables.
+		 *
+		 * @param string $key   Header name.
+		 * @param string $value Value.
+		 */
+		public function set_header( $key, $value ): void {
+			$this->headers[ str_replace( '-', '_', strtolower( (string) $key ) ) ] = (string) $value;
+		}
+
+		/**
+		 * Read a header, or null when the request has none.
+		 *
+		 * @param string $key Header name.
+		 *
+		 * @return string|null
+		 */
+		public function get_header( $key ) {
+			return $this->headers[ str_replace( '-', '_', strtolower( (string) $key ) ) ] ?? null;
 		}
 
 		/**

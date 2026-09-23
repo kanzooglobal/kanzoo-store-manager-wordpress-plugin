@@ -224,6 +224,7 @@ final class Strings {
 			'photosHelp'                  => __( 'The main photo is the one customers see first. The rest appear alongside it on the product page.', 'kanzoo-store-manager' ),
 			'uploadPhoto'                 => __( 'Upload a photo', 'kanzoo-store-manager' ),
 			'uploadFailed'                => __( 'That photo could not be added', 'kanzoo-store-manager' ),
+			'uploadTooLarge'              => __( 'That file is too large for this store to accept. Please choose a smaller one.', 'kanzoo-store-manager' ),
 			'yourPhotos'                  => __( 'Your photos', 'kanzoo-store-manager' ),
 			'searchPhotos'                => __( 'Search photos', 'kanzoo-store-manager' ),
 			'searchPhotosPlaceholder'     => __( 'Search by name…', 'kanzoo-store-manager' ),

@@ -218,6 +218,18 @@ final class MediaController extends AbstractController {
 		$files = $request->get_file_params();
 
 		if ( empty( $files['file'] ) || ! is_array( $files['file'] ) ) {
+			if ( $this->body_was_discarded( $request ) ) {
+				return $this->error(
+					'kzsm_upload_too_large',
+					sprintf(
+						/* translators: %s: the largest upload the site accepts, e.g. "8 MB". */
+						__( 'That file is too large. The most this store accepts is %s.', 'kanzoo-store-manager' ),
+						size_format( wp_max_upload_size() )
+					),
+					400
+				);
+			}
+
 			return $this->error(
 				'kzsm_no_file',
 				__( 'No file was received. Please choose a file and try again.', 'kanzoo-store-manager' ),
@@ -242,6 +254,23 @@ final class MediaController extends AbstractController {
 		}
 
 		return $this->respond( $result, array(), 201 );
+	}
+
+	/**
+	 * Whether PHP threw the request's body away for being too large.
+	 *
+	 * Above post_max_size PHP keeps neither the file nor any other part of
+	 * the form, so the request arrives looking as if nothing was chosen, and
+	 * "No file was received" sends the person to choose the same file again.
+	 * The length the browser declared for the body is still there to say
+	 * what happened. A limit of 0 means there is none.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 */
+	private function body_was_discarded( \WP_REST_Request $request ): bool {
+		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) );
+
+		return $limit > 0 && (int) $request->get_header( 'content_length' ) > $limit;
 	}
 
 	/**

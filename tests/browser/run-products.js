@@ -632,6 +632,24 @@ const pass = (m) => results.push(['ok  ', m]);
   const refilled = await page.isVisible('.kzsm-photo__frame img');
   refilled ? pass('the chosen photo becomes the main one') : fail('the main photo was not set');
 
+  // A web server can refuse a large upload before the store sees it, with a
+  // page of its own. That is a photo too large, not "something went wrong".
+  await page.click('.kzsm-photo__actions .kzsm-button:first-child');
+  await page.waitForSelector('.kzsm-media-tile');
+  await page.route('**/v1/media', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 413, contentType: 'text/html', body: '<html><body><h1>413 Request Entity Too Large</h1></body></html>' })
+    : route.continue()));
+  await page.setInputFiles('#kzsm-media-upload', { name: 'huge.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(2048, 1) });
+  await page.waitForTimeout(500);
+  await page.unroute('**/v1/media');
+
+  const refusedUpload = await page.textContent('.kzsm-modal .kzsm-alert').catch(() => '');
+  refusedUpload.includes('too large for this store')
+    ? pass('an upload the web server refuses as too large says so')
+    : fail('the refused upload said ' + JSON.stringify(refusedUpload));
+  await page.click('.kzsm-modal__actions .kzsm-button--secondary');
+  await page.waitForTimeout(200);
+
   // Searching the library narrows it, and a search with no matches says so
   // rather than showing an empty grid.
   await page.click('.kzsm-photo__actions .kzsm-button:first-child');

@@ -320,6 +320,28 @@ if ( ! function_exists( 'size_format' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_convert_hr_to_bytes' ) ) {
+	/**
+	 * A php.ini size such as "8M" in bytes, as WordPress reads one.
+	 *
+	 * @param string $value Size.
+	 */
+	function wp_convert_hr_to_bytes( $value ): int {
+		$value = strtolower( trim( (string) $value ) );
+		$bytes = (int) $value;
+
+		if ( false !== strpos( $value, 'g' ) ) {
+			$bytes *= 1073741824;
+		} elseif ( false !== strpos( $value, 'm' ) ) {
+			$bytes *= 1048576;
+		} elseif ( false !== strpos( $value, 'k' ) ) {
+			$bytes *= 1024;
+		}
+
+		return min( $bytes, PHP_INT_MAX );
+	}
+}
+
 if ( ! function_exists( 'wp_max_upload_size' ) ) {
 	/**
 	 * The largest upload the server accepts.

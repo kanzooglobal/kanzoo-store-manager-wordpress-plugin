@@ -339,6 +339,38 @@ final class FileFieldsTest extends TestCase {
 	}
 
 	/**
+	 * An upload PHP threw away for being too large is called too large.
+	 *
+	 * Above post_max_size PHP keeps neither the file nor any other part of
+	 * the form, so the request looks as if nothing was chosen. Answered "No
+	 * file was received", the person chose the same file again and got the
+	 * same answer, never a word about its size.
+	 */
+	public function test_an_upload_php_threw_away_is_called_too_large(): void {
+		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) );
+
+		if ( $limit <= 0 ) {
+			$this->markTestSkipped( 'This PHP sets no post_max_size, so it throws no upload away.' );
+		}
+
+		$presenter  = new MediaPresenter();
+		$controller = new MediaController( new MediaLibrary( $presenter ), new MediaUploader( $presenter ) );
+		$request    = new \WP_REST_Request( 'POST' );
+
+		$request->set_header( 'Content-Length', (string) ( $limit + 1 ) );
+
+		$refused = $controller->upload_media( $request );
+
+		$this->assertSame( 'kzsm_upload_too_large', $refused->get_error_code() );
+		$this->assertSame( 'That file is too large. The most this store accepts is 8 MB.', $refused->get_error_message() );
+
+		// A request that really carried no file is still told so.
+		$request->set_header( 'Content-Length', '180' );
+
+		$this->assertSame( 'kzsm_no_file', $controller->upload_media( $request )->get_error_code() );
+	}
+
+	/**
 	 * A failure WordPress reports is told apart, not called the wrong type.
 	 */
 	public function test_a_failure_in_wordpress_is_not_called_the_wrong_type(): void {
