@@ -3,9 +3,10 @@
  *
  * The editor never decides what a field is or where it is stored; it renders
  * the schema the server sends and reports back values under the same keys.
- * A field type this file cannot render is not rendered at all — the server
- * refuses to offer one, and this is the second half of that promise. Showing
- * an empty control over a value it cannot represent is how a save wipes it.
+ * A field type this file cannot render gets no control at all, only a note,
+ * and its value is never sent — the server refuses to offer one, and this is
+ * the second half of that promise. Showing an empty control over a value it
+ * cannot represent is how a save wipes it.
  */
 
 import { el, replaceChildren } from '../core/dom.js';
@@ -133,16 +134,16 @@ function isShown( conditional, valueOf ) {
  * in the second variation changed the first, and the first then saved a value
  * nobody chose for it.
  *
- * @param {Object}   context  View context.
- * @param {Object}   record   Product record, carrying the field schema.
- * @param {Function} onChange Called with (key, value) whenever a field changes.
- * @param {Object}   options  `idPrefix`, defaulting to `kzsm-cf-`.
- *
  * A field whose conditions hide it — "show Warranty years only when Has
  * warranty is on" — is hidden as soon as the value it depends on changes, and
  * `isHidden()` says so, because a hidden field's value must not be sent: it
  * could not be seen, so any change to it was not one the person meant to save,
  * and an empty value would delete what it holds.
+ *
+ * @param {Object}   context  View context.
+ * @param {Object}   record   Product record, carrying the field schema.
+ * @param {Function} onChange Called with (key, value) whenever a field changes.
+ * @param {Object}   options  `idPrefix`, defaulting to `kzsm-cf-`.
  *
  * @return {{sections: Array, controls: Object, values: Object, isHidden: Function}} Rendered state.
  */
