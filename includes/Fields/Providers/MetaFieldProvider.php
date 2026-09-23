@@ -72,10 +72,46 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 				continue;
 			}
 
+			/*
+			 * A key Advanced Custom Fields keeps on this product is ACF's to
+			 * read and write, through the ACF field once it is approved. Left
+			 * here, a text box added by hand under the same name would win,
+			 * because this provider is asked first, and would write its text
+			 * over whatever ACF keeps there: a list, a gallery, the row count
+			 * of a repeater.
+			 */
+			if ( $object_id > 0 && $this->kept_by_acf( $object_id, $definition->key() ) ) {
+				continue;
+			}
+
+			/*
+			 * A stored value this kind of field cannot represent — a list
+			 * under a single-value field — is shown and left alone. Saving the
+			 * field would write one value over the whole list.
+			 */
+			if ( $object_id > 0 && ! $this->is_list( $definition ) && ! is_scalar( get_post_meta( $object_id, $definition->key(), true ) ) ) {
+				$definition = $definition->with( array( 'readonly' => true ) );
+			}
+
 			$fields[] = $definition;
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * Whether Advanced Custom Fields keeps this key on this object.
+	 *
+	 * ACF stores a pointer to its field beside every value it saves, under the
+	 * same name with an underscore in front, holding the field's `field_` key.
+	 *
+	 * @param int    $object_id Product or variation id.
+	 * @param string $key       Meta key.
+	 */
+	private function kept_by_acf( int $object_id, string $key ): bool {
+		$pointer = get_post_meta( $object_id, '_' . $key, true );
+
+		return is_string( $pointer ) && 0 === strpos( $pointer, 'field_' );
 	}
 
 	/**
@@ -110,6 +146,14 @@ final class MetaFieldProvider implements ProductFieldProviderInterface {
 	 * @return true|\WP_Error
 	 */
 	public function save_value( int $object_id, FieldDefinition $field, $value ) {
+		// The same two rules as get_fields(), held here too for any caller
+		// that reaches a save without asking for the fields first.
+		$stored = get_post_meta( $object_id, $field->key(), true );
+
+		if ( $this->kept_by_acf( $object_id, $field->key() ) || ( ! $this->is_list( $field ) && ! is_scalar( $stored ) && '' !== $stored ) ) {
+			return new \WP_Error( 'kzsm_field_kept_elsewhere', __( 'This detail is kept by another part of your store, so it cannot be changed here.', 'kanzoo-store-manager' ) );
+		}
+
 		/*
 		 * An empty value deletes the row rather than storing an empty string.
 		 * A product that has never held a value and one whose value was
