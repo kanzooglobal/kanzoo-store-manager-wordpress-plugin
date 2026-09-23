@@ -245,6 +245,147 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * A date ACF stored is shown as the date it is.
+	 *
+	 * ACF keeps a date picker's value as Ymd. The portal's date box speaks
+	 * Y-m-d and shows anything else as empty, so a product with a date on it
+	 * looked as if it had none.
+	 */
+	public function test_an_acf_date_is_read_in_the_form_the_date_box_uses(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider = new AcfFieldProvider();
+		$field    = $provider->get_fields( 2219 )[0];
+
+		\ACF_Test_State::$values['2219:field_harvested'] = '20240131';
+
+		$this->assertSame( 'date', $field->type() );
+		$this->assertSame( '2024-01-31', $provider->get_value( 2219, $field ) );
+	}
+
+	/**
+	 * A date chosen in the portal is stored the way ACF stores it.
+	 *
+	 * Themes sort and compare ACF dates as Ymd numbers; a dashed date among
+	 * them sorts wrongly and ACF's own date picker cannot read it.
+	 */
+	public function test_a_date_is_written_in_the_form_acf_stores(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider = new AcfFieldProvider();
+		$field    = $provider->get_fields( 2219 )[0];
+
+		$this->assertTrue( $provider->save_value( 2219, $field, '2024-02-29' ) );
+		$this->assertSame( '20240229', \ACF_Test_State::$values['2219:field_harvested'] );
+
+		$this->assertTrue( $provider->save_value( 2219, $field, '' ) );
+		$this->assertSame( '', \ACF_Test_State::$values['2219:field_harvested'], 'Clearing a date stores nothing, not a malformed date.' );
+	}
+
+	/**
+	 * A date nobody changed goes back exactly as it was.
+	 *
+	 * Read, checked, sanitised and saved again, a stored date must come out
+	 * byte for byte what ACF wrote — and the save must not be mistaken for a
+	 * failure because ACF reports that nothing changed.
+	 */
+	public function test_an_unchanged_date_round_trips_unchanged(): void {
+		$this->group_of( array( $this->field( 'date_picker', array(), 'harvested' ) ) );
+
+		$provider  = new AcfFieldProvider();
+		$sanitizer = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+		$field     = $provider->get_fields( 2219 )[0];
+
+		\ACF_Test_State::$values['2219:field_harvested'] = '20240131';
+
+		$shown = $provider->get_value( 2219, $field );
+
+		$this->assertSame( '', $sanitizer->validate( $field, $shown ) );
+		$this->assertTrue( $provider->save_value( 2219, $field, $sanitizer->sanitize( $field, $shown ) ) );
+		$this->assertSame( '20240131', \ACF_Test_State::$values['2219:field_harvested'] );
+	}
+
+	/**
+	 * Only date pickers are converted.
+	 *
+	 * A date and time is stored as Y-m-d H:i:s by ACF itself, and eight
+	 * digits in a text field are just eight digits.
+	 */
+	public function test_other_fields_that_look_like_dates_are_left_alone(): void {
+		$this->group_of(
+			array(
+				$this->field( 'text', array(), 'batch_code' ),
+				$this->field( 'date_time_picker', array(), 'launch' ),
+			)
+		);
+
+		$provider = new AcfFieldProvider();
+		$fields   = $provider->get_fields( 2219 );
+
+		\ACF_Test_State::$values['2219:field_batch_code'] = '20240131';
+		\ACF_Test_State::$values['2219:field_launch']     = '2024-01-31 09:30:00';
+
+		$this->assertSame( '20240131', $provider->get_value( 2219, $fields[0] ) );
+		$this->assertSame( '2024-01-31 09:30:00', $provider->get_value( 2219, $fields[1] ) );
+
+		$provider->save_value( 2219, $fields[0], '2024-01-31' );
+
+		$this->assertSame( '2024-01-31', \ACF_Test_State::$values['2219:field_batch_code'] );
+	}
+
+	/**
+	 * A text area keeps the markup ACF holds in it.
+	 *
+	 * ACF stores a text area as typed. Stripping tags on save turned a link
+	 * into plain words the first time somebody corrected a typo nearby.
+	 */
+	public function test_an_acf_text_area_keeps_its_markup(): void {
+		$this->group_of( array( $this->field( 'textarea', array(), 'care' ) ) );
+
+		$field     = ( new AcfFieldProvider() )->get_fields( 2219 )[0];
+		$sanitizer = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+		$typed     = "Wash cold.\n<a href=\"https://example.test/care\">Full guide</a> <strong>No bleach</strong><script>alert(1)</script>";
+
+		$this->assertSame(
+			"Wash cold.\n<a href=\"https://example.test/care\">Full guide</a> <strong>No bleach</strong>",
+			$sanitizer->sanitize( $field, $typed )
+		);
+	}
+
+	/**
+	 * A time and a colour must be in the format ACF stores.
+	 */
+	public function test_time_and_colour_pickers_check_their_format(): void {
+		$this->group_of(
+			array(
+				$this->field( 'time_picker', array(), 'opens' ),
+				$this->field( 'color_picker', array(), 'glaze' ),
+				$this->field( 'color_picker', array( 'enable_opacity' => 1 ), 'tint' ),
+			)
+		);
+
+		list( $time, $colour, $tint ) = ( new AcfFieldProvider() )->get_fields( 2219 );
+		$sanitizer                    = new \Kanzoo\StoreManager\Fields\FieldSanitizer();
+
+		$this->assertSame( '', $sanitizer->validate( $time, '14:30' ) );
+		$this->assertSame( '', $sanitizer->validate( $time, '09:05:59' ) );
+		$this->assertSame( '14:30:00', $sanitizer->sanitize( $time, '14:30' ), 'A time is stored with its seconds, as ACF writes it.' );
+		$this->assertSame( '09:05:59', $sanitizer->sanitize( $time, '09:05:59' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $time, '2pm' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $time, '24:00' ) );
+
+		$this->assertSame( '', $sanitizer->validate( $colour, '#336699' ) );
+		$this->assertSame( '', $sanitizer->validate( $colour, '#fff' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $colour, 'dark blue' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $colour, 'rgba(51, 102, 153, 0.5)' ), 'Without transparency ACF stores a hex code only.' );
+
+		$this->assertSame( '', $sanitizer->validate( $tint, 'rgba(51, 102, 153, 0.5)' ) );
+		$this->assertSame( '', $sanitizer->validate( $tint, '#336699' ) );
+		$this->assertNotSame( '', $sanitizer->validate( $tint, 'rgba(51, 102)' ) );
+		$this->assertStringContainsString( '14:30', $sanitizer->validate( $time, 'noon' ), 'The message says what is expected.' );
+	}
+
+	/**
 	 * An empty multi-value field reads as an empty list, not an empty string.
 	 *
 	 * The editor renders a list control from it; a string would make it render

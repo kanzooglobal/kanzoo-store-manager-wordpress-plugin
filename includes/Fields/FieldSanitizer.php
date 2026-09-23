@@ -36,6 +36,11 @@ final class FieldSanitizer {
 	private const MAX_TEXT = 2000;
 
 	/**
+	 * Longest text a multi-line field will store.
+	 */
+	private const MAX_LONG_TEXT = 10000;
+
+	/**
 	 * Most choices a multiple-choice field will store.
 	 */
 	private const MAX_CHOICES = 100;
@@ -70,9 +75,24 @@ final class FieldSanitizer {
 	 * @return mixed Cleaned value.
 	 */
 	public function sanitize( FieldDefinition $field, $value ) {
+		$rules = (array) $field->get( 'validation', array() );
+
+		/*
+		 * validate() refuses text longer than these limits with a message, so
+		 * the trims below only guard a caller that skipped it. Cutting a
+		 * value short without saying so is how the end of somebody's care
+		 * instructions quietly disappears.
+		 */
 		switch ( $field->type() ) {
 			case 'textarea':
-				return $this->trim_to( sanitize_textarea_field( (string) $this->scalar( $value ) ), self::MAX_TEXT * 5 );
+				$text = (string) $this->scalar( $value );
+
+				/*
+				 * A provider whose text areas hold markup says so, and gets
+				 * the filter WordPress applies to post content rather than
+				 * having every tag stripped. The plain kind stays plain.
+				 */
+				return $this->trim_to( ! empty( $rules['html'] ) ? wp_kses_post( $text ) : sanitize_textarea_field( $text ), self::MAX_LONG_TEXT );
 
 			case 'richtext':
 				/*
@@ -127,7 +147,14 @@ final class FieldSanitizer {
 				return $id > 0 ? $id : 0;
 
 			default:
-				return $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
+				$text = $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
+
+				// A time is stored with its seconds, the one form a time picker writes.
+				if ( 'time' === ( $rules['format'] ?? '' ) && 1 === preg_match( '/^\d{2}:\d{2}$/', $text ) ) {
+					$text .= ':00';
+				}
+
+				return $text;
 		}
 	}
 
@@ -155,6 +182,20 @@ final class FieldSanitizer {
 		}
 
 		switch ( $type ) {
+			case 'text':
+				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_TEXT ) {
+					return $this->too_long( self::MAX_TEXT );
+				}
+
+				break;
+
+			case 'textarea':
+				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_LONG_TEXT ) {
+					return $this->too_long( self::MAX_LONG_TEXT );
+				}
+
+				break;
+
 			case 'number':
 				if ( ! is_numeric( trim( (string) $this->scalar( $value ) ) ) ) {
 					return __( 'Please enter a number.', 'kanzoo-store-manager' );
@@ -260,11 +301,7 @@ final class FieldSanitizer {
 		$text = (string) $this->scalar( $value );
 
 		if ( isset( $rules['maxLength'] ) && mb_strlen( $text ) > (int) $rules['maxLength'] ) {
-			return sprintf(
-				/* translators: %s: the largest number of characters allowed. */
-				__( 'Please keep this to %s characters or fewer.', 'kanzoo-store-manager' ),
-				number_format_i18n( (int) $rules['maxLength'] )
-			);
+			return $this->too_long( (int) $rules['maxLength'] );
 		}
 
 		if ( isset( $rules['pattern'] ) && ! $this->matches_pattern( (string) $rules['pattern'], $text ) ) {
@@ -274,6 +311,19 @@ final class FieldSanitizer {
 		}
 
 		return '';
+	}
+
+	/**
+	 * The message for text longer than a field holds.
+	 *
+	 * @param int $limit The most characters allowed.
+	 */
+	private function too_long( int $limit ): string {
+		return sprintf(
+			/* translators: %s: the largest number of characters allowed. */
+			__( 'Please keep this to %s characters or fewer.', 'kanzoo-store-manager' ),
+			number_format_i18n( $limit )
+		);
 	}
 
 	/**

@@ -412,7 +412,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			return in_array( $field->type(), array( 'gallery', 'checkbox_group', 'multiselect' ), true ) ? array() : '';
 		}
 
-		return $value;
+		return $this->from_storage( $field, $value );
 	}
 
 	/**
@@ -432,6 +432,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			);
 		}
 
+		$value = $this->to_storage( $field, $value );
 		$saved = update_field( (string) $field->storage( 'key', $field->key() ), $value, $object_id );
 
 		/*
@@ -461,6 +462,49 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 		}
 
 		return true;
+	}
+
+	/**
+	 * A stored value in the form the portal's controls use.
+	 *
+	 * ACF keeps a date picker's value as `Ymd` — 20240131 — whatever display
+	 * format the field is set to, and themes sort and compare on exactly that.
+	 * The portal's date control speaks `Y-m-d`, and a browser shows a date box
+	 * holding anything else as empty. The conversion lives here, beside the
+	 * storage it describes, so neither the editor nor the sanitiser has to know
+	 * that ACF keeps dates differently from everything else.
+	 *
+	 * A value that is not `Ymd` is passed through untouched: a date an earlier
+	 * version of the portal stored as `Y-m-d` is then still shown, and the next
+	 * save puts it back into ACF's own form.
+	 *
+	 * @param FieldDefinition $field Field definition.
+	 * @param mixed           $value Raw stored value.
+	 *
+	 * @return mixed
+	 */
+	private function from_storage( FieldDefinition $field, $value ) {
+		if ( 'date_picker' === $field->storage( 'acfType' ) && is_scalar( $value ) && 1 === preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $value, $parts ) && checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) {
+			return $parts[1] . '-' . $parts[2] . '-' . $parts[3];
+		}
+
+		return $value;
+	}
+
+	/**
+	 * A sanitised value in the form ACF stores it, the reverse of from_storage().
+	 *
+	 * @param FieldDefinition $field Field definition.
+	 * @param mixed           $value Already-sanitised value.
+	 *
+	 * @return mixed
+	 */
+	private function to_storage( FieldDefinition $field, $value ) {
+		if ( 'date_picker' === $field->storage( 'acfType' ) && is_string( $value ) && 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts ) ) {
+			return $parts[1] . $parts[2] . $parts[3];
+		}
+
+		return $value;
 	}
 
 	/**
@@ -575,6 +619,40 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 
 		if ( isset( $acf_field['maxlength'] ) && '' !== $acf_field['maxlength'] ) {
 			$rules['maxLength'] = (int) $acf_field['maxlength'];
+		}
+
+		/*
+		 * ACF keeps a text area as it was typed, markup and all, and a theme
+		 * printing it shows the markup. Stripping tags on the way back in
+		 * would turn a link or a bold word into plain text the first time
+		 * somebody corrected a typo, so these keep the markup a post may hold.
+		 */
+		if ( 'textarea' === $acf_type ) {
+			$rules['html'] = true;
+		}
+
+		/*
+		 * ACF's time and colour pickers store a fixed format, and the theme
+		 * that reads them expects it: a time as hours, minutes and seconds, a
+		 * colour as a hex code, or rgba() when the picker offers transparency.
+		 * The portal shows them as text, so the format is checked here rather
+		 * than letting "2pm" or "dark blue" through to a template that cannot
+		 * read it.
+		 */
+		if ( 'time_picker' === $acf_type ) {
+			$rules['format']  = 'time';
+			$rules['pattern'] = '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$';
+			$rules['message'] = __( 'Please enter a time as hours and minutes, such as 14:30.', 'kanzoo-store-manager' );
+		}
+
+		if ( 'color_picker' === $acf_type ) {
+			$rules['format']  = 'color';
+			$rules['pattern'] = empty( $acf_field['enable_opacity'] )
+				? '^#([0-9A-Fa-f]{3}){1,2}$'
+				: '^(#([0-9A-Fa-f]{3}){1,2}|rgba?\\(\\s*[0-9]{1,3}\\s*,\\s*[0-9]{1,3}\\s*,\\s*[0-9]{1,3}\\s*(,\\s*(0|1|0?\\.[0-9]+)\\s*)?\\))$';
+			$rules['message'] = empty( $acf_field['enable_opacity'] )
+				? __( 'Please enter a colour as a code such as #336699.', 'kanzoo-store-manager' )
+				: __( 'Please enter a colour as a code such as #336699, or as rgba(51, 102, 153, 0.5) to make it see-through.', 'kanzoo-store-manager' );
 		}
 
 		return $rules;
