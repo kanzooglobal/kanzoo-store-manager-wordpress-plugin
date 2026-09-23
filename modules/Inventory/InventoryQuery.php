@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Inventory;
 
+use Kanzoo\StoreManager\Modules\Products\ProductQuery;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -23,9 +25,11 @@ defined( 'ABSPATH' ) || exit;
  * a page nobody can reason about.
  *
  * The stock filter still reaches into the variations, because a variable
- * product's own row holds no quantity: "show me what is running low" has to
- * find the product whose medium is down to two even though the product itself
- * has no number at all.
+ * product's own row usually holds no quantity: "show me what is running low"
+ * has to find the product whose medium is down to two even though the product
+ * itself has no number at all. A product with variations can count stock
+ * itself instead, and then its own row holds the number and its variations
+ * draw on it.
  */
 final class InventoryQuery {
 
@@ -101,7 +105,17 @@ final class InventoryQuery {
 			// WordPress's own answer to "may this person edit it", which is the
 			// only place that question should be answered.
 			'perm'                   => 'editable',
-			'orderby'                => 'modified' === $orderby ? 'modified' : 'title',
+
+			/*
+			 * The id breaks ties. Two products with the same name — a common
+			 * sight on a shop with a "Gift card" per brand — otherwise come
+			 * back in whatever order the database likes that time, and one of
+			 * them can appear on two pages while the other appears on none.
+			 */
+			'orderby'                => array(
+				( 'modified' === $orderby ? 'modified' : 'title' ) => $order,
+				'ID' => $order,
+			),
 			'order'                  => $order,
 		);
 
@@ -210,36 +224,12 @@ final class InventoryQuery {
 		}
 
 		if ( '' !== $config['search'] ) {
-			$like = '%' . $wpdb->esc_like( $config['search'] ) . '%';
-
 			/*
 			 * A variation's own reference code is searched too, because a
 			 * stock take is usually done from a code on a label and that code
 			 * often belongs to the variation rather than the product.
-			 *
-			 * Every interpolation below is a table name taken from $wpdb, and
-			 * every value goes through a placeholder. The sniff cannot tell
-			 * the two apart inside one string, so it is switched off for this
-			 * statement rather than for the file.
 			 */
-			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$clauses['where'] .= $wpdb->prepare(
-				" AND (
-					{$wpdb->posts}.post_title LIKE %s
-					OR wc_product_meta_lookup.sku LIKE %s
-					OR EXISTS (
-						SELECT 1 FROM {$lookup} AS kzsm_sku_lookup
-						INNER JOIN {$wpdb->posts} AS kzsm_sku_post ON kzsm_sku_post.ID = kzsm_sku_lookup.product_id
-						WHERE kzsm_sku_post.post_parent = {$wpdb->posts}.ID
-						  AND kzsm_sku_post.post_type = 'product_variation'
-						  AND kzsm_sku_lookup.sku LIKE %s
-					)
-				) ",
-				$like,
-				$like,
-				$like
-			);
-			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$clauses['where'] .= ' AND ' . ProductQuery::search_condition( $config['search'] ) . ' ';
 		}
 
 		$condition = $this->stock_condition( $config['filter'] );
@@ -247,15 +237,23 @@ final class InventoryQuery {
 		if ( null !== $condition ) {
 			/*
 			 * The filter matches the product or any of its variations. A
-			 * variable product holds no quantity of its own, so without the
-			 * second half "running low" would never find the product whose
-			 * medium is down to two.
+			 * variable product usually holds no quantity of its own, so
+			 * without the second half "running low" would never find the
+			 * product whose medium is down to two.
+			 *
+			 * Inside, kzsm_inv is the row being tested — the product's own or
+			 * a variation's — and wc_product_meta_lookup is still the
+			 * product's own row, joined above. Both threshold joins are there
+			 * for "running low": a variation's own threshold, then its
+			 * product's, as WooCommerce resolves it.
 			 */
 			$clauses['where'] .= " AND EXISTS (
 				SELECT 1 FROM {$lookup} AS kzsm_inv
 				INNER JOIN {$wpdb->posts} AS kzsm_inv_post ON kzsm_inv_post.ID = kzsm_inv.product_id
 				LEFT JOIN {$wpdb->postmeta} AS kzsm_inv_low
 					ON kzsm_inv_low.post_id = kzsm_inv.product_id AND kzsm_inv_low.meta_key = '_low_stock_amount'
+				LEFT JOIN {$wpdb->postmeta} AS kzsm_inv_parent_low
+					ON kzsm_inv_parent_low.post_id = kzsm_inv_post.post_parent AND kzsm_inv_parent_low.meta_key = '_low_stock_amount'
 				WHERE (
 					kzsm_inv.product_id = {$wpdb->posts}.ID
 					OR ( kzsm_inv_post.post_parent = {$wpdb->posts}.ID AND kzsm_inv_post.post_type = 'product_variation' )
@@ -291,7 +289,31 @@ final class InventoryQuery {
 				return $wpdb->prepare( 'kzsm_inv.stock_status = %s', $filter );
 
 			case 'untracked':
-				return 'kzsm_inv.stock_quantity IS NULL';
+				/*
+				 * WooCommerce writes no quantity to the lookup table for
+				 * anything not counting stock of its own, and that covers two
+				 * things that are counted. A product with variations that
+				 * leaves counting to them has no quantity of its own, so its
+				 * own row only speaks for it when it has no variations. A
+				 * variation drawing on its product's stock has none either, so
+				 * a variation only counts as not counted when its product does
+				 * not count stock either.
+				 */
+				return "kzsm_inv.stock_quantity IS NULL
+					AND (
+						(
+							kzsm_inv.product_id = {$wpdb->posts}.ID
+							AND NOT EXISTS (
+								SELECT 1 FROM {$wpdb->posts} AS kzsm_inv_child
+								WHERE kzsm_inv_child.post_parent = {$wpdb->posts}.ID
+								  AND kzsm_inv_child.post_type = 'product_variation'
+							)
+						)
+						OR (
+							kzsm_inv.product_id <> {$wpdb->posts}.ID
+							AND wc_product_meta_lookup.stock_quantity IS NULL
+						)
+					)";
 
 			case 'lowstock':
 				$no_stock  = max( 0, (int) get_option( 'woocommerce_notify_no_stock_amount', 0 ) );
@@ -300,14 +322,16 @@ final class InventoryQuery {
 				/*
 				 * The floor is the store's own "no longer in stock" amount
 				 * rather than zero, so the screen agrees with the low-stock
-				 * emails WooCommerce sends. An item's own threshold wins over
-				 * the store default.
+				 * emails WooCommerce sends. The threshold is resolved as
+				 * wc_get_low_stock_amount() resolves it, and as the line's
+				 * badge does: the item's own, then its product's, then the
+				 * store's.
 				 */
 				return $wpdb->prepare(
 					"kzsm_inv.stock_status = 'instock'
 					 AND kzsm_inv.stock_quantity IS NOT NULL
 					 AND kzsm_inv.stock_quantity > %d
-					 AND kzsm_inv.stock_quantity <= CAST( COALESCE( NULLIF( kzsm_inv_low.meta_value, '' ), %d ) AS SIGNED )",
+					 AND kzsm_inv.stock_quantity <= CAST( COALESCE( NULLIF( kzsm_inv_low.meta_value, '' ), NULLIF( kzsm_inv_parent_low.meta_value, '' ), %d ) AS SIGNED )",
 					$no_stock,
 					$threshold
 				);

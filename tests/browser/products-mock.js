@@ -1463,8 +1463,13 @@ function handle(method, path, query, body) {
     }
 
     // Mirrors InventoryQuery: the filter matches the product or any of its
-    // variations, because a variable product holds no quantity of its own.
-    if (filter !== 'all') {
+    // variations, because a variable product usually holds no quantity of its
+    // own. "Not counted" leaves out a product whose variations are counted and
+    // a variation drawing on its product's count.
+    if (filter === 'untracked') {
+      rows = rows.filter(r => r.stock.quantity === ''
+        && (r.variations.length === 0 || r.variations.some(v => v.stock.quantity === '')));
+    } else if (filter !== 'all') {
       rows = rows.filter(r => [r, ...r.variations].some(entry => matchesStockFilter(entry, filter)));
     }
 
@@ -1539,7 +1544,9 @@ function filterProducts(query) {
   let rows = products.slice();
   const search = (query.get('search') || '').toLowerCase();
 
-  if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
+  // Mirrors ProductQuery::search_condition: a variation's code finds its product.
+  if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search)
+    || (variations[p.id] || []).some(v => v.sku.toLowerCase().includes(search)));
   if (query.get('status')) rows = rows.filter(p => p.status === query.get('status'));
   if (query.get('type')) rows = rows.filter(p => p.type === query.get('type'));
   if (query.get('category')) rows = rows.filter(p => p.categories.includes(Number(query.get('category'))));

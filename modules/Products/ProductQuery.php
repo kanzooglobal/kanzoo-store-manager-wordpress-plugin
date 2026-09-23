@@ -241,18 +241,7 @@ final class ProductQuery {
 		}
 
 		if ( '' !== $config['search'] ) {
-			$like = '%' . $wpdb->esc_like( $config['search'] ) . '%';
-
-			/*
-			 * Name and SKU only, which is exactly what the search box promises.
-			 * Including post_content would mean scanning a LONGTEXT column on
-			 * every keystroke for a match nobody asked for.
-			 */
-			$clauses['where'] .= $wpdb->prepare(
-				" AND ( {$wpdb->posts}.post_title LIKE %s OR wc_product_meta_lookup.sku LIKE %s ) ", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from $wpdb.
-				$like,
-				$like
-			);
+			$clauses['where'] .= ' AND ' . self::search_condition( $config['search'] ) . ' ';
 		}
 
 		if ( $config['low'] ) {
@@ -297,6 +286,57 @@ final class ProductQuery {
 		}
 
 		return $clauses;
+	}
+
+	/**
+	 * The SQL that finds a product by what a search box is typed with, prepared.
+	 *
+	 * Name and reference code only, which is exactly what the search box
+	 * promises. Including post_content would mean scanning a LONGTEXT column on
+	 * every keystroke for a match nobody asked for.
+	 *
+	 * The code of one of the product's variations counts too, because the code
+	 * somebody has in front of them — on a label, a delivery note, a supplier's
+	 * list — is often the variation's rather than the product's. The Products
+	 * list and the stock screen share this, so a code finds the same product on
+	 * both.
+	 *
+	 * Expects the query's posts table unaliased and the product's own row of
+	 * WooCommerce's lookup table joined as `wc_product_meta_lookup`, as both
+	 * queries join it.
+	 *
+	 * @param string $search What was typed.
+	 */
+	public static function search_condition( string $search ): string {
+		global $wpdb;
+
+		$like   = '%' . $wpdb->esc_like( $search ) . '%';
+		$lookup = $wpdb->prefix . 'wc_product_meta_lookup';
+
+		/*
+		 * Every interpolation below is a table name taken from $wpdb, and every
+		 * value goes through a placeholder. The sniff cannot tell the two apart
+		 * inside one string, so it is switched off for this statement rather
+		 * than for the file.
+		 */
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return (string) $wpdb->prepare(
+			"(
+				{$wpdb->posts}.post_title LIKE %s
+				OR wc_product_meta_lookup.sku LIKE %s
+				OR EXISTS (
+					SELECT 1 FROM {$lookup} AS kzsm_sku_lookup
+					INNER JOIN {$wpdb->posts} AS kzsm_sku_post ON kzsm_sku_post.ID = kzsm_sku_lookup.product_id
+					WHERE kzsm_sku_post.post_parent = {$wpdb->posts}.ID
+					  AND kzsm_sku_post.post_type = 'product_variation'
+					  AND kzsm_sku_lookup.sku LIKE %s
+				)
+			)",
+			$like,
+			$like,
+			$like
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**
