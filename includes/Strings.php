@@ -480,6 +480,7 @@ final class Strings {
 			'couponRemoved'               => __( 'Coupon removed.', 'kanzoo-store-manager' ),
 			'couponCreated'               => __( 'Coupon created.', 'kanzoo-store-manager' ),
 			'couponSaved'                 => __( 'Coupon saved.', 'kanzoo-store-manager' ),
+			'couponConflictTitle'         => __( 'Someone else changed this coupon', 'kanzoo-store-manager' ),
 
 			// The coupon editor.
 			'couponBasics'                => __( 'The coupon', 'kanzoo-store-manager' ),

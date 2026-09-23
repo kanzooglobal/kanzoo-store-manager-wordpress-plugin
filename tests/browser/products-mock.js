@@ -525,10 +525,23 @@ function matchesStockFilter(entry, filter) {
   return entry.stock.status === filter;
 }
 
+// Mirrors Validator::to_price: a decimal comma is read as a point, and the
+// value is stored the way WooCommerce stores it. Null when it is not an amount.
+function couponAmount(value) {
+  const raw = String(value ?? '').trim().replace(',', '.');
+  if (raw === '' || Number.isNaN(Number(raw)) || Number(raw) < 0) return null;
+  return String(Number(raw));
+}
+
 // Mirrors CouponWriter: a duplicate code is refused, because WooCommerce
-// resolves a clash by date and the older coupon silently stops working.
+// resolves a clash by date and the older coupon silently stops working. The
+// percentage ceiling applies to the kind and amount the coupon ends up with,
+// even when only the kind was sent. A restriction list takes only products
+// (or variations) and product categories, apart from entries the coupon
+// already has.
 function validateCoupon(body, ownId) {
   const errors = {};
+  const own = coupons.find(c => c.id === ownId) || {};
   const code = String(body.code ?? '').trim().toLowerCase();
 
   if ('code' in body || !ownId) {
@@ -539,15 +552,34 @@ function validateCoupon(body, ownId) {
     }
   }
 
-  if ('amount' in body) {
-    const amount = String(body.amount ?? '').trim();
-    const type = body.discountType ?? (coupons.find(c => c.id === ownId) || {}).discountType;
-    if (amount === '' || Number.isNaN(Number(amount)) || Number(amount) < 0) {
-      errors.amount = 'Please enter the amount to take off, as a number.';
-    } else if (type === 'percent' && Number(amount) > 100) {
+  if ('amount' in body && couponAmount(body.amount) === null) {
+    errors.amount = 'Please enter the amount to take off, as a number.';
+  } else if ('amount' in body || 'discountType' in body) {
+    const type = body.discountType ?? own.discountType;
+    const amount = 'amount' in body ? couponAmount(body.amount) : own.amount;
+    if (type === 'percent' && Number(amount) > 100) {
       errors.amount = 'A percentage cannot be more than 100.';
     }
   }
+
+  const isProduct = (id) => products.some(p => p.id === id)
+    || Object.values(variations).some(list => list.some(v => v.id === id));
+  const isCategory = (id) => CATEGORIES.some(c => Number(c.value) === id);
+  const lists = {
+    products: [isProduct, 'One of these is not a product in your store. Please choose from the list.'],
+    excludedProducts: [isProduct, 'One of these is not a product in your store. Please choose from the list.'],
+    categories: [isCategory, 'One of these is not a product category in your store. Please choose from the list.'],
+    excludedCategories: [isCategory, 'One of these is not a product category in your store. Please choose from the list.'],
+  };
+
+  Object.keys(lists).forEach((key) => {
+    if (!(key in body)) return;
+    const [valid, message] = lists[key];
+    const stored = (own[key] || []).map(Number);
+    if ((body[key] || []).map(Number).some(id => !stored.includes(id) && !valid(id))) {
+      errors[key] = message;
+    }
+  });
 
   return errors;
 }
@@ -1214,6 +1246,7 @@ function handle(method, path, query, body) {
     const created = { ...COUPON_BLANK, ...body, id: nextCouponId++, version: '1700009999:0' };
     // Mirrors WooCommerce: every code is stored in lower case.
     created.code = String(created.code).toLowerCase();
+    if ('amount' in body) created.amount = couponAmount(body.amount);
     created.typeLabel = (DISCOUNT_TYPES.find(t => t.value === created.discountType) || {}).label;
     created.capabilities = { canEdit: true, canDelete: true };
     coupons.unshift(created);
@@ -1244,6 +1277,7 @@ function handle(method, path, query, body) {
       const updated = { ...coupons[index] };
       Object.keys(body).forEach(key => { if (key !== 'version') updated[key] = body[key]; });
       if ('code' in body) updated.code = String(body.code).toLowerCase();
+      if ('amount' in body) updated.amount = couponAmount(body.amount);
       updated.typeLabel = (DISCOUNT_TYPES.find(t => t.value === updated.discountType) || {}).label;
       updated.version = `${Number(String(updated.version).split(':')[0]) + 1}:${updated.usageCount}`;
       coupons[index] = updated;
