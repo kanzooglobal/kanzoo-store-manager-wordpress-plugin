@@ -68,6 +68,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $orders = array();
 
 	/**
+	 * The arguments of every wc_get_orders() call, in order.
+	 *
+	 * @var array<int, array<string, mixed>>
+	 */
+	public static array $order_queries = array();
+
+	/**
 	 * Whether orders live in WooCommerce's own tables (HPOS) rather than posts.
 	 *
 	 * @var bool
@@ -133,6 +140,7 @@ final class WC_Test_State { // phpcs:ignore
 	 * Restore a clean slate.
 	 */
 	public static function reset(): void {
+		self::$order_queries = array();
 		self::$products    = array();
 		self::$type_terms  = array();
 		self::$terms       = array();
@@ -1801,6 +1809,8 @@ if ( ! function_exists( 'wc_get_orders' ) ) {
 	 * @return array<int, mixed>|object
 	 */
 	function wc_get_orders( $args = array() ) {
+		WC_Test_State::$order_queries[] = (array) $args;
+
 		$args = array_merge(
 			array(
 				'type'     => 'shop_order',

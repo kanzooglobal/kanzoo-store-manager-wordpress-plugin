@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Dashboard;
 
+use Kanzoo\StoreManager\Modules\Orders\OrderQuery;
 use Kanzoo\StoreManager\Modules\Reports\DateRange;
 use Kanzoo\StoreManager\Modules\Reports\ReportsPresenter;
 use Kanzoo\StoreManager\Modules\Reports\ReportsQuery;
@@ -138,14 +139,22 @@ final class DashboardService {
 			return array();
 		}
 
-		$orders = wc_get_orders(
-			array(
-				'type'    => 'shop_order',
-				'limit'   => max( 1, min( 20, $limit ) ),
-				'orderby' => 'date',
-				'order'   => 'DESC',
-			)
+		$args = array(
+			'type'    => 'shop_order',
+			'limit'   => max( 1, min( 20, $limit ) ),
+			'orderby' => 'date',
+			'order'   => 'DESC',
 		);
+
+		// The same orders the Orders screen lists: a checkout draft or a
+		// trashed order is not one to open from here.
+		$statuses = OrderQuery::listed_statuses();
+
+		if ( array() !== $statuses ) {
+			$args['status'] = $statuses;
+		}
+
+		$orders = wc_get_orders( $args );
 
 		$rows = array();
 

@@ -222,9 +222,10 @@ final class OrderPresenter {
 	/**
 	 * A token that changes whenever the order does.
 	 *
-	 * An order's modified date is enough here, unlike a product's: nothing
-	 * about an order moves without WooCommerce writing the order, because even
-	 * a payment gateway's callback goes through the same CRUD object.
+	 * An order's modified date is enough here: nothing about an order moves
+	 * without WooCommerce writing the order, because even a payment gateway's
+	 * callback goes through the same CRUD object. A product needs more, because
+	 * a sale writes it too without anybody editing it (see VersionToken).
 	 *
 	 * @param \WC_Order $order Order.
 	 */

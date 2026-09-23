@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Modules\Customers;
 
+use Kanzoo\StoreManager\Modules\Orders\OrderQuery;
 use Kanzoo\StoreManager\Support\Logger;
 
 defined( 'ABSPATH' ) || exit;
@@ -210,6 +211,13 @@ final class CustomerQuery {
 			'order'   => 'DESC',
 			'type'    => 'shop_order',
 		);
+
+		// The same orders the Orders screen lists, so each one opens.
+		$statuses = OrderQuery::listed_statuses();
+
+		if ( array() !== $statuses ) {
+			$args['status'] = $statuses;
+		}
 
 		/*
 		 * A registered customer is found by their account; a guest only ever by

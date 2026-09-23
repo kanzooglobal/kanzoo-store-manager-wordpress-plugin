@@ -143,9 +143,11 @@ final class Permissions {
 			 * With High-Performance Order Storage enabled an order is not a row
 			 * in `wp_posts`, so `map_meta_cap()` on `edit_shop_order` with an id
 			 * can resolve to `do_not_allow` on some WooCommerce versions. The
-			 * plural capability behaves identically under both storage engines;
-			 * object-level validity is enforced separately by confirming the
-			 * order loads and is of an order type this portal manages.
+			 * plural capability behaves identically under both storage engines.
+			 * The order routes still pass the id here, so the
+			 * kanzoo_store_manager_can filter can restrict orders one by one,
+			 * and the controller refuses an order that does not load, is not a
+			 * shop order, or sits in the trash or as a checkout draft.
 			 */
 			case 'orders.read':
 			case 'orders.edit':
