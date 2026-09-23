@@ -512,6 +512,9 @@ the screen has to say so rather than reading as "no customers".
 | Save a product without touching its extra fields | The stored values are untouched — check them in wp-admin |
 | With ACF installed, attach a field group to products | Nothing appears in the portal yet; WooCommerce → Store Manager → Extra fields lists the group's fields as new, and a notice in wp-admin says fields are waiting |
 | Tick some of those fields and save the settings | Exactly the ticked fields appear in the editor, grouped under the group's title |
+| Set `max_input_vars` low (e.g. 200) on a site with many ACF fields, change the last extra-field row and save | The screen says part of the form did not arrive; every stored row and approval is still there, read-only locks included |
+| Make an ACF true/false required, approve it, and save a product with it off | "Please switch this on." next to the switch; nothing saved |
+| An ACF field depends on an admin-only switch that defaults to on; add a product | The dependent field is not offered, and the created product does not have it either |
 | Give a ticked field another label, section and order, and make it read-only | The editor shows it that way; its storage and type are unchanged in ACF |
 | Upgrade a 1.1 site that had ACF fields in the portal | They are hidden until ticked; the settings screen and the notice say why |
 | Add an ACF password field to a product group | Listed as not offered, with the reason; never shown in the portal and never in any response — check the network tab |

@@ -464,6 +464,7 @@ them from ACF's own settings; a field registered in code can set them directly.
 | `html` | `textarea` | Keep the markup a post may hold (`wp_kses_post()`) instead of stripping every tag. Set for ACF text areas, which store markup, and not for an administrator's own "Long text" fields. |
 | `format` | `text` | `time` or `color`. Decides how the editor draws the box. A `time` value typed as `H:i` is stored as `H:i:s`, the one form a time picker writes. The format itself is checked through `pattern`. |
 | `minItems`, `maxItems` | `gallery` | Fewest and most photos. The minimum is checked even when the gallery is emptied, as ACF checks it. |
+| `mustBeOn` | `toggle` | The switch has to be on ("Please switch this on."). Set for a required ACF true/false, which ACF itself refuses when left off; for any other switch, off is an answer. |
 | `mimeTypes` | `file` | File extensions the field accepts, such as `['pdf', 'docx']`. It can only narrow the site's own list. |
 | `maxSize` | `file` | The largest file in bytes. |
 
@@ -497,7 +498,11 @@ confusion; a field hidden when it should show can never be filled in.
 The same rules run twice. `custom-fields.js` evaluates them on every change,
 hides a field that does not hold, and hides a section with it when nothing in it
 is left. It does not send a hidden field's value, and a change to a hidden field
-does not count as unsaved work. But the browser is not the authority.
+does not count as unsaved work. It reads the inputs the server will read: a field
+that is itself hidden counts as its stored value, since it will not be sent, and
+the rules are worked out again until nothing changes; values are compared
+trimmed; patterns match case-blind and Unicode-aware (`iu`), as the server's do.
+But the browser is not the authority.
 `FieldValues` works out again which fields are hidden, from the values the save
 would leave behind: what was sent, where it will be written, and what is stored
 for everything else. A hidden field is neither required nor written, so a request
@@ -604,13 +609,18 @@ everything else on the site.
 Two stored values are left alone, because a flat control written over them would
 destroy them:
 
-- **A key ACF keeps on this product.** ACF stores a pointer beside every value it
-  saves, under the same name with an underscore in front, holding the field's
-  `field_` key. A key with that pointer is not offered here; the ACF field is,
+- **A name ACF uses on this product.** A field group that applies to the
+  product (asked by post id, or by post type for a product being created) has a
+  field of that name, or ACF has already saved a value under it: ACF stores a
+  pointer beside every value, under the same name with an underscore in front,
+  holding the field's `field_` key, and the pointer outlives a group that no
+  longer applies. Either way the name is not offered here; the ACF field is,
   once approved. The registry keeps the first definition of a key and this
   provider is asked first, so without this rule a text box added by hand under an
   ACF field's name would take the value over and write one string over a
-  checkbox list, a gallery or a repeater's row count.
+  checkbox list, a gallery or a repeater's row count, on a product ACF had not
+  yet saved as much as on one it had. Only groups that apply are asked: the same
+  name on posts or pages does not count.
 - **A list stored under a single-value field.** The field is shown read-only.
 
 `save_value()` refuses both with `kzsm_field_kept_elsewhere`, for any caller that
@@ -713,7 +723,9 @@ never reaches the browser, so each rule is rewritten with the name the editor
 knows the field by. That is only possible for a field the editor is showing. A
 rule about a field it is not showing (one nobody approved, or a type the portal
 cannot edit) is decided on the server, against the value stored on this product,
-and only the outcome is kept. The value itself never goes to the browser, and
+or the field's default when nothing is stored, as ACF reads it, and only the
+outcome is kept. A product being created reads the default too, so its form
+offers exactly the fields the created product will have. The value itself never goes to the browser, and
 since the portal cannot change it, the outcome holds while the product is open.
 A field whose rules can never hold for this product is not offered at all. Rules
 the portal cannot follow leave the field always shown: an operator it does not

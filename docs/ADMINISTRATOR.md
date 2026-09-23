@@ -231,6 +231,13 @@ updating, your team will see no ACF fields until you have reviewed this tab.
 Most stores can use *Switch on every field in this group* and then untick the
 few that are internal.
 
+**A very long list.** A server accepts only so many values in one form, 1,000
+unless your host has raised it, and a site with well over a hundred ACF fields
+can go past that. The tab warns you when it is close. If part of the form still
+does not arrive, the fields it left out are kept exactly as they were, and the
+screen says so, rather than being switched off or deleted. Ask your host to
+raise `max_input_vars`, or change a few groups at a time.
+
 #### Fields you add by hand
 
 For information stored outside ACF, add a row to the table. That list is the
@@ -264,10 +271,11 @@ leave its records describing a product that no longer exists.
 
 Two cases are left alone on purpose:
 
-- **A name ACF already uses on a product.** On that product the field belongs to
-  ACF, and your hand-added one is not shown there. Switch the ACF field on above
-  instead. Without this, a text box could write one line of text over an ACF
-  list or gallery.
+- **A name ACF uses on a product.** Where an ACF field group that applies to a
+  product has a field of that name, the field belongs to ACF, even before
+  anything has been saved in it, and your hand-added one is not shown there.
+  Switch the ACF field on above instead. Without this, a text box could write
+  one line of text over an ACF list or gallery.
 - **A name that already holds a list of values**, where your field expects one
   value, is shown to your team as read-only, so a save cannot write one value
   over all of them.

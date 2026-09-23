@@ -46,7 +46,7 @@ something else leaves every ACF value exactly as it was, byte for byte.
 | Checkbox | Checklist | A list of chosen values | Required, choices |
 | Radio Button | Drop-down | The chosen value | Required, choices |
 | Button Group | Drop-down | The chosen value | Required, choices |
-| True / False | Switch | 1 or 0 | Required |
+| True / False | Switch | 1 or 0 | Required, which for ACF means it must be switched on |
 | Date Picker | Date box | `Ymd`, as ACF stores it (20260923) | Required |
 | Date Time Picker | Date and time box | `Y-m-d H:i:s`, as ACF stores it | Required |
 | Time Picker | Time box when the stored value is a time, a text box otherwise | `H:i:s` | Required; the value is checked as a time |
@@ -116,7 +116,8 @@ those rules where it can, and says on the approval screen whether it does:
   field always visible. Showing a field too often is safe; hiding one that
   should be filled in is not.
 - A rule about a field that is **not** approved for the portal is decided on
-  the server from the stored value. Only the outcome, shown or hidden, is
+  the server from the stored value, or the field's default when nothing is
+  stored, as ACF reads it. Only the outcome, shown or hidden, is
   sent, never the other field's value.
 - A field hidden by its conditions is neither required nor written. Its
   stored value is kept, as ACF keeps it.
@@ -141,6 +142,7 @@ ACF would not show it.
 ## Fields added by hand
 
 WooCommerce → Store Manager → Extra fields also lets an administrator add
-fields that are not ACF's, by name. A name that ACF already uses on a product
-is left to ACF on that product: the hand-added field is not offered there, and
-cannot write over what ACF keeps.
+fields that are not ACF's, by name. A name that an ACF group applying to a
+product uses is left to ACF on that product, whether or not ACF has saved a
+value there yet: the hand-added field is not offered there, and cannot write
+over what ACF keeps.
