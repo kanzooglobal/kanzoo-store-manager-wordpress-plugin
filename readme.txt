@@ -88,26 +88,32 @@ coupon, image or any metadata owned by WooCommerce or another plugin.
 = 1.2.1 =
 Compatibility
 * Tested on real WordPress, WooCommerce and Advanced Custom Fields, with the
-  plugin installed from its release zip: WordPress 7.1.2 with WooCommerce
-  11.1.2 and ACF 6.8.10, WordPress 6.6.2 with WooCommerce 9.3.3 and ACF 6.3.6,
-  and WordPress 6.0.16 with WooCommerce 7.1.1 and ACF 6.1.8, with orders in
-  WooCommerce's own tables (HPOS) and in posts, on PHP 8.4. "Tested up to" is
-  now WordPress 7.1 and WooCommerce 11.1 on that basis. See the administrator
-  guide for exactly what was and was not tested. One limit found: with HPOS on
-  WooCommerce before 8.2, searching orders by email finds nothing, as in
-  WooCommerce's own order screen on those versions.
-* WooCommerce 10 and later add new orders to their reports on a schedule,
-  every twelve hours by default. The Reports screen now says when recent
-  orders will be counted, instead of calling them a backlog an administrator
-  needs to start.
-* PHP built without the mbstring or ctype extension no longer stops a save
-  with a fatal error. Character counts and trims work without either.
+  plugin installed from its release zip, on PHP 8.4: WordPress 7.1.2 with
+  WooCommerce 11.1.2 and 10.9.4, WordPress 6.6.2 with WooCommerce 9.3.3, and
+  WordPress 6.0.16 with WooCommerce 7.1.1, with orders in WooCommerce's own
+  tables (HPOS) and in posts. The one exception is WooCommerce 7.1 with HPOS,
+  which was still experimental in 7.1 and could not be switched on in the test
+  environment, so it was not tested. "Tested up to" is now WordPress 7.1 and
+  WooCommerce 11.1 on that basis. See the administrator guide for exactly
+  what was and was not tested.
+* From WooCommerce 10.4 a store can add new orders to its reports on a
+  schedule, and new stores on recent versions do, every twelve hours. The
+  Reports screen now says how many orders are not in the figures yet and how
+  often WooCommerce adds them, instead of calling it a backlog an
+  administrator needs to start. The schedule is read the way each version of
+  WooCommerce from 10.4 to 11 records it.
+* The plugin no longer needs PHP's ctype extension, which a host can leave out;
+  without it every portal page stopped with a fatal error. Nor does it rely on
+  WordPress's stand-in for the mbstring extension any more: character counts
+  and trims work the same with or without mbstring.
 
 Security
 * The installable zip carries only the two guides written for site owners.
   The internal architecture report, roadmap, test plan and developer guide are
-  no longer shipped. The build refuses to package environment files, dumps,
-  logs, archives, screenshots or anything shaped like a credential.
+  no longer shipped. The build packages only the kinds of file a plugin is
+  made of (PHP, scripts, styles, SVG icons, translations and text), and
+  refuses dotfiles such as `.env`, developer READMEs and anything shaped like
+  a credential.
 
 Fixed
 * On phones and tablets the navigation menu opened but could not be tapped:
@@ -280,7 +286,7 @@ Fixed
 
 = 1.2.1 =
 Makes the navigation menu usable on phones and tablets, and explains
-WooCommerce 10's scheduled report updates correctly. Recommended for every
+WooCommerce's scheduled report updates correctly. Recommended for every
 1.2.0 site.
 
 = 1.2.0 =

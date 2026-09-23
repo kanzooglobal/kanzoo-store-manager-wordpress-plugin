@@ -86,6 +86,13 @@ stray="$( find "$staging" \( -name '.*' -o -name '*.zip' -o -name 'README.md' -o
 	-o -name 'Thumbs.db' -o -name '*.map' \) -print )"
 [[ -z "$stray" ]] || fail "these would be shipped to a live site: $stray"
 
+# And only the kinds of file a plugin is made of. Anything else — an archive,
+# a video, a design file, an image format the plugin has no use for — fails
+# the build rather than being shipped, and has to be let in here on purpose.
+unexpected="$( find "$staging" -type f ! \( -name '*.php' -o -name '*.js' -o -name '*.css' -o -name '*.svg' \
+	-o -name '*.pot' -o -name '*.po' -o -name '*.mo' -o -name '*.json' -o -name '*.txt' -o -name '*.md' \) -print )"
+[[ -z "$unexpected" ]] || fail "these are not a kind of file the plugin ships: $unexpected"
+
 # Anything shaped like a credential. None should exist anywhere in the
 # repository; this is the last place one could be stopped on its way out.
 if grep -rIlE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(ck|cs)_[0-9a-f]{40}\b|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]{10,}' "$staging"; then

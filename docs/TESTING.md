@@ -144,7 +144,7 @@ other suites could not:
 - A Store Manager opening a wp-admin screen they may not use got WordPress's
   "not allowed" page, because WordPress refuses those before `admin_init`,
   where the redirect ran.
-- WooCommerce 10+ imports orders into Analytics on a schedule, and the Reports
+- WooCommerce 10.4+ can import orders into Analytics on a schedule, and the Reports
   screen called the orders waiting for it a backlog an administrator should
   start.
 - "1 items" on the orders list.

@@ -63,10 +63,11 @@ portal's own screens in a browser from 1440 pixels wide down to 375.
 | --- | --- | --- | --- | --- | --- |
 | 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All checks passed, including the browser |
 | 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All checks passed |
+| 7.1.2 | 10.9.4 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
 | 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All checks passed |
 | 6.6.2 | 9.3.3 | 6.3.6 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
 | 6.0.16 | 7.1.1 | 6.1.8 | posts | 8.4.19 | All passed but one check for a WooCommerce feature 7.1 does not have |
-| 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS, still experimental in 7.1) | 8.4.19 | All passed but three: order search by email, and two checks WooCommerce 7.1 cannot answer (below) |
+| 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS) | 8.4.19 | **Not tested.** HPOS was experimental in WooCommerce 7.1, and switching it on in the test store left WooCommerce saving orders as posts and its own payment gateways failing. |
 
 The same suites run on every change in the plugin's CI, on WordPress 7.1.2
 with WooCommerce 11.1.2 under PHP 8.3 and on WordPress 6.6.2 with WooCommerce
@@ -77,23 +78,20 @@ What this does **not** cover, so you can decide what to check yourself:
 - **Your site.** The test store has WordPress's default theme, no other
   plugins and a handful of products. Your theme, your other plugins and your
   own field groups have not been tested with it. Before you hand the portal to
-  a client, run through `docs/TESTING.md`'s checklist on a staging copy of
+  a client, run through the testing checklist (`docs/TESTING.md` in the
+  plugin's source repository, not included in the zip) on a staging copy of
   their site.
 - **MySQL.** The test stores run on SQLite, through WordPress's own SQLite
-  integration, which reads the plugin's MySQL queries as MySQL. WooCommerce
-  9.x's analytics import uses a MySQL-only expression SQLite cannot run, so
-  on that combination the check that the portal's figures equal WooCommerce
-  Analytics' was not made; on WooCommerce 11 it was, and they are equal.
+  integration, which reads the plugin's MySQL queries as MySQL. With HPOS,
+  WooCommerce 9.3 and 10.9 fill their analytics tables with a MySQL-only
+  expression SQLite cannot run, so on those two the check that the portal's
+  figures equal WooCommerce Analytics' was not made. On WooCommerce 11, and
+  with orders in posts, it was, and they are equal.
+- **HPOS on WooCommerce before 8.2**, when it was experimental. Orders in
+  posts on those versions were tested.
 - **Payment gateways, shipping plugins, email delivery, multisite networks and
   multiple currencies.** A customer checking out was tested with cash on
   delivery and free shipping, and no email was actually sent.
-- **Searching orders by email with HPOS on WooCommerce before 8.2.** Until
-  8.2, when WooCommerce made HPOS its standard, its own search of the order
-  tables looked only at item names and a few stored details, not at the
-  customer's email. The portal asks WooCommerce, so on those versions it finds
-  what WooCommerce's own order screen finds. Search by order number or product
-  still works. On 8.2 and later, and with orders in posts, searching by email
-  works and is tested.
 - **The minimum versions under older PHP.** WordPress 6.0 and WooCommerce 7.1
   were tested on PHP 8.4, which they predate; they work, and fill the PHP error
   log with their own deprecation notices, none from this plugin.
@@ -782,13 +780,16 @@ A few things are worth knowing:
   just installed or re-imported them, the portal says the figures are still
   being prepared rather than showing you a total that is missing half your
   orders.
-- **From WooCommerce 10, new orders reach the figures on a schedule.** A store
-  set up on WooCommerce 10 or later adds orders to its sales records every
-  twelve hours unless its Analytics settings say otherwise, so this morning's
-  orders may not be in today's figures until the afternoon. WooCommerce's own
-  Analytics screens show the same. When that is the case the portal says how
-  many recent orders are waiting and how often WooCommerce updates, and they
-  arrive without anybody doing anything. The dashboard's sales panel reads the
+- **New orders may reach the figures on a schedule.** From WooCommerce 10.4 a
+  store can add orders to its sales records in batches rather than as each is
+  placed, and stores set up on recent versions do, every twelve hours, so this
+  morning's orders may not be in today's figures until the afternoon.
+  WooCommerce's own Analytics screens show the same. When that is the case the
+  portal says how many orders are not in the figures yet and how often
+  WooCommerce adds them. Recent ones arrive without anybody doing anything; if
+  the number does not go down after an update, older orders were never
+  imported, and an administrator can import them in WooCommerce's Analytics
+  settings. The dashboard's sales panel reads the
   same records. Its count of orders waiting to be fulfilled does not, and is
   always current.
 - **A refund counts on the day it was issued**, not on the day of the sale it

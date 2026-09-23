@@ -43,11 +43,14 @@ files, or a database error from a query it made).
 
 ## Known limits of this environment
 
-- **SQLite, not MySQL.** WooCommerce 9.x fills its analytics tables with a
-  query ending `LIMIT 0, 18446744073709551615`, MySQL's idiom for "no limit",
-  which the SQLite translator rejects. On WooCommerce 9.3.3 with HPOS the
-  reports comparison is therefore reported as skipped, with that reason. It
-  runs on WooCommerce 11.
+- **SQLite, not MySQL.** With HPOS, WooCommerce 9.3 and 10.9 fill their
+  analytics tables with a query ending `LIMIT 0, 18446744073709551615`,
+  MySQL's idiom for "no limit", which the SQLite translator rejects. There the
+  reports comparison is reported as skipped, with that reason. It runs on
+  WooCommerce 11, and with orders in posts.
+- **HPOS before WooCommerce 8.2.** It was experimental then, and switching it
+  on here leaves WooCommerce 7.1 storing orders as posts. `install.sh` stops
+  rather than run an "HPOS" test that is really a posts test.
 - **No outgoing mail.** WooCommerce's emails fail to send and say so in the
   order notes. Nothing here depends on them.
 - **Not a client's site.** No theme but the default, no other plugins, no real

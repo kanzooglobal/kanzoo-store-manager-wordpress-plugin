@@ -86,16 +86,7 @@ $filtered = H::rest( 'GET', '/orders', $manager, array(), array( 'status' => 'on
 H::same( array( $on_hold->get_id() ), array_map( 'intval', array_column( (array) $filtered['data'], 'id' ) ), 'The list filters by status' );
 
 $searched = H::rest( 'GET', '/orders', $manager, array(), array( 'search' => 'ada@example.test' ) );
-
-if ( $kzsm_hpos && version_compare( WC()->version, '8.2', '<' ) ) {
-	// Before 8.2, when HPOS was still experimental, WooCommerce's own search
-	// of its order tables looked only at a few meta keys and item names, not
-	// at the billing email. The portal asks WooCommerce, so it finds what
-	// WooCommerce's own order screen finds: nothing.
-	H::skip( 'The list finds an order by email', 'WooCommerce ' . WC()->version . "'s HPOS search does not look at email addresses" );
-} else {
-	H::check( in_array( $processing->get_id(), array_map( 'intval', array_column( (array) $searched['data'], 'id' ) ), true ), 'The list finds an order by email', $searched['body'] );
-}
+H::check( in_array( $processing->get_id(), array_map( 'intval', array_column( (array) $searched['data'], 'id' ) ), true ), 'The list finds an order by email', $searched['body'] );
 
 // ---- One order ----------------------------------------------------------------
 

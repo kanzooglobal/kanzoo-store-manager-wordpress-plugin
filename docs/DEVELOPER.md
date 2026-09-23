@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | PHP | 7.4 | No PHP 8-only syntax is used, so the plugin cannot fatally error on an older host. Runs cleanly on 8.0–8.4. |
 | WordPress | 6.0 | Rewrite, REST and media APIs used here are stable at 6.0. |
-| WooCommerce | 7.1 | First release with a stable HPOS-safe `OrderUtil`. With HPOS on before 8.2, when it was still experimental, WooCommerce's order-table search ignores email addresses; see Known limitations. |
+| WooCommerce | 7.1 | First release with a stable HPOS-safe `OrderUtil`. HPOS before 8.2, when it was experimental, has not been tested. |
 | PHP extensions | none beyond WordPress's own | mbstring and ctype are optional. Character counts and trims go through `Support\Text`, which uses mbstring when present and reads UTF-8 itself when not; `WithoutMbstringTest` runs the real code with both disabled, and a token scan fails on any direct `mb_*()` or `ctype_*()` call elsewhere. |
 
 What each version has actually been tested with, on real WordPress, WooCommerce
@@ -1909,18 +1909,20 @@ out markup it will not keep.
 
 ## Known limitations
 
-- **Order search by email with HPOS before WooCommerce 8.2.** The portal
-  searches through `wc_get_orders( array( 's' => … ) )`. Before 8.2 that search
-  of the order tables matched only item names and a few meta keys, never the
-  billing email column, so it finds nothing for an email address — as
-  WooCommerce's own order screen did. Posts storage, and HPOS from 8.2, search
-  email and are covered by `tests/integration/suites/orders.php`.
-- **Reports on WooCommerce 10+ trail by up to the import interval.** New stores
-  import orders into Analytics in scheduled batches, every twelve hours by
-  default (`woocommerce_analytics_import_interval`). The portal reads the same
-  tables as Analytics and says how many recent orders are waiting and how often
-  WooCommerce updates, from `OrdersScheduler::is_scheduled_import_enabled()` and
-  `get_import_interval()`. It does not import them itself.
+- **Reports can trail by up to WooCommerce's import interval.** From 10.4 a
+  store can import orders into Analytics in scheduled batches, and new stores on
+  recent versions do, every twelve hours by default
+  (`woocommerce_analytics_import_interval`). The portal reads the same tables as
+  Analytics and says how many orders are waiting and how often WooCommerce
+  imports. `Modules\Reports\ImportSchedule` reads the schedule the way each
+  version decides it: `OrdersScheduler::is_scheduled_import_enabled()` from
+  11.0, where it is public; the `analytics-scheduled-import` feature flag and
+  the options named by `SCHEDULED_IMPORT_OPTION` and
+  `LEGACY_IMMEDIATE_IMPORT_OPTION` in 10.5 to 10.9, where that method is
+  private; and `IMMEDIATE_IMPORT_OPTION` in 10.4. It never calls a private
+  method: `method_exists()` is true for one and the call throws.
+  `ImportScheduleTest` holds each version's shape. The portal does not import
+  orders itself.
 
 - **Deep pagination is offset-based.** `wc_get_products()` with `paginate`
   compiles to SQL `OFFSET`, so page 400 of a ten-thousand product catalogue is

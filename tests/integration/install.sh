@@ -135,6 +135,9 @@ wp eval 'WC_Install::create_pages();'
 
 # Orders in WooCommerce's own tables, or in posts. New installs default to the
 # tables; "off" moves this store back to posts, with nothing left to sync.
+# Before 8.2 HPOS was an experimental feature with a switch of its own, and
+# without it WooCommerce kept storing orders in posts whatever the second
+# option said. Both are set; on later versions the first is ignored.
 if [[ "$HPOS" == "off" ]]; then
 	wp eval '
 		update_option( "woocommerce_custom_orders_table_data_sync_enabled", "no" );
@@ -142,11 +145,28 @@ if [[ "$HPOS" == "off" ]]; then
 	'
 else
 	wp eval '
+		update_option( "woocommerce_feature_custom_order_tables_enabled", "yes" );
 		$sync = wc_get_container()->get( Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class );
 		if ( ! $sync->check_orders_table_exists() ) { $sync->create_database_tables(); }
 		update_option( "woocommerce_custom_orders_table_data_sync_enabled", "no" );
 		update_option( "woocommerce_custom_orders_table_enabled", "yes" );
 	'
+fi
+
+# Where a new order actually goes. A run asked for HPOS that is really
+# storing orders as posts would pass itself off as an HPOS test, so it stops.
+stored_in="$( wp eval '
+	$order = wc_create_order();
+	global $wpdb;
+	$table = $wpdb->prefix . "wc_orders";
+	$found = $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $table ) ) && $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE id = %d", $order->get_id() ) );
+	echo $found ? "tables" : "posts";
+	$order->delete( true );
+' 2> /dev/null | tail -1 )"
+
+if [[ "$HPOS" != "off" && "$stored_in" != "tables" ]]; then
+	say "HPOS was asked for, but WooCommerce $WC_VERSION stores new orders as posts here. Not testing."
+	exit 1
 fi
 
 # ---- The plugin ---------------------------------------------------------------
