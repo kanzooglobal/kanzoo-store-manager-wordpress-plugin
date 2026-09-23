@@ -38,15 +38,22 @@ final class CouponExpiry {
 	 * worked out as a calendar day rather than by adding a day's seconds, so a
 	 * day on which the clocks change is still a whole day.
 	 *
+	 * The following day's date is found first, on a calendar with no clock
+	 * changes, and only then placed in the store's timezone. Where the clocks
+	 * go forward at midnight, as in Chile or Lebanon, that midnight does not
+	 * exist and PHP moves it to one o'clock. Adding a day to it afterwards
+	 * would keep the one o'clock, so the coupon would work an hour into the
+	 * day after and the editor would show that day as its last.
+	 *
 	 * @param string $last_day The last day the coupon works, as `Y-m-d`.
 	 *                         Already checked to be a real date.
 	 *
 	 * @return int UTC timestamp.
 	 */
 	public static function to_stored( string $last_day ): int {
-		$day = new \DateTimeImmutable( $last_day . ' 00:00:00', self::timezone() );
+		$next = ( new \DateTimeImmutable( $last_day, new \DateTimeZone( 'UTC' ) ) )->modify( '+1 day' )->format( 'Y-m-d' );
 
-		return $day->modify( '+1 day' )->getTimestamp();
+		return ( new \DateTimeImmutable( $next . ' 00:00:00', self::timezone() ) )->getTimestamp();
 	}
 
 	/**
