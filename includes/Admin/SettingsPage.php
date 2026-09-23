@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Admin;
 
 use Kanzoo\StoreManager\Capabilities;
 use Kanzoo\StoreManager\Diagnostics\SiteInspector;
+use Kanzoo\StoreManager\Fields\FieldApprovals;
 use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Router;
@@ -118,6 +119,23 @@ final class SettingsPage {
 
 		$previous_base = Settings::sanitize_route_base( (string) ( $current['route_base'] ?? 'manage' ) );
 		$merged        = array_merge( $current, Settings::sanitize( $input ) );
+
+		/*
+		 * Approvals are merged field by field rather than replaced. The form
+		 * lists the fields ACF can see right now, and a group that is briefly
+		 * missing — ACF deactivated for an update, a group set to inactive —
+		 * must not lose every decision made about it because it was absent
+		 * from one save. A field that is listed always submits its whole entry,
+		 * so switching one off still takes effect.
+		 */
+		if ( array_key_exists( 'field_approvals', $input ) ) {
+			$merged['field_approvals'] = FieldApprovals::sanitize(
+				array_merge(
+					FieldApprovals::sanitize( $current['field_approvals'] ?? array() ),
+					FieldApprovals::sanitize( $input['field_approvals'] )
+				)
+			);
+		}
 
 		// Changing the portal address changes the rewrite rules, so they have
 		// to be rebuilt or the new address returns the theme's 404 page.
@@ -684,15 +702,15 @@ final class SettingsPage {
 		$available = $this->plugin->fields()->available_providers();
 		$rows      = max( 1, count( $fields ) ) + 3;
 
-		printf( '<h2>%s</h2>', esc_html__( 'Extra product fields', 'kanzoo-store-manager' ) );
+		if ( isset( $available['acf'] ) ) {
+			$this->render_field_approvals();
+		}
+
+		printf( '<h2%s>%s</h2>', isset( $available['acf'] ) ? ' style="margin-top:2em;"' : '', esc_html__( 'Extra product fields', 'kanzoo-store-manager' ) );
 		printf(
 			'<p class="description" style="max-width:46em;">%s</p>',
 			esc_html__( 'Add a row for each piece of information your team should be able to edit on a product beyond the standard WooCommerce fields. Only the fields listed here are ever shown or saved by the portal. Leave the name blank to remove a row.', 'kanzoo-store-manager' )
 		);
-
-		if ( isset( $available['acf'] ) ) {
-			$this->render_acf_summary();
-		}
 
 		echo '<table class="widefat striped" style="max-width:60em;margin-top:1em;"><thead><tr>';
 		printf( '<th scope="col">%s</th>', esc_html__( 'Storage name', 'kanzoo-store-manager' ) );
@@ -726,25 +744,31 @@ final class SettingsPage {
 	}
 
 	/**
-	 * What the portal will do with this site's ACF fields.
+	 * Which of this site's ACF fields the portal may show.
 	 *
-	 * ACF fields need no configuration here — the integration reads the field
-	 * groups and writes through ACF. That is convenient and completely
-	 * invisible, which is the problem: somebody setting the portal up has no
-	 * way to tell whether their thirty carefully built fields are about to
-	 * appear or silently not. So this says, field by field, what will happen,
-	 * and names the reason when the answer is no.
+	 * Nothing ACF holds reaches the portal until it is switched on here. A field
+	 * being attached to products says somebody wanted it stored on a product,
+	 * not that the shop floor should edit it, and only the person configuring
+	 * the portal can tell a care instruction from a wholesale cost.
+	 *
+	 * Every field is listed, including the ones that cannot be offered, with the
+	 * reason: somebody who built thirty fields and sees twenty-six should be told
+	 * where the other four went. A field nobody has reviewed yet is marked New,
+	 * which is how a field a developer adds next month gets noticed rather than
+	 * either appearing unannounced or quietly never appearing.
 	 */
-	private function render_acf_summary(): void {
-		$report = ( new SiteInspector() )->acf_groups();
-		$groups = (array) ( $report['groups'] ?? array() );
+	private function render_field_approvals(): void {
+		$discovered = $this->plugin->fields()->discovered();
+		$groups     = (array) ( $discovered['acf'] ?? array() );
+		$approvals  = FieldApprovals::all();
+		$name       = Settings::OPTION . '[field_approvals]';
 
-		printf( '<h3 style="margin-top:1.5em;">%s</h3>', esc_html__( 'Fields from Advanced Custom Fields', 'kanzoo-store-manager' ) );
+		printf( '<h2>%s</h2>', esc_html__( 'Fields from Advanced Custom Fields', 'kanzoo-store-manager' ) );
 
 		if ( array() === $groups ) {
 			printf(
 				'<p class="description" style="max-width:46em;">%s</p>',
-				esc_html__( 'Advanced Custom Fields is active, but none of its field groups are attached to products or variations. Attach a group to the Product post type in ACF and its fields will appear in the portal automatically.', 'kanzoo-store-manager' )
+				esc_html__( 'Advanced Custom Fields is active, but none of its field groups are attached to products or variations. Once a group is attached to products, its fields will be listed here for you to review.', 'kanzoo-store-manager' )
 			);
 
 			return;
@@ -752,48 +776,215 @@ final class SettingsPage {
 
 		printf(
 			'<p class="description" style="max-width:46em;">%s</p>',
-			esc_html__( 'These appear in the product editor automatically and need no row in the table above. Each group becomes a section, named after the group.', 'kanzoo-store-manager' )
+			esc_html__( 'Store Manager shows only the fields you switch on here. Leave off anything your team should not edit, such as costs, supplier references or codes that other plugins rely on. A field added in ACF later starts switched off and is marked New.', 'kanzoo-store-manager' )
 		);
+
+		$inputs = 0;
 
 		foreach ( $groups as $group ) {
 			$fields  = (array) ( $group['fields'] ?? array() );
-			$offered = (int) ( $group['offered'] ?? 0 );
+			$shown   = 0;
+			$pending = 0;
+
+			foreach ( $fields as $field ) {
+				$entry = $approvals[ (string) $field['id'] ] ?? null;
+
+				if ( ! empty( $field['supported'] ) ) {
+					$shown   += null !== $entry && $entry['enabled'] ? 1 : 0;
+					$pending += null === $entry ? 1 : 0;
+					$inputs  += 6;
+				}
+			}
+
+			$table_id = 'kzsm-approvals-' . sanitize_html_class( (string) ( $group['key'] ?? '' ) );
 
 			printf(
-				'<h4 style="margin-bottom:0.25em;">%s <span style="font-weight:400;color:#646970;">— %s</span></h4>',
+				'<h3 style="margin:1.5em 0 0.25em;">%1$s <span style="font-weight:400;color:#646970;">— %2$s · %3$s</span></h3>',
 				esc_html( (string) ( $group['title'] ?? '' ) ),
+				esc_html( $this->scope_label( (array) ( $group['scopes'] ?? array() ) ) ),
 				esc_html(
 					sprintf(
-						/* translators: 1: number of fields shown, 2: total number of fields. */
-						_n( '%1$s of %2$s field appears in the portal', '%1$s of %2$s fields appear in the portal', count( $fields ), 'kanzoo-store-manager' ),
-						number_format_i18n( $offered ),
+						/* translators: 1: number of fields switched on, 2: number of fields in the group. */
+						_n( '%1$s of %2$s field shown', '%1$s of %2$s fields shown', count( $fields ), 'kanzoo-store-manager' ),
+						number_format_i18n( $shown ),
 						number_format_i18n( count( $fields ) )
 					)
 				)
 			);
 
-			echo '<table class="widefat striped" style="max-width:60em;margin-bottom:1.5em;"><thead><tr>';
+			if ( $pending > 0 ) {
+				printf(
+					'<p style="margin:0 0 0.5em;"><span class="kzsm-new-badge" style="display:inline-block;padding:0 6px;border-radius:3px;background:#dbe7fb;color:#1d4ed8;font-weight:600;">%s</span> %s</p>',
+					esc_html__( 'New', 'kanzoo-store-manager' ),
+					esc_html(
+						sprintf(
+							/* translators: %s: number of fields nobody has reviewed yet. */
+							_n( '%s field here has not been reviewed yet.', '%s fields here have not been reviewed yet.', $pending, 'kanzoo-store-manager' ),
+							number_format_i18n( $pending )
+						)
+					)
+				);
+			}
+
+			printf(
+				'<p style="margin:0 0 0.5em;"><button type="button" class="button button-small" data-kzsm-show-all="%1$s">%2$s</button> <button type="button" class="button button-small" data-kzsm-show-none="%1$s">%3$s</button></p>',
+				esc_attr( $table_id ),
+				esc_html__( 'Switch on every field in this group', 'kanzoo-store-manager' ),
+				esc_html__( 'Switch them all off', 'kanzoo-store-manager' )
+			);
+
+			printf( '<table class="widefat striped" id="%s" style="max-width:72em;"><thead><tr>', esc_attr( $table_id ) );
+			printf( '<th scope="col" style="width:5em;">%s</th>', esc_html__( 'Show', 'kanzoo-store-manager' ) );
 			printf( '<th scope="col">%s</th>', esc_html__( 'Field', 'kanzoo-store-manager' ) );
-			printf( '<th scope="col">%s</th>', esc_html__( 'Kind', 'kanzoo-store-manager' ) );
-			printf( '<th scope="col">%s</th>', esc_html__( 'In the portal', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col">%s</th>', esc_html__( 'Label your team sees', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col">%s</th>', esc_html__( 'Section', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col" style="width:6em;">%s</th>', esc_html__( 'Order', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col" style="width:7em;">%s</th>', esc_html__( 'Read-only', 'kanzoo-store-manager' ) );
 			echo '</tr></thead><tbody>';
 
 			foreach ( $fields as $field ) {
-				$supported = ! empty( $field['supported'] );
-
-				printf(
-					'<tr><td><strong>%s</strong><br><span class="description code">%s</span></td><td>%s</td><td>%s</td></tr>',
-					esc_html( (string) ( $field['label'] ?? '' ) ),
-					esc_html( (string) ( $field['name'] ?? '' ) ),
-					esc_html( (string) ( $field['type'] ?? '' ) ),
-					$supported
-						? '<span style="color:#008a20;">' . esc_html__( 'Yes, editable', 'kanzoo-store-manager' ) . '</span>'
-						: '<span style="color:#996800;">' . esc_html__( 'No — this kind of field holds a structure the portal cannot show without risking the data in it. It is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' ) . '</span>'
-				);
+				$this->render_approval_row( $name, (array) $field, $approvals, (string) ( $group['title'] ?? '' ) );
 			}
 
 			echo '</tbody></table>';
 		}
+
+		/*
+		 * PHP drops form values past max_input_vars without saying so. The
+		 * merge in sanitize() means nothing already decided is lost when that
+		 * happens, but the changes past the limit are, so the administrator is
+		 * told before they find out by the field that did not switch on.
+		 */
+		$limit = (int) ini_get( 'max_input_vars' );
+
+		if ( $limit > 0 && $inputs + 200 > $limit ) {
+			printf(
+				'<div class="notice notice-warning inline"><p>%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %s: the server's max_input_vars setting. */
+						__( 'This site has a lot of fields, and the server accepts at most %s values per form. Some changes on this screen may not save. Ask your host to raise max_input_vars, or review a few groups at a time.', 'kanzoo-store-manager' ),
+						number_format_i18n( $limit )
+					)
+				)
+			);
+		}
+	}
+
+	/**
+	 * One field in the approvals table.
+	 *
+	 * @param string                              $name        Input name prefix.
+	 * @param array<string, mixed>                $field       Discovered field.
+	 * @param array<string, array<string, mixed>> $approvals Stored decisions.
+	 * @param string                              $group_title The field's ACF group title.
+	 */
+	private function render_approval_row( string $name, array $field, array $approvals, string $group_title ): void {
+		$id        = (string) ( $field['id'] ?? '' );
+		$entry     = $approvals[ $id ] ?? null;
+		$supported = ! empty( $field['supported'] );
+		$prefix    = $name . '[' . $id . ']';
+		$control   = 'kzsm-approve-' . md5( $id );
+
+		$notes = array();
+
+		if ( null === $entry && $supported ) {
+			$notes[] = '<span style="display:inline-block;padding:0 6px;border-radius:3px;background:#dbe7fb;color:#1d4ed8;font-weight:600;">' . esc_html__( 'New', 'kanzoo-store-manager' ) . '</span>';
+		}
+
+		if ( ! empty( $field['required'] ) ) {
+			$notes[] = esc_html__( 'Required in ACF', 'kanzoo-store-manager' );
+		}
+
+		if ( ! empty( $field['conditional'] ) ) {
+			$notes[] = esc_html__( 'Shown only when another field has a certain value', 'kanzoo-store-manager' );
+		}
+
+		$description = sprintf(
+			'<label for="%1$s"><strong>%2$s</strong></label><br><span class="description"><code>%3$s</code> · %4$s</span>%5$s',
+			esc_attr( $control ),
+			esc_html( (string) ( $field['label'] ?? '' ) ),
+			esc_html( (string) ( $field['name'] ?? '' ) ),
+			esc_html( (string) ( $field['type'] ?? '' ) ),
+			array() === $notes ? '' : '<br><span class="description">' . implode( ' · ', $notes ) . '</span>'
+		);
+
+		if ( ! $supported ) {
+			printf(
+				'<tr><td>—</td><td>%1$s</td><td colspan="4"><span style="color:#996800;">%2$s</span></td></tr>',
+				$description, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+				esc_html( sprintf( /* translators: %s: why the field cannot be offered. */ __( 'Not available in Store Manager. %s', 'kanzoo-store-manager' ), (string) ( $field['reason'] ?? '' ) ) )
+			);
+
+			return;
+		}
+
+		echo '<tr>';
+
+		printf(
+			'<td><input type="hidden" name="%1$s[enabled]" value="0"><input type="checkbox" id="%2$s" name="%1$s[enabled]" value="1" data-kzsm-approval%3$s></td>',
+			esc_attr( $prefix ),
+			esc_attr( $control ),
+			checked( null !== $entry && $entry['enabled'], true, false )
+		);
+
+		printf( '<td>%s</td>', $description ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+
+		printf(
+			'<td><input type="text" class="regular-text" style="width:100%%;" name="%1$s[label]" value="%2$s" placeholder="%3$s" aria-label="%4$s"></td>',
+			esc_attr( $prefix ),
+			esc_attr( null !== $entry ? (string) $entry['label'] : '' ),
+			esc_attr( (string) ( $field['label'] ?? '' ) ),
+			esc_attr( sprintf( /* translators: %s: field label. */ __( 'Label your team sees for %s', 'kanzoo-store-manager' ), (string) ( $field['label'] ?? '' ) ) )
+		);
+
+		$section  = null !== $entry ? (string) $entry['section'] : '';
+		$sections = array(
+			''                   => sprintf( /* translators: %s: ACF field group title. */ __( 'Its own group (%s)', 'kanzoo-store-manager' ), $group_title ),
+			'product_details'    => __( 'Product Details', 'kanzoo-store-manager' ),
+			'additional_content' => __( 'Additional Information', 'kanzoo-store-manager' ),
+		);
+
+		printf( '<td><select name="%1$s[section]" aria-label="%2$s">', esc_attr( $prefix ), esc_attr__( 'Section', 'kanzoo-store-manager' ) );
+
+		foreach ( $sections as $value => $label ) {
+			printf( '<option value="%1$s"%2$s>%3$s</option>', esc_attr( $value ), selected( $section, $value, false ), esc_html( $label ) );
+		}
+
+		echo '</select></td>';
+
+		printf(
+			'<td><input type="number" step="1" style="width:5em;" name="%1$s[order]" value="%2$s" placeholder="%3$s" aria-label="%4$s"></td>',
+			esc_attr( $prefix ),
+			esc_attr( null !== $entry && null !== $entry['order'] ? (string) $entry['order'] : '' ),
+			esc_attr__( 'Auto', 'kanzoo-store-manager' ),
+			esc_attr__( 'Order', 'kanzoo-store-manager' )
+		);
+
+		printf(
+			'<td><label><input type="checkbox" name="%1$s[readonly]" value="1"%2$s> %3$s</label></td>',
+			esc_attr( $prefix ),
+			checked( null !== $entry && $entry['readonly'], true, false ),
+			esc_html__( 'View only', 'kanzoo-store-manager' )
+		);
+
+		echo '</tr>';
+	}
+
+	/**
+	 * Where a group of fields appears, in words.
+	 *
+	 * @param array<int, string> $scopes Scopes the group was found under.
+	 */
+	private function scope_label( array $scopes ): string {
+		$product   = in_array( 'product', $scopes, true );
+		$variation = in_array( 'variation', $scopes, true );
+
+		if ( $product && $variation ) {
+			return __( 'on products and variations', 'kanzoo-store-manager' );
+		}
+
+		return $variation ? __( 'on variations', 'kanzoo-store-manager' ) : __( 'on products', 'kanzoo-store-manager' );
 	}
 
 	/**

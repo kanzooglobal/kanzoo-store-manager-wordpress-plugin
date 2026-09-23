@@ -185,6 +185,40 @@ final class FieldDefinition {
 	}
 
 	/**
+	 * A copy with an administrator's presentation choices applied.
+	 *
+	 * Deliberately narrow: a field can be relabelled, moved to another section,
+	 * reordered or locked, and nothing else. What a field is and where it is
+	 * stored belong to the system that owns it, and an override that could turn
+	 * a number into free text could corrupt the value it was meant to present.
+	 * A lock can be added and never removed, so a field its owner made
+	 * read-only stays read-only whatever the settings say.
+	 *
+	 * @param array<string, mixed> $changes `label`, `section`, `order`, `readonly`.
+	 */
+	public function with( array $changes ): self {
+		$data = $this->data;
+
+		if ( isset( $changes['label'] ) && '' !== trim( (string) $changes['label'] ) ) {
+			$data['label'] = sanitize_text_field( (string) $changes['label'] );
+		}
+
+		if ( isset( $changes['section'] ) && '' !== (string) $changes['section'] ) {
+			$data['section'] = sanitize_key( (string) $changes['section'] );
+		}
+
+		if ( array_key_exists( 'order', $changes ) && null !== $changes['order'] ) {
+			$data['order'] = (int) $changes['order'];
+		}
+
+		if ( ! empty( $changes['readonly'] ) ) {
+			$data['readonly'] = true;
+		}
+
+		return new self( $data );
+	}
+
+	/**
 	 * Read a property.
 	 *
 	 * @param string $property Property name.

@@ -75,6 +75,9 @@ final class ACF_Test_State { // phpcs:ignore
 		self::$terms        = array();
 		self::$written_with = array();
 		self::$refuse       = array();
+
+		// No field is approved until a test approves it, as on a real site.
+		acf_test_approve( array() );
 	}
 
 	/**
@@ -110,6 +113,11 @@ if ( ! function_exists( 'acf_get_field_groups' ) ) {
 	 * @return array<int, array<string, mixed>>
 	 */
 	function acf_get_field_groups( array $args = array() ): array { // phpcs:ignore
+		// Asked about nothing in particular, ACF returns every group it has.
+		if ( array() === $args ) {
+			return array_values( ACF_Test_State::$groups );
+		}
+
 		$post_id   = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
 		$post_type = (string) ( $args['post_type'] ?? '' );
 
@@ -153,6 +161,13 @@ if ( ! function_exists( 'acf_test_rule_matches' ) ) {
 	 * @param string               $post_type Post type, or empty.
 	 */
 	function acf_test_rule_matches( array $rule, int $post_id, string $post_type ): bool { // phpcs:ignore
+		// ACF reads "is not equal to" as the opposite of the same rule.
+		if ( '!=' === (string) ( $rule['operator'] ?? '==' ) ) {
+			$rule['operator'] = '==';
+
+			return ! acf_test_rule_matches( $rule, $post_id, $post_type );
+		}
+
 		$param = (string) ( $rule['param'] ?? '' );
 		$value = (string) ( $rule['value'] ?? '' );
 
@@ -246,5 +261,39 @@ if ( ! function_exists( 'acf_add_options_page' ) ) {
 	 */
 	function acf_add_options_page( array $args = array() ): array { // phpcs:ignore
 		return $args;
+	}
+}
+
+if ( ! function_exists( 'acf_test_approve' ) ) {
+	/**
+	 * Approve ACF fields for the portal, as an administrator would.
+	 *
+	 * Replaces every earlier approval, so a test states the whole of what is
+	 * approved rather than inheriting it from the test before.
+	 *
+	 * @param array<int, string>                  $keys      ACF field keys to approve.
+	 * @param array<string, array<string, mixed>> $overrides Extra settings per field key.
+	 */
+	function acf_test_approve( array $keys, array $overrides = array() ): void { // phpcs:ignore
+		$approvals = array();
+
+		foreach ( $keys as $key ) {
+			$approvals[ 'acf:' . $key ] = array_merge( array( 'enabled' => true ), $overrides[ $key ] ?? array() );
+		}
+
+		foreach ( $overrides as $key => $entry ) {
+			if ( ! isset( $approvals[ 'acf:' . $key ] ) ) {
+				$approvals[ 'acf:' . $key ] = $entry;
+			}
+		}
+
+		$settings                    = (array) ( \WC_Test_State::$options['kzsm_settings'] ?? array() );
+		$settings['field_approvals'] = $approvals;
+
+		\WC_Test_State::$options['kzsm_settings'] = $settings;
+
+		if ( class_exists( '\\Kanzoo\\StoreManager\\Settings' ) ) {
+			\Kanzoo\StoreManager\Settings::flush();
+		}
 	}
 }

@@ -130,6 +130,24 @@ final class FieldRegistry {
 				continue;
 			}
 
+			/*
+			 * A field its provider found on its own is shown only once an
+			 * administrator has approved it, and then as they configured it.
+			 * This runs after the filter above, so no route into this list —
+			 * a provider, a filter, a third-party plugin — can put an
+			 * unapproved discovered field in front of a store manager.
+			 *
+			 * It also runs before duplicates are dropped, so a hidden field
+			 * cannot shadow an approved one that happens to share its name.
+			 */
+			if ( $this->needs_approval( $definition ) ) {
+				$definition = FieldApprovals::apply( $definition );
+
+				if ( null === $definition ) {
+					continue;
+				}
+			}
+
 			if ( isset( $seen[ $definition->key() ] ) ) {
 				continue;
 			}
@@ -148,6 +166,40 @@ final class FieldRegistry {
 		$this->cache[ $cache_key ] = $definitions;
 
 		return $definitions;
+	}
+
+	/**
+	 * Whether a definition belongs to a provider that finds fields by itself.
+	 *
+	 * Decided by the provider that owns the field, not by the definition: a
+	 * definition that merely claims to belong to a hand-made list cannot excuse
+	 * itself from review, because it is the owning provider that is looked up.
+	 * A definition naming no registered provider is treated as needing
+	 * approval, which it can never get, so it is never shown.
+	 *
+	 * @param FieldDefinition $definition Field definition.
+	 */
+	private function needs_approval( FieldDefinition $definition ): bool {
+		$provider = $this->providers[ $definition->provider() ] ?? null;
+
+		return ! $provider instanceof ProductFieldProviderInterface || $provider instanceof DiscoversFieldsInterface;
+	}
+
+	/**
+	 * Everything the discovering providers can see, for the settings screen.
+	 *
+	 * @return array<string, array<int, array<string, mixed>>> Groups, keyed by provider id.
+	 */
+	public function discovered(): array {
+		$found = array();
+
+		foreach ( $this->available_providers() as $id => $provider ) {
+			if ( $provider instanceof DiscoversFieldsInterface ) {
+				$found[ $id ] = $provider->discover();
+			}
+		}
+
+		return $found;
 	}
 
 	/**

@@ -121,9 +121,38 @@
 		} );
 	}
 
+	/**
+	 * Switch every field in one ACF group on or off at once.
+	 *
+	 * A store with thirty fields in one group should not have to tick thirty
+	 * boxes, and the buttons only change the boxes: nothing is saved until the
+	 * form is, so a wrong click costs nothing.
+	 */
+	function setupApprovalButtons() {
+		var toggleAll = function ( attribute, state ) {
+			Array.prototype.forEach.call( document.querySelectorAll( '[' + attribute + ']' ), function ( button ) {
+				button.addEventListener( 'click', function () {
+					var table = document.getElementById( button.getAttribute( attribute ) );
+
+					if ( ! table ) {
+						return;
+					}
+
+					Array.prototype.forEach.call( table.querySelectorAll( 'input[data-kzsm-approval]' ), function ( box ) {
+						box.checked = state;
+					} );
+				} );
+			} );
+		};
+
+		toggleAll( 'data-kzsm-show-all', true );
+		toggleAll( 'data-kzsm-show-none', false );
+	}
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		Array.prototype.forEach.call( document.querySelectorAll( '[data-kzsm-image-picker]' ), setupImagePicker );
 		setupAccentPreview();
 		setupReportCopy();
+		setupApprovalButtons();
 	} );
 } )();

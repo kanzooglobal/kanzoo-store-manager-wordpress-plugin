@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Admin;
 
+use Kanzoo\StoreManager\Fields\FieldApprovals;
+use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Router;
 use Kanzoo\StoreManager\Settings;
 
@@ -47,6 +49,55 @@ final class Notices {
 		}
 
 		$this->maybe_warn_about_slug_conflict();
+		$this->maybe_prompt_field_review();
+	}
+
+	/**
+	 * Say when fields found in ACF are waiting for somebody to review them.
+	 *
+	 * Nothing ACF holds is shown in the portal until an administrator switches
+	 * it on, which is the safe default and also an invisible one: a site that
+	 * upgrades, or a developer who adds a field, would otherwise see those
+	 * fields simply not appear and have no idea why. This says so, and where.
+	 */
+	private function maybe_prompt_field_review(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reading the tab only decides whether to repeat what the screen already shows.
+		if ( isset( $_GET['page'], $_GET['tab'] ) && SettingsPage::SLUG === sanitize_key( wp_unslash( $_GET['page'] ) ) && 'fields' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) {
+			return;
+		}
+
+		$approvals = FieldApprovals::all();
+		$waiting   = 0;
+
+		foreach ( Plugin::instance()->fields()->discovered() as $groups ) {
+			foreach ( (array) $groups as $group ) {
+				foreach ( (array) ( $group['fields'] ?? array() ) as $field ) {
+					if ( ! empty( $field['supported'] ) && ! isset( $approvals[ (string) ( $field['id'] ?? '' ) ] ) ) {
+						++$waiting;
+					}
+				}
+			}
+		}
+
+		if ( 0 === $waiting ) {
+			return;
+		}
+
+		$this->notice(
+			'info',
+			sprintf(
+				/* translators: %s: number of fields waiting for review. */
+				_n(
+					'%s product field from Advanced Custom Fields is waiting for review. Store Manager shows none of these fields to your team until you switch them on.',
+					'%s product fields from Advanced Custom Fields are waiting for review. Store Manager shows none of these fields to your team until you switch them on.',
+					$waiting,
+					'kanzoo-store-manager'
+				),
+				number_format_i18n( $waiting )
+			),
+			admin_url( 'admin.php?page=' . SettingsPage::SLUG . '&tab=fields' ),
+			__( 'Review fields', 'kanzoo-store-manager' )
+		);
 	}
 
 	/**
@@ -91,17 +142,19 @@ final class Notices {
 	/**
 	 * Print one notice.
 	 *
-	 * @param string $type    Notice type: `info`, `warning` or `error`.
-	 * @param string $message Message text.
+	 * @param string $type       Notice type: `info`, `warning` or `error`.
+	 * @param string $message    Message text.
+	 * @param string $link       Where the notice sends you, or '' for the settings.
+	 * @param string $link_label What the link says, or '' for the default.
 	 */
-	private function notice( string $type, string $message ): void {
+	private function notice( string $type, string $message, string $link = '', string $link_label = '' ): void {
 		printf(
 			'<div class="notice notice-%1$s"><p><strong>%2$s</strong> %3$s</p><p><a href="%4$s">%5$s</a></p></div>',
 			esc_attr( $type ),
 			esc_html__( 'Store Manager:', 'kanzoo-store-manager' ),
 			esc_html( $message ),
-			esc_url( admin_url( 'admin.php?page=' . SettingsPage::SLUG ) ),
-			esc_html__( 'Open Store Manager settings', 'kanzoo-store-manager' )
+			esc_url( '' !== $link ? $link : admin_url( 'admin.php?page=' . SettingsPage::SLUG ) ),
+			esc_html( '' !== $link_label ? $link_label : __( 'Open Store Manager settings', 'kanzoo-store-manager' ) )
 		);
 	}
 }

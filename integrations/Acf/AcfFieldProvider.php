@@ -9,8 +9,9 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Integrations\Acf;
 
+use Kanzoo\StoreManager\Fields\DiscoversFieldsInterface;
+use Kanzoo\StoreManager\Fields\FieldApprovals;
 use Kanzoo\StoreManager\Fields\FieldDefinition;
-use Kanzoo\StoreManager\Fields\ProductFieldProviderInterface;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,8 +33,14 @@ defined( 'ABSPATH' ) || exit;
  * Those fields are left out entirely, which means a store manager edits them
  * nowhere rather than editing them wrongly here. That is the whole point of the
  * provider contract: a field a provider cannot write safely is not offered.
+ *
+ * And it offers nothing on its own authority. A field being attached to
+ * products tells this class that somebody wanted it stored on a product, not
+ * that the shop floor should edit it — a wholesale cost or a feed's sync flag
+ * is attached to products too. Every field it finds goes to the registry, which
+ * shows it only once an administrator has approved it by its ACF key.
  */
-final class AcfFieldProvider implements ProductFieldProviderInterface {
+final class AcfFieldProvider implements DiscoversFieldsInterface {
 
 	/**
 	 * ACF field types this provider can render, mapped to the portal's types.
@@ -47,7 +54,6 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 		'range'            => 'number',
 		'email'            => 'email',
 		'url'              => 'url',
-		'password'         => 'text',
 		'wysiwyg'          => 'richtext',
 		'select'           => 'select',
 		'radio'            => 'radio',
@@ -63,6 +69,61 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 		'gallery'          => 'gallery',
 		'file'             => 'file',
 	);
+
+	/**
+	 * ACF types that only arrange a form and hold no value of their own.
+	 *
+	 * Left out of discovery altogether: listing a tab as "unsupported" would
+	 * tell an administrator that something of theirs is missing when nothing is.
+	 *
+	 * @var array<int, string>
+	 */
+	private const LAYOUT_TYPES = array( 'tab', 'message', 'accordion' );
+
+	/**
+	 * Why the ACF types this provider refuses are refused, in plain words.
+	 *
+	 * Refusing is the whole of the handling: a refused field is never shown,
+	 * never written, and its stored value is left exactly as it is. There is no
+	 * "best effort" fallback to a text box, because a text box saved over a
+	 * structure is how the structure is lost.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function unsupported_reasons(): array {
+		$structure = __( 'Holds several values arranged together, which the portal cannot show without risking what is stored. It stays editable in the WordPress admin.', 'kanzoo-store-manager' );
+		$pointer   = __( 'Points at other content on your site, such as a page, a product or a person. It stays editable in the WordPress admin.', 'kanzoo-store-manager' );
+
+		return array(
+			'password'         => __( 'Holds a password or another secret. The portal never shows fields like this to anybody.', 'kanzoo-store-manager' ),
+			'repeater'         => $structure,
+			'flexible_content' => $structure,
+			'group'            => $structure,
+			'clone'            => $structure,
+			'link'             => $structure,
+			'google_map'       => $structure,
+			'relationship'     => $pointer,
+			'post_object'      => $pointer,
+			'page_link'        => $pointer,
+			'taxonomy'         => $pointer,
+			'user'             => $pointer,
+		);
+	}
+
+	/**
+	 * Why a field of this type cannot be offered, or '' when it can.
+	 *
+	 * @param string $type ACF field type.
+	 */
+	public static function unsupported_reason( string $type ): string {
+		if ( isset( self::TYPE_MAP[ $type ] ) ) {
+			return '';
+		}
+
+		$reasons = self::unsupported_reasons();
+
+		return $reasons[ $type ] ?? __( 'This kind of field is not supported in this version. Its value is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' );
+	}
 
 	/**
 	 * ACF types whose value is a list, whatever the control usually is.
@@ -165,6 +226,165 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Finds groups two ways, because either alone misses some. ACF is asked
+	 * which groups apply to the product and variation post types, which is how
+	 * its own editor decides and cannot disagree with it. But a group attached
+	 * only to one category, one product type or one product does not apply to
+	 * "a product" in general, so every group's location rules are also read for
+	 * anything that points at products. A group this misses is never shown,
+	 * which is the safe way to be wrong — but it cannot be approved either, so
+	 * the net is cast wide.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function discover(): array {
+		if ( ! $this->is_available() ) {
+			return array();
+		}
+
+		$found = array();
+
+		$by_type = array(
+			FieldDefinition::SCOPE_PRODUCT   => 'product',
+			FieldDefinition::SCOPE_VARIATION => 'product_variation',
+		);
+
+		foreach ( $by_type as $scope => $post_type ) {
+			foreach ( (array) acf_get_field_groups( array( 'post_type' => $post_type ) ) as $group ) {
+				$this->collect_group( $found, $group, $scope );
+			}
+		}
+
+		// With no arguments ACF returns every group, whatever it is attached to.
+		foreach ( (array) acf_get_field_groups() as $group ) {
+			if ( ! is_array( $group ) ) {
+				continue;
+			}
+
+			foreach ( self::scopes_targeted( (array) ( $group['location'] ?? array() ) ) as $scope ) {
+				$this->collect_group( $found, $group, $scope );
+			}
+		}
+
+		$groups = array();
+
+		foreach ( $found as $entry ) {
+			$fields = array();
+
+			foreach ( (array) acf_get_fields( $entry['group'] ) as $acf_field ) {
+				if ( ! is_array( $acf_field ) ) {
+					continue;
+				}
+
+				$type = (string) ( $acf_field['type'] ?? '' );
+				$key  = (string) ( $acf_field['key'] ?? '' );
+
+				if ( '' === $key || in_array( $type, self::LAYOUT_TYPES, true ) ) {
+					continue;
+				}
+
+				$reason = self::unsupported_reason( $type );
+
+				$fields[] = array(
+					'id'          => FieldApprovals::id( $this->id(), $key ),
+					'name'        => (string) ( $acf_field['name'] ?? '' ),
+					'label'       => (string) ( $acf_field['label'] ?? '' ),
+					'type'        => $type,
+					'supported'   => '' === $reason,
+					'reason'      => $reason,
+					'required'    => ! empty( $acf_field['required'] ),
+					'conditional' => ! empty( $acf_field['conditional_logic'] ),
+				);
+			}
+
+			$groups[] = array(
+				'key'    => (string) ( $entry['group']['key'] ?? '' ),
+				'title'  => (string) ( $entry['group']['title'] ?? '' ),
+				'scopes' => array_keys( $entry['scopes'] ),
+				'fields' => $fields,
+			);
+		}
+
+		return $groups;
+	}
+
+	/**
+	 * Record a group once, remembering every scope it was found under.
+	 *
+	 * @param array<string, array<string, mixed>> $found Groups found so far, by key.
+	 * @param mixed                               $group Raw ACF field group.
+	 * @param string                              $scope Scope it was found under.
+	 */
+	private function collect_group( array &$found, $group, string $scope ): void {
+		if ( ! is_array( $group ) ) {
+			return;
+		}
+
+		$key = (string) ( $group['key'] ?? '' );
+
+		if ( '' === $key ) {
+			return;
+		}
+
+		if ( ! isset( $found[ $key ] ) ) {
+			$found[ $key ] = array(
+				'group'  => $group,
+				'scopes' => array(),
+			);
+		}
+
+		$found[ $key ]['scopes'][ $scope ] = true;
+	}
+
+	/**
+	 * The scopes a group's location rules point at, if any.
+	 *
+	 * A group points at products when any one of its rule sets holds a rule
+	 * that names them: the product or variation post type, a product category,
+	 * tag or attribute term, one particular product, or a parameter an add-on
+	 * registers for products. Rules that exclude ("is not equal to") point at
+	 * nothing in particular and are ignored.
+	 *
+	 * @param array<int, mixed> $location ACF location rules: an OR of ANDs.
+	 *
+	 * @return array<int, string>
+	 */
+	public static function scopes_targeted( array $location ): array {
+		$scopes = array();
+
+		foreach ( $location as $rule_group ) {
+			foreach ( (array) $rule_group as $rule ) {
+				if ( ! is_array( $rule ) || '==' !== (string) ( $rule['operator'] ?? '==' ) ) {
+					continue;
+				}
+
+				$param = (string) ( $rule['param'] ?? '' );
+				$value = (string) ( $rule['value'] ?? '' );
+				$scope = '';
+
+				if ( 'post_type' === $param ) {
+					$scope = 'product' === $value ? FieldDefinition::SCOPE_PRODUCT : ( 'product_variation' === $value ? FieldDefinition::SCOPE_VARIATION : '' );
+				} elseif ( in_array( $param, array( 'post_taxonomy', 'post_category', 'post_term' ), true ) ) {
+					$scope = 1 === preg_match( '/^(product_cat|product_tag|product_type|product_visibility|product_shipping_class|pa_[a-z0-9_\-]+):/', $value ) ? FieldDefinition::SCOPE_PRODUCT : '';
+				} elseif ( 'post' === $param && ctype_digit( $value ) && function_exists( 'get_post_type' ) ) {
+					$type  = (string) get_post_type( (int) $value );
+					$scope = 'product' === $type ? FieldDefinition::SCOPE_PRODUCT : ( 'product_variation' === $type ? FieldDefinition::SCOPE_VARIATION : '' );
+				} elseif ( 0 === strpos( $param, 'product' ) || 0 === strpos( $param, 'woo' ) ) {
+					$scope = FieldDefinition::SCOPE_PRODUCT;
+				}
+
+				if ( '' !== $scope ) {
+					$scopes[ $scope ] = true;
+				}
+			}
+		}
+
+		return array_keys( $scopes );
 	}
 
 	/**

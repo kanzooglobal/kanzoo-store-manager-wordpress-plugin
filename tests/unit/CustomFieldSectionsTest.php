@@ -90,6 +90,8 @@ final class CustomFieldSectionsTest extends TestCase {
 			),
 		);
 		\ACF_Test_State::$post_types = array( $product_id => 'product' );
+
+		\acf_test_approve( array( 'field_sub_title', 'field_made_by' ) );
 	}
 
 	/**
@@ -175,6 +177,8 @@ final class CustomFieldSectionsTest extends TestCase {
 			),
 		);
 		\ACF_Test_State::$post_types = array( 9001 => 'product_variation' );
+
+		\acf_test_approve( array( 'field_weave' ) );
 
 		$payload = ( new FieldValues( $this->registry() ) )->payload( 9001, FieldDefinition::SCOPE_VARIATION );
 

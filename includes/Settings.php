@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager;
 
+use Kanzoo\StoreManager\Fields\FieldApprovals;
 use Kanzoo\StoreManager\Fields\FieldDefinition;
 
 defined( 'ABSPATH' ) || exit;
@@ -55,22 +56,29 @@ final class Settings {
 	 */
 	public static function defaults(): array {
 		return array(
-			'enabled'        => true,
-			'route_base'     => 'manage',
-			'allowed_roles'  => array( Capabilities::ROLE ),
-			'block_admin'    => true,
-			'hide_admin_bar' => true,
-			'branded_login'  => true,
-			'portal_title'   => '',
-			'store_name'     => '',
-			'logo_id'        => 0,
-			'logo_dark_id'   => 0,
-			'icon_id'        => 0,
-			'accent_color'   => '#4338ca',
-			'support_label'  => '',
-			'support_link'   => '',
-			'modules'        => array(),
-			'custom_fields'  => array(),
+			'enabled'         => true,
+			'route_base'      => 'manage',
+			'allowed_roles'   => array( Capabilities::ROLE ),
+			'block_admin'     => true,
+			'hide_admin_bar'  => true,
+			'branded_login'   => true,
+			'portal_title'    => '',
+			'store_name'      => '',
+			'logo_id'         => 0,
+			'logo_dark_id'    => 0,
+			'icon_id'         => 0,
+			'accent_color'    => '#4338ca',
+			'support_label'   => '',
+			'support_link'    => '',
+			'modules'         => array(),
+			'custom_fields'   => array(),
+
+			/*
+			 * Decisions about fields the portal found on its own, such as ACF's.
+			 * Empty means nothing found that way is shown: a field on a product
+			 * is not a field for the shop floor until an administrator says so.
+			 */
+			'field_approvals' => array(),
 		);
 	}
 
@@ -205,6 +213,10 @@ final class Settings {
 			$clean['custom_fields'] = self::sanitize_custom_fields( $values['custom_fields'] );
 		}
 
+		if ( array_key_exists( 'field_approvals', $values ) ) {
+			$clean['field_approvals'] = FieldApprovals::sanitize( $values['field_approvals'] );
+		}
+
 		return $clean;
 	}
 
@@ -336,9 +348,12 @@ final class Settings {
 	/**
 	 * Interpret checkbox-ish and JSON-ish truthy values consistently.
 	 *
+	 * Public because the field approvals are stored inside these settings and
+	 * cleaned by the same rule as every other switch on the screen.
+	 *
 	 * @param mixed $value Raw value.
 	 */
-	private static function to_bool( $value ): bool {
+	public static function to_bool( $value ): bool {
 		if ( is_string( $value ) ) {
 			return in_array( strtolower( $value ), array( '1', 'true', 'yes', 'on' ), true );
 		}
