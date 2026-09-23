@@ -2,11 +2,11 @@
 Contributors: kanzoo
 Tags: woocommerce, dashboard, store management, frontend, ecommerce
 Requires at least: 6.0
-Tested up to: 6.6
+Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.1
-WC tested up to: 9.3
-Stable tag: 1.2.0
+WC tested up to: 11.1
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,45 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.2.1 =
+Compatibility
+* Tested on real WordPress, WooCommerce and Advanced Custom Fields, with the
+  plugin installed from its release zip: WordPress 7.1.2 with WooCommerce
+  11.1.2 and ACF 6.8.10, WordPress 6.6.2 with WooCommerce 9.3.3 and ACF 6.3.6,
+  and WordPress 6.0.16 with WooCommerce 7.1.1 and ACF 6.1.8, with orders in
+  WooCommerce's own tables (HPOS) and in posts, on PHP 8.4. "Tested up to" is
+  now WordPress 7.1 and WooCommerce 11.1 on that basis. See the administrator
+  guide for exactly what was and was not tested. One limit found: with HPOS on
+  WooCommerce before 8.2, searching orders by email finds nothing, as in
+  WooCommerce's own order screen on those versions.
+* WooCommerce 10 and later add new orders to their reports on a schedule,
+  every twelve hours by default. The Reports screen now says when recent
+  orders will be counted, instead of calling them a backlog an administrator
+  needs to start.
+* PHP built without the mbstring or ctype extension no longer stops a save
+  with a fatal error. Character counts and trims work without either.
+
+Security
+* The installable zip carries only the two guides written for site owners.
+  The internal architecture report, roadmap, test plan and developer guide are
+  no longer shipped. The build refuses to package environment files, dumps,
+  logs, archives, screenshots or anything shaped like a credential.
+
+Fixed
+* On phones and tablets the navigation menu opened but could not be tapped:
+  the dimmed page sat on top of it.
+* A Store Manager opening a wp-admin screen they may not use, such as Settings
+  or Plugins, is sent to the portal instead of WordPress's "not allowed" page.
+* "1 item", "1 product updated", "1 variation created" and five similar
+  messages no longer say "1 items" and so on.
+* A screen reader now reads out why a field was refused, not only that it was.
+
+Testing
+* New integration suites build a real store on SQLite and use the plugin as a
+  store would, over the API, over HTTP and in a browser at seven screen widths;
+  they run in CI on four WordPress, WooCommerce and PHP combinations, including
+  PHP 7.4.
 
 = 1.2.0 =
 Security
@@ -238,6 +277,11 @@ Fixed
   storefront cannot be overwritten by a stale figure.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+Makes the navigation menu usable on phones and tablets, and explains
+WooCommerce 10's scheduled report updates correctly. Recommended for every
+1.2.0 site.
 
 = 1.2.0 =
 Fixes a stored cross-site scripting problem in the description editor of 1.1.0

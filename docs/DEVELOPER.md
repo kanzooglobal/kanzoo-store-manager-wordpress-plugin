@@ -6,7 +6,12 @@
 | --- | --- | --- |
 | PHP | 7.4 | No PHP 8-only syntax is used, so the plugin cannot fatally error on an older host. Runs cleanly on 8.0–8.4. |
 | WordPress | 6.0 | Rewrite, REST and media APIs used here are stable at 6.0. |
-| WooCommerce | 7.1 | First release with a stable HPOS-safe `OrderUtil`. |
+| WooCommerce | 7.1 | First release with a stable HPOS-safe `OrderUtil`. With HPOS on before 8.2, when it was still experimental, WooCommerce's order-table search ignores email addresses; see Known limitations. |
+| PHP extensions | none beyond WordPress's own | mbstring and ctype are optional. Character counts and trims go through `Support\Text`, which uses mbstring when present and reads UTF-8 itself when not; `WithoutMbstringTest` runs the real code with both disabled, and a token scan fails on any direct `mb_*()` or `ctype_*()` call elsewhere. |
+
+What each version has actually been tested with, on real WordPress, WooCommerce
+and ACF, is in the administrator guide under "What it has been tested with",
+and in `tests/integration/README.md`.
 
 All three are checked at load time by `includes/Requirements.php`. An
 unsupported environment produces an admin notice, never a fatal error.
@@ -66,6 +71,48 @@ After `composer install`, register the standards once if PHPCS reports that
 vendor/bin/phpcs --config-set installed_paths \
   vendor/wp-coding-standards/wpcs,vendor/phpcsstandards/phpcsextra,vendor/phpcsstandards/phpcsutils,vendor/phpcompatibility/php-compatibility,vendor/phpcompatibility/phpcompatibility-paragonie,vendor/phpcompatibility/phpcompatibility-wp
 ```
+
+Integration suites run the plugin on real WordPress, WooCommerce and ACF (see
+`tests/integration/README.md`):
+
+```bash
+tests/integration/run.sh                                        # latest: WP 7.1.2, WC 11.1.2, HPOS on
+HPOS=off tests/integration/run.sh
+WP_VERSION=6.6.2 WC_VERSION=9.3.3 ACF_VERSION=6.3.6 tests/integration/run.sh
+KZSM_IT_BROWSER=1 tests/integration/run.sh                      # also the browser suite
+```
+
+## Releasing
+
+A release is one commit, one tag, one GitHub release and one zip, and each
+names the others.
+
+1. **Version.** Set the same number in the plugin header (`Version:`),
+   `KZSM_VERSION`, and `Stable tag:` in `readme.txt`. Add the changelog entry
+   under Compatibility, Security, Fixed and Testing, and an upgrade notice.
+   Change `Tested up to` or `WC tested up to` only to versions the integration
+   suites have passed on, and record them in the administrator guide's table.
+2. **Translations.** `php bin/make-pot.php` regenerates
+   `languages/kanzoo-store-manager.pot` with the new version and every string.
+3. **Checks.** `composer run lint`, `composer run test`, the rehearsals, the
+   browser suites and the integration suites on each combination in CI. Record
+   what ran and how many checks passed; "all tests passed" is not a record.
+4. **Build.** `./bin/build-zip.sh` writes `build/kanzoo-store-manager-X.Y.Z.zip`
+   from the working tree. It ships only the plugin: the PHP, templates, assets,
+   translation template, `readme.txt`, and the administrator guide and ACF
+   matrix. Everything else — tests, tooling, `vendor/`, the other docs — stays
+   in the repository, and the build refuses to package dotfiles, archives,
+   dumps, logs, screenshots, developer READMEs or anything shaped like a
+   credential. Take its SHA-256 (`sha256sum`).
+5. **Commit and tag.** Build from a clean working tree at the release commit,
+   then tag that commit `vX.Y.Z` and push the tag.
+6. **GitHub release.** Create the release from the tag, attach the zip, and put
+   its SHA-256 in the notes, so anyone holding a zip can tell which commit it
+   came from. CI's *Installable archive* job builds the same zip from every
+   commit, which is a second copy to compare against.
+
+The integration suites install the plugin from the zip, not the working tree,
+so what they test is what the release ships.
 
 ## Folder structure
 
@@ -1861,6 +1908,19 @@ out markup it will not keep.
 | `kanzoo_store_manager_is_reserved_meta_key` | Protect your own internal metadata. The built-in answer ignores case. |
 
 ## Known limitations
+
+- **Order search by email with HPOS before WooCommerce 8.2.** The portal
+  searches through `wc_get_orders( array( 's' => … ) )`. Before 8.2 that search
+  of the order tables matched only item names and a few meta keys, never the
+  billing email column, so it finds nothing for an email address — as
+  WooCommerce's own order screen did. Posts storage, and HPOS from 8.2, search
+  email and are covered by `tests/integration/suites/orders.php`.
+- **Reports on WooCommerce 10+ trail by up to the import interval.** New stores
+  import orders into Analytics in scheduled batches, every twelve hours by
+  default (`woocommerce_analytics_import_interval`). The portal reads the same
+  tables as Analytics and says how many recent orders are waiting and how often
+  WooCommerce updates, from `OrdersScheduler::is_scheduled_import_enabled()` and
+  `get_import_interval()`. It does not import them itself.
 
 - **Deep pagination is offset-based.** `wc_get_products()` with `paginate`
   compiles to SQL `OFFSET`, so page 400 of a ten-thousand product catalogue is

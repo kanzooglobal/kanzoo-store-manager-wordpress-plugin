@@ -3,7 +3,7 @@
  * Plugin Name:       Kanzoo Store Manager
  * Plugin URI:        https://github.com/kanzooglobal/kanzoo-store-manager
  * Description:       A premium frontend WooCommerce management portal, so store owners can run day-to-day ecommerce without the WordPress admin.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Kanzoo
@@ -13,7 +13,7 @@
  * Text Domain:       kanzoo-store-manager
  * Domain Path:       /languages
  * WC requires at least: 7.1
- * WC tested up to:   9.3
+ * WC tested up to:   11.1
  *
  * @package Kanzoo\StoreManager
  */
@@ -28,7 +28,7 @@ if ( defined( 'KZSM_VERSION' ) ) {
 	return;
 }
 
-define( 'KZSM_VERSION', '1.2.0' );
+define( 'KZSM_VERSION', '1.2.1' );
 define( 'KZSM_PLUGIN_FILE', __FILE__ );
 define( 'KZSM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KZSM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

@@ -71,6 +71,13 @@ H::check( user_can( get_user_by( 'login', 'admin' ), 'kzsm_access_manager' ), 'A
 $features = wc_get_container()->get( FeaturesController::class );
 
 foreach ( array( 'custom_order_tables', 'cart_checkout_blocks' ) as $feature ) {
+	// WooCommerce before 8.3 has no cart_checkout_blocks feature to declare
+	// against, and lists every plugin as "uncertain" for a feature it lacks.
+	if ( ! array_key_exists( $feature, $features->get_features( true ) ) ) {
+		H::skip( "WooCommerce lists the plugin as compatible with {$feature}", 'WooCommerce ' . WC()->version . ' does not have that feature' );
+		continue;
+	}
+
 	$listed = $features->get_compatible_plugins_for_feature( $feature, true );
 
 	H::check( in_array( $basename, (array) ( $listed['compatible'] ?? array() ), true ), "WooCommerce lists the plugin as compatible with {$feature}", $listed );

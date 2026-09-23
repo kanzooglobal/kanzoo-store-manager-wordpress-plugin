@@ -122,6 +122,43 @@ These tests stub the handful of WordPress functions the units under test call.
 They are not a substitute for running the plugin on a real site, and they do not
 pretend to be.
 
+`WithoutMbstringTest` (1.2.1) runs the plugin's text handling in a separate PHP
+process with every mbstring and ctype function disabled, because a host can be
+built without either and one direct call to `mb_strlen()` is a fatal error in
+the middle of a save. It compares the answers with mbstring's, and a token scan
+fails on any new direct call outside `Support\Text`. CI also boots and
+uninstalls the whole plugin with both extensions disabled.
+
+### On real WordPress, WooCommerce and ACF
+
+`tests/integration/` (1.2.1) is the closest the automated suites come to a real
+site: a store built from real WordPress, WooCommerce and ACF on SQLite, with the
+plugin installed from its release zip, used over the API, over HTTP and in
+Chromium. `tests/integration/README.md` lists what each suite covers; the
+administrator guide lists the versions it passed on. It found five things the
+other suites could not:
+
+- On phones and tablets the navigation drawer could not be tapped: the dimmed
+  page behind it had the higher z-index. The mock browser suite opened and
+  closed the drawer but never tapped a link in it.
+- A Store Manager opening a wp-admin screen they may not use got WordPress's
+  "not allowed" page, because WordPress refuses those before `admin_init`,
+  where the redirect ran.
+- WooCommerce 10+ imports orders into Analytics on a schedule, and the Reports
+  screen called the orders waiting for it a backlog an administrator should
+  start.
+- "1 items" on the orders list.
+- A field refused after a save was marked invalid without being described by
+  its message.
+
+It runs in CI on WordPress 7.1.2 with WooCommerce 11.1.2 (PHP 8.3, HPOS on and
+off, the browser suite on one) and WordPress 6.6.2 with WooCommerce 9.3.3 (PHP
+7.4, HPOS on and off).
+
+It is still not a client's site: one theme, no other plugins, a few products,
+no payment gateway but cash on delivery, and SQLite rather than MySQL. The
+checklist below is for that.
+
 ## Manual, on a real site
 
 Automated coverage stops where WordPress and WooCommerce begin. Run this

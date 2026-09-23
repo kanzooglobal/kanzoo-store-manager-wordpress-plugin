@@ -17,7 +17,7 @@ store database and changes nothing about how the shop functions.
 Upload the plugin as a zip, the same way as any other WordPress plugin.
 
 1. Build the archive with `./bin/build-zip.sh`. It writes
-   `build/kanzoo-store-manager-1.2.0.zip`, named after the version in the plugin,
+   `build/kanzoo-store-manager-1.2.1.zip`, named after the version in the plugin,
    and checks it before it hands it over.
    **Do not zip the repository folder itself** — that carries the test suite and
    several gigabytes of development dependencies, none of which belong on a live
@@ -48,6 +48,62 @@ later.
   Permalinks** is set to *Plain*, the portal runs from a query-string address
   instead of `/manage/`. Any other permalink setting gives it a proper one. The
   Diagnostics tab says which you have.
+
+### What it has been tested with
+
+Version 1.2.1 was tested on real WordPress, WooCommerce and Advanced Custom
+Fields, installed from the same zip you upload, by the suites in
+`tests/integration` of the plugin's repository. Each run builds a fresh store
+and uses the plugin as a store would: products simple and with variations,
+extra fields, orders, coupons with a customer checking out, stock, reports,
+every address the portal answers, signing in, wp-admin, uploads, and the
+portal's own screens in a browser from 1440 pixels wide down to 375.
+
+| WordPress | WooCommerce | ACF | Orders stored in | PHP | Result |
+| --- | --- | --- | --- | --- | --- |
+| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All checks passed, including the browser |
+| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All checks passed |
+| 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All checks passed |
+| 6.6.2 | 9.3.3 | 6.3.6 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
+| 6.0.16 | 7.1.1 | 6.1.8 | posts | 8.4.19 | All passed but one check for a WooCommerce feature 7.1 does not have |
+| 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS, still experimental in 7.1) | 8.4.19 | All passed but three: order search by email, and two checks WooCommerce 7.1 cannot answer (below) |
+
+The same suites run on every change in the plugin's CI, on WordPress 7.1.2
+with WooCommerce 11.1.2 under PHP 8.3 and on WordPress 6.6.2 with WooCommerce
+9.3.3 under PHP 7.4, with orders in each kind of storage.
+
+What this does **not** cover, so you can decide what to check yourself:
+
+- **Your site.** The test store has WordPress's default theme, no other
+  plugins and a handful of products. Your theme, your other plugins and your
+  own field groups have not been tested with it. Before you hand the portal to
+  a client, run through `docs/TESTING.md`'s checklist on a staging copy of
+  their site.
+- **MySQL.** The test stores run on SQLite, through WordPress's own SQLite
+  integration, which reads the plugin's MySQL queries as MySQL. WooCommerce
+  9.x's analytics import uses a MySQL-only expression SQLite cannot run, so
+  on that combination the check that the portal's figures equal WooCommerce
+  Analytics' was not made; on WooCommerce 11 it was, and they are equal.
+- **Payment gateways, shipping plugins, email delivery, multisite networks and
+  multiple currencies.** A customer checking out was tested with cash on
+  delivery and free shipping, and no email was actually sent.
+- **Searching orders by email with HPOS on WooCommerce before 8.2.** Until
+  8.2, when WooCommerce made HPOS its standard, its own search of the order
+  tables looked only at item names and a few stored details, not at the
+  customer's email. The portal asks WooCommerce, so on those versions it finds
+  what WooCommerce's own order screen finds. Search by order number or product
+  still works. On 8.2 and later, and with orders in posts, searching by email
+  works and is tested.
+- **The minimum versions under older PHP.** WordPress 6.0 and WooCommerce 7.1
+  were tested on PHP 8.4, which they predate; they work, and fill the PHP error
+  log with their own deprecation notices, none from this plugin.
+
+### If the PHP on your server lacks mbstring
+
+mbstring is the PHP extension that counts characters in text such as "Crème
+brûlée". Most hosts have it; some minimal ones do not. The plugin does not need
+it: it counts and trims text the same way with or without it, and is tested
+both ways. The same goes for the ctype extension.
 
 ### Updating it later
 
@@ -726,6 +782,15 @@ A few things are worth knowing:
   just installed or re-imported them, the portal says the figures are still
   being prepared rather than showing you a total that is missing half your
   orders.
+- **From WooCommerce 10, new orders reach the figures on a schedule.** A store
+  set up on WooCommerce 10 or later adds orders to its sales records every
+  twelve hours unless its Analytics settings say otherwise, so this morning's
+  orders may not be in today's figures until the afternoon. WooCommerce's own
+  Analytics screens show the same. When that is the case the portal says how
+  many recent orders are waiting and how often WooCommerce updates, and they
+  arrive without anybody doing anything. The dashboard's sales panel reads the
+  same records. Its count of orders waiting to be fulfilled does not, and is
+  always current.
 - **A refund counts on the day it was issued**, not on the day of the sale it
   refunds. That is WooCommerce's own behaviour, and the portal does not quietly
   differ from it.

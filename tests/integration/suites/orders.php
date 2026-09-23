@@ -68,7 +68,9 @@ global $wpdb;
 $kzsm_in_tables = $kzsm_hpos && (bool) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}wc_orders WHERE id = %d", $processing->get_id() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 $kzsm_as_post   = 'shop_order' === get_post_type( $processing->get_id() );
 
-H::check( $kzsm_hpos ? $kzsm_in_tables && ! $kzsm_as_post : $kzsm_as_post, 'Orders are stored where the site says they are' );
+// With HPOS the order's row is in WooCommerce's table. The posts table may
+// still hold a placeholder: WooCommerce before 8 kept it as a shop_order post.
+H::check( $kzsm_hpos ? $kzsm_in_tables : $kzsm_as_post, 'Orders are stored where the site says they are' );
 
 // ---- The list -----------------------------------------------------------------
 
@@ -84,7 +86,16 @@ $filtered = H::rest( 'GET', '/orders', $manager, array(), array( 'status' => 'on
 H::same( array( $on_hold->get_id() ), array_map( 'intval', array_column( (array) $filtered['data'], 'id' ) ), 'The list filters by status' );
 
 $searched = H::rest( 'GET', '/orders', $manager, array(), array( 'search' => 'ada@example.test' ) );
-H::check( in_array( $processing->get_id(), array_map( 'intval', array_column( (array) $searched['data'], 'id' ) ), true ), 'The list finds an order by email', $searched['body'] );
+
+if ( $kzsm_hpos && version_compare( WC()->version, '8.2', '<' ) ) {
+	// Before 8.2, when HPOS was still experimental, WooCommerce's own search
+	// of its order tables looked only at a few meta keys and item names, not
+	// at the billing email. The portal asks WooCommerce, so it finds what
+	// WooCommerce's own order screen finds: nothing.
+	H::skip( 'The list finds an order by email', 'WooCommerce ' . WC()->version . "'s HPOS search does not look at email addresses" );
+} else {
+	H::check( in_array( $processing->get_id(), array_map( 'intval', array_column( (array) $searched['data'], 'id' ) ), true ), 'The list finds an order by email', $searched['body'] );
+}
 
 // ---- One order ----------------------------------------------------------------
 
