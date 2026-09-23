@@ -90,6 +90,67 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 		public function get_body_params(): array {
 			return array();
 		}
+
+		/**
+		 * Uploaded files, as WordPress hands $_FILES to a request.
+		 *
+		 * @var array<string, array<string, mixed>>
+		 */
+		private array $files = array();
+
+		/**
+		 * Set the uploaded files.
+		 *
+		 * @param array<string, array<string, mixed>> $files Files by field name.
+		 */
+		public function set_file_params( $files ): void {
+			$this->files = (array) $files;
+		}
+
+		/**
+		 * The uploaded files.
+		 *
+		 * @return array<string, array<string, mixed>>
+		 */
+		public function get_file_params(): array {
+			return $this->files;
+		}
+	}
+}
+
+if ( ! class_exists( 'WP_REST_Server' ) ) {
+	/**
+	 * The REST server's method constants.
+	 */
+	class WP_REST_Server { // phpcs:ignore
+		public const READABLE  = 'GET';
+		public const CREATABLE = 'POST';
+		public const EDITABLE  = 'POST, PUT, PATCH';
+		public const DELETABLE = 'DELETE';
+	}
+}
+
+if ( ! function_exists( 'register_rest_route' ) ) {
+	/**
+	 * Record a route, so a test can find its handlers and permission checks.
+	 *
+	 * @param string               $route_namespace Namespace.
+	 * @param string               $route           Route pattern.
+	 * @param array<string, mixed> $args            Endpoints and arguments.
+	 */
+	function register_rest_route( $route_namespace, $route, $args = array() ): bool {
+		$GLOBALS['kzsm_test_routes'][ '/' . trim( (string) $route_namespace, '/' ) . $route ] = $args;
+
+		return true;
+	}
+}
+
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+	/**
+	 * Whether somebody is signed in: yes, unless a test says otherwise.
+	 */
+	function is_user_logged_in(): bool {
+		return empty( $GLOBALS['kzsm_test_logged_out'] );
 	}
 }
 

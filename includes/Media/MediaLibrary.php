@@ -74,11 +74,13 @@ final class MediaLibrary {
 
 		/*
 		 * Someone who may only upload their own files, such as an author-level
-		 * role, should be offered their own uploads rather than a library they
-		 * cannot use. `upload_files` without `edit_others_posts` is exactly
-		 * that configuration.
+		 * role, is offered their own uploads rather than a library they cannot
+		 * use. Somebody who edits everybody's products is offered every photo:
+		 * product photos are usually uploaded by whoever set the shop up, and
+		 * the save path already accepts any photo they may see. Listing is
+		 * all it is; describing a photo is still checked photo by photo.
 		 */
-		if ( ! empty( $args['mine'] ) || ! current_user_can( 'edit_others_posts' ) ) {
+		if ( ! empty( $args['mine'] ) || ( ! current_user_can( 'edit_others_posts' ) && ! current_user_can( 'edit_others_products' ) ) ) {
 			$query_args['author'] = get_current_user_id();
 		}
 
@@ -86,6 +88,11 @@ final class MediaLibrary {
 		$items = array();
 
 		foreach ( $query->posts as $post ) {
+			// A private upload that belongs to somebody else is not listed.
+			if ( ! current_user_can( 'read_post', (int) $post->ID ) ) {
+				continue;
+			}
+
 			$item = $this->presenter->item( (int) $post->ID );
 
 			if ( null !== $item ) {

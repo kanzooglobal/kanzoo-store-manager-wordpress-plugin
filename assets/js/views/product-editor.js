@@ -797,7 +797,8 @@ export default {
 							}
 						},
 					} ),
-					featured
+					// Offered only for a photo this person may describe.
+					featured && featured.canEdit
 						? button( {
 							label: strings.describePhoto,
 							variant: 'ghost',

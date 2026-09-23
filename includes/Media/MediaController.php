@@ -102,7 +102,7 @@ final class MediaController extends AbstractController {
 				array(
 					'methods'             => \WP_REST_Server::EDITABLE,
 					'callback'            => array( $this, 'update_media' ),
-					'permission_callback' => $this->permission_for( 'media.upload' ),
+					'permission_callback' => $this->permission_for_object( 'media.edit' ),
 				),
 			)
 		);

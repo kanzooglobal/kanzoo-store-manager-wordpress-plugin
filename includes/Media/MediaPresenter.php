@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Media;
 
+use Kanzoo\StoreManager\Permissions;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -74,6 +76,8 @@ final class MediaPresenter {
 			'width'    => $full ? (int) $full[1] : 0,
 			'height'   => $full ? (int) $full[2] : 0,
 			'uploaded' => (string) get_post_time( 'c', true, $attachment_id ),
+			// Whether this person may describe it, so the button is offered only then.
+			'canEdit'  => Permissions::can( 'media.edit', $attachment_id ),
 		);
 	}
 

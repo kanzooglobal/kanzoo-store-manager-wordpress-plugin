@@ -157,9 +157,22 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	/**
 	 * Stub capability check. Tests set the allow-list explicitly.
 	 *
+	 * A meta capability asked about one object — `edit_post` on an
+	 * attachment — follows the allow-list unless a test has decided that
+	 * object, as `$GLOBALS['kzsm_test_object_caps'][ $capability ][ $id ]`.
+	 * That is how a private upload of somebody else's, or a photo only its
+	 * owner may edit, is modelled.
+	 *
 	 * @param string $capability Capability.
+	 * @param mixed  ...$args    Object id, for a meta capability.
 	 */
-	function current_user_can( string $capability ): bool {
+	function current_user_can( string $capability, ...$args ): bool {
+		$object = isset( $args[0] ) ? (int) $args[0] : 0;
+
+		if ( $object > 0 && isset( $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ] ) ) {
+			return (bool) $GLOBALS['kzsm_test_object_caps'][ $capability ][ $object ];
+		}
+
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
 	}
 }

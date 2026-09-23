@@ -112,6 +112,9 @@ function buildPhotos() {
       width: 200,
       height: 200,
       uploaded: '2026-09-01T09:00:00+00:00',
+      // Mirrors MediaPresenter: whether this person may describe it. Every
+      // other photo was uploaded by somebody else and is theirs to change.
+      canEdit: index % 2 === 0,
     };
   });
 }
@@ -1749,6 +1752,7 @@ function filterProducts(query) {
       title: 'Uploaded photo',
       filename: `uploaded-${nextPhotoId}.jpg`,
       alt: '',
+      canEdit: true,
     };
     photos.unshift(created);
     return { status: 201, payload: { data: created } };
@@ -1759,6 +1763,8 @@ function filterProducts(query) {
   if (photo && (method === 'PATCH' || method === 'PUT')) {
     const index = photos.findIndex(p => p.id === Number(photo[1]));
     if (index === -1) return { status: 404, payload: { code: 'kzsm_invalid_image', message: 'That image is no longer in your library.', data: { status: 404 } } };
+    // Mirrors the media.edit check on the route.
+    if (!photos[index].canEdit) return { status: 403, payload: { code: 'kzsm_forbidden', message: 'You do not have permission to do that.', data: { status: 403 } } };
     photos[index] = { ...photos[index], alt: String(body.alt || '') };
     return { status: 200, payload: { data: photos[index] } };
   }

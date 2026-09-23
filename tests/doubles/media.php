@@ -382,3 +382,87 @@ if ( ! function_exists( 'media_handle_upload' ) ) {
 		return $id;
 	}
 }
+
+if ( ! class_exists( 'WP_Query' ) ) {
+	/**
+	 * A query over the media library, and nothing else.
+	 *
+	 * Only attachments are modelled, because only the media library is
+	 * queried through this in tests; asked for anything else it says so
+	 * rather than returning an answer nobody checked. Mime types match as
+	 * WordPress matches them: `image` means any image, `image/png` exactly
+	 * that, and a list means any of them.
+	 */
+	class WP_Query { // phpcs:ignore
+
+		/**
+		 * Matching posts on the requested page.
+		 *
+		 * @var array<int, object>
+		 */
+		public array $posts = array();
+
+		/**
+		 * Matching posts on every page.
+		 *
+		 * @var int
+		 */
+		public int $found_posts = 0;
+
+		/**
+		 * The arguments of the last query run, for tests to inspect.
+		 *
+		 * @var array<string, mixed>
+		 */
+		public static array $last = array();
+
+		/**
+		 * Run the query.
+		 *
+		 * @param array<string, mixed> $args Query arguments.
+		 */
+		public function __construct( array $args = array() ) {
+			self::$last = $args;
+
+			if ( 'attachment' !== ( $args['post_type'] ?? '' ) ) {
+				throw new \LogicException( 'The WP_Query double only queries attachments.' );
+			}
+
+			$types   = (array) ( $args['post_mime_type'] ?? array() );
+			$author  = isset( $args['author'] ) ? (int) $args['author'] : 0;
+			$search  = strtolower( (string) ( $args['s'] ?? '' ) );
+			$matched = array();
+
+			foreach ( \WC_Test_State::$attachments as $id => $mime ) {
+				$fits = array() === $types;
+
+				foreach ( $types as $type ) {
+					$fits = $fits || $mime === $type || ( false === strpos( (string) $type, '/' ) && 0 === strpos( $mime, $type . '/' ) );
+				}
+
+				if ( ! $fits || ( $author > 0 && (int) get_post_field( 'post_author', $id ) !== $author ) ) {
+					continue;
+				}
+
+				if ( '' !== $search && false === strpos( strtolower( get_the_title( $id ) ), $search ) ) {
+					continue;
+				}
+
+				$matched[] = $id;
+			}
+
+			rsort( $matched );
+
+			$per_page = max( 1, (int) ( $args['posts_per_page'] ?? 10 ) );
+			$page     = max( 1, (int) ( $args['paged'] ?? 1 ) );
+
+			$this->found_posts = count( $matched );
+			$this->posts       = array_map(
+				static function ( int $id ): object {
+					return (object) array( 'ID' => $id );
+				},
+				array_slice( $matched, ( $page - 1 ) * $per_page, $per_page )
+			);
+		}
+	}
+}

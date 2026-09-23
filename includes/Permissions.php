@@ -178,6 +178,28 @@ final class Permissions {
 			case 'media.upload':
 				return current_user_can( 'upload_files' );
 
+			/*
+			 * Changing what the library says about a file, such as a photo's
+			 * description, is editing that attachment. WordPress lets whoever
+			 * uploaded a file edit it with edit_posts, which the Store Manager
+			 * role does not have, so it could add a photo and never describe
+			 * it. Adding a file and describing it are one job, so upload_files
+			 * is enough for the person's own uploads. Anybody else's still
+			 * needs edit_post on it, which leaves a photo an administrator
+			 * uploaded as it is.
+			 */
+			case 'media.edit':
+				if ( null === $object_id ) {
+					return current_user_can( 'upload_files' );
+				}
+
+				if ( 'attachment' !== get_post_type( $object_id ) ) {
+					return false;
+				}
+
+				return current_user_can( 'edit_post', $object_id )
+					|| ( current_user_can( 'upload_files' ) && (int) get_post_field( 'post_author', $object_id ) === get_current_user_id() );
+
 			case 'settings.manage':
 				return current_user_can( 'manage_options' );
 		}

@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Media;
 
+use Kanzoo\StoreManager\Permissions;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -149,7 +151,7 @@ final class MediaUploader {
 			);
 		}
 
-		if ( ! current_user_can( 'edit_post', $attachment_id ) ) {
+		if ( ! Permissions::can( 'media.edit', $attachment_id ) ) {
 			return new \WP_Error(
 				'kzsm_cannot_edit_image',
 				__( 'You do not have permission to change this image.', 'kanzoo-store-manager' )

@@ -134,6 +134,8 @@ final class WC_Test_State { // phpcs:ignore
 
 		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'manage_product_terms', 'assign_product_terms', 'read_post', 'upload_files' );
 
+		$GLOBALS['kzsm_test_object_caps'] = array();
+
 		if ( class_exists( 'WP_Media_Test_State' ) ) {
 			WP_Media_Test_State::reset();
 		}

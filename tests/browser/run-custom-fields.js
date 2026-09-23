@@ -300,6 +300,17 @@ const fail = (m) => results.push(['FAIL', m]);
   ownLabels.length > 0 && ownLabels.every((label) => !label.includes('%')) && ownLabels.includes('Move photo 1 later')
     ? pass('photo buttons say which photo they move') : fail('labels were ' + JSON.stringify(ownLabels));
 
+  // ---- A photo can be described only by somebody who may change it ----
+  await page.request.post(API + '__reset');
+  const describe = () => page.locator('.kzsm-photo__actions button:has-text("Describe this photo")').count();
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-photo__actions', { timeout: 6000 });
+  (await describe()) === 1 ? pass('a photo the person may change can be described') : fail('no describe button on a photo they may change');
+  await page.goto(BASE + '/manage/products/103/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kzsm-photo__actions', { timeout: 6000 });
+  (await describe()) === 0 && (await page.locator('.kzsm-photo__actions button:has-text("Replace photo")').count()) === 1
+    ? pass('a photo somebody else uploaded is not offered for describing, though it can still be replaced') : fail('the describe button was offered on a photo the person may not change');
+
   return finish();
 
   async function finish() {
