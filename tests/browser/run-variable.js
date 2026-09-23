@@ -194,6 +194,26 @@ const fail = (m) => results.push(['FAIL', m]);
   (await page.$('[id^="kzsm-variation-"]')) === null
     ? pass('a simple product is not offered "used for variations", which would do nothing') : fail('the variations switch was offered on a simple product');
 
+  // ---- A stale options screen ----
+  // Somebody else adds an option set while this screen is open.
+  const current = (await (await page.request.get(API + `products/${simpleId}/attributes`)).json()).data;
+  await page.request.patch(API + `products/${simpleId}/attributes`, {
+    data: {
+      attributes: [...current.attributes.map((a) => ({ name: a.name, options: a.options.map((o) => o.value), visible: a.visible, variation: a.variation })),
+        { name: 'Material', options: ['Stoneware'], visible: true, variation: false }],
+      version: current.version,
+    },
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+
+  const staleNotice = await page.textContent('.kzsm-alert--warning').catch(() => '');
+  staleNotice.includes('changed somewhere else')
+    ? pass('a stale options screen is told the options changed') : fail('notice was ' + JSON.stringify(staleNotice));
+  const afterStale = (await (await page.request.get(API + `products/${simpleId}/attributes`)).json()).data.attributes.map((a) => a.name);
+  afterStale.includes('Material') && !afterStale.includes('Glaze')
+    ? pass('and the option set added meanwhile is kept') : fail('option sets are now ' + JSON.stringify(afterStale));
+
   return finish();
 
   async function finish() {

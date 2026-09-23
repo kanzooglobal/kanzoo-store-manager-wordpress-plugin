@@ -53,6 +53,42 @@ final class AttributePresenter {
 	}
 
 	/**
+	 * A short fingerprint of a product's option sets as they are stored.
+	 *
+	 * The options screen sends back the whole list, and the list replaces what
+	 * is there: an option set missing from it is removed. Without a check, a
+	 * screen opened before somebody else added a set would delete that set on
+	 * its next save, and nobody would be told. The fingerprint is taken when
+	 * the screen loads and checked when it saves.
+	 *
+	 * It is built from what is stored, not from the labels shown, so renaming
+	 * a value in the store's shared list does not count as a change here.
+	 *
+	 * @param \WC_Product $product Product.
+	 */
+	public function version( \WC_Product $product ): string {
+		$stored = array();
+
+		foreach ( $product->get_attributes() as $key => $attribute ) {
+			if ( ! $attribute instanceof \WC_Product_Attribute ) {
+				continue;
+			}
+
+			$stored[ (string) $key ] = array(
+				(string) $attribute->get_name(),
+				array_map( 'strval', (array) $attribute->get_options() ),
+				(int) $attribute->get_position(),
+				(bool) $attribute->get_visible(),
+				(bool) $attribute->get_variation(),
+			);
+		}
+
+		ksort( $stored );
+
+		return substr( md5( (string) wp_json_encode( $stored ) ), 0, 16 );
+	}
+
+	/**
 	 * One attribute.
 	 *
 	 * @param \WC_Product_Attribute $attribute Attribute.

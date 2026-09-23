@@ -1012,13 +1012,23 @@ function handle(method, path, query, body) {
 
   if (attributeRoute) {
     const id = Number(attributeRoute[1]);
+    // Mirrors AttributePresenter::version: a fingerprint of what is stored.
+    const attributeVersion = () => JSON.stringify((attributes[id] || []).map(a => [a.name, a.options.map(o => o.value), a.visible, a.variation]));
 
     if (method === 'GET') {
-      return { status: 200, payload: { data: { attributes: attributes[id] || [], vocabulary: VOCABULARY } } };
+      return { status: 200, payload: { data: { attributes: attributes[id] || [], vocabulary: VOCABULARY, version: attributeVersion() } } };
     }
 
     if (method === 'PATCH' || method === 'PUT') {
       const submitted = Array.isArray(body.attributes) ? body.attributes : [];
+
+      // Mirrors VariationsController::update_attributes: a list read before
+      // somebody else changed it would remove what they added.
+      if (typeof body.version === 'string' && body.version !== '' && body.version !== attributeVersion()) {
+        return { status: 409, payload: { code: 'kzsm_attributes_conflict',
+          message: 'The options for this product were changed somewhere else while you were editing them. Reload the page to see them, then make your changes again.',
+          data: { status: 409 } } };
+      }
 
       // Mirrors AttributeWriter: an option set the variations are built from
       // cannot be taken away or switched off for variations.
@@ -1074,7 +1084,7 @@ function handle(method, path, query, body) {
         };
       });
 
-      return { status: 200, payload: { data: { attributes: attributes[id], vocabulary: VOCABULARY } } };
+      return { status: 200, payload: { data: { attributes: attributes[id], vocabulary: VOCABULARY, version: attributeVersion() } } };
     }
   }
 

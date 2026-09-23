@@ -195,12 +195,17 @@ final class VariationsController extends AbstractController {
 			array(
 				'attributes' => $this->attributes->for_product( $product ),
 				'vocabulary' => $this->attributes->vocabulary(),
+				'version'    => $this->attributes->version( $product ),
 			)
 		);
 	}
 
 	/**
 	 * Replace a product's attributes.
+	 *
+	 * The list sent replaces the stored one, so it is refused if the stored one
+	 * changed after it was read: saving a stale list would remove whatever was
+	 * added in between. A request with no version is not checked, as before.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 *
@@ -224,6 +229,16 @@ final class VariationsController extends AbstractController {
 			);
 		}
 
+		$version = isset( $body['version'] ) && is_string( $body['version'] ) ? $body['version'] : '';
+
+		if ( '' !== $version && ! hash_equals( $this->attributes->version( $product ), $version ) ) {
+			return $this->error(
+				'kzsm_attributes_conflict',
+				__( 'The options for this product were changed somewhere else while you were editing them. Reload the page to see them, then make your changes again.', 'kanzoo-store-manager' ),
+				409
+			);
+		}
+
 		try {
 			$result = $this->attribute_writer->replace( $product, $body['attributes'] );
 
@@ -237,11 +252,13 @@ final class VariationsController extends AbstractController {
 		}
 
 		$saved = wc_get_product( $product->get_id() );
+		$saved = $saved instanceof \WC_Product ? $saved : $product;
 
 		return $this->respond(
 			array(
-				'attributes' => $this->attributes->for_product( $saved instanceof \WC_Product ? $saved : $product ),
+				'attributes' => $this->attributes->for_product( $saved ),
 				'vocabulary' => $this->attributes->vocabulary(),
+				'version'    => $this->attributes->version( $saved ),
 			)
 		);
 	}

@@ -83,6 +83,10 @@ export default {
 		// New option sets on a product with variations are meant for them.
 		const hasVariations = product.type === 'variable';
 
+		// Which stored list this screen was built from; a save is refused if
+		// the list changed since, rather than removing what was added.
+		let version = payload.version || '';
+
 		// A working copy. Nothing reaches the store until Save is pressed.
 		let draft = ( payload.attributes || [] ).map( ( attribute ) => ( {
 			...attribute,
@@ -412,8 +416,10 @@ export default {
 						visible: attribute.visible,
 						variation: attribute.variation,
 					} ) ),
+					version,
 				} );
 
+				version = result.version || '';
 				draft = ( result.attributes || [] ).map( ( attribute ) => ( {
 					...attribute,
 					options: attribute.options.map( ( option ) => ( { ...option } ) ),
