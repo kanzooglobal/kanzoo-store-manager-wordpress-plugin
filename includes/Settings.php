@@ -88,6 +88,24 @@ final class Settings {
 	 * @return array<string, mixed>
 	 */
 	public static function all(): array {
+		/**
+		 * Filters the resolved plugin settings.
+		 *
+		 * @param array<string, mixed> $settings Resolved settings.
+		 */
+		return (array) apply_filters( 'kanzoo_store_manager_settings', self::stored() );
+	}
+
+	/**
+	 * The settings as stored, merged over the defaults, before any filter.
+	 *
+	 * What a save starts from. Starting from all() would write whatever a
+	 * filter adds into the stored option on the next save of any tab, where
+	 * it would stay after the code that added it was removed.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function stored(): array {
 		if ( null === self::$cache ) {
 			$stored = get_option( self::OPTION, array() );
 
@@ -98,12 +116,7 @@ final class Settings {
 			self::$cache = array_merge( self::defaults(), $stored );
 		}
 
-		/**
-		 * Filters the resolved plugin settings.
-		 *
-		 * @param array<string, mixed> $settings Resolved settings.
-		 */
-		return (array) apply_filters( 'kanzoo_store_manager_settings', self::$cache );
+		return self::$cache;
 	}
 
 	/**

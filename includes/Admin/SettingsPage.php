@@ -111,7 +111,7 @@ final class SettingsPage {
 	 * @return array<string, mixed>
 	 */
 	public function sanitize( $input ): array {
-		$current = Settings::all();
+		$current = Settings::stored();
 
 		if ( ! is_array( $input ) ) {
 			return $current;
@@ -331,7 +331,7 @@ final class SettingsPage {
 	 * General tab.
 	 */
 	private function render_general_tab(): void {
-		$settings = Settings::all();
+		$settings = Settings::stored();
 
 		echo '<table class="form-table" role="presentation"><tbody>';
 
@@ -373,7 +373,7 @@ final class SettingsPage {
 	 * Branding tab.
 	 */
 	private function render_branding_tab(): void {
-		$settings = Settings::all();
+		$settings = Settings::stored();
 
 		echo '<table class="form-table" role="presentation"><tbody>';
 
@@ -531,7 +531,7 @@ final class SettingsPage {
 	 * Access tab.
 	 */
 	private function render_access_tab(): void {
-		$settings = Settings::all();
+		$settings = Settings::stored();
 		$allowed  = (array) $settings['allowed_roles'];
 
 		echo '<table class="form-table" role="presentation"><tbody>';
@@ -608,7 +608,7 @@ final class SettingsPage {
 	 * can always open it and listing every one of them would bury the answer.
 	 */
 	private function render_access_holders(): void {
-		$roles = array_values( array_filter( (array) Settings::get( 'allowed_roles', array() ), 'is_string' ) );
+		$roles = array_values( array_filter( (array) ( Settings::stored()['allowed_roles'] ?? array() ), 'is_string' ) );
 
 		if ( array() === $roles ) {
 			printf(
@@ -747,7 +747,7 @@ final class SettingsPage {
 	 * field groups and writes through ACF.
 	 */
 	private function render_fields_tab(): void {
-		$fields    = (array) Settings::get( 'custom_fields', array() );
+		$fields    = (array) ( Settings::stored()['custom_fields'] ?? array() );
 		$available = $this->plugin->fields()->available_providers();
 		$rows      = max( 1, count( $fields ) ) + 3;
 
@@ -816,7 +816,7 @@ final class SettingsPage {
 	private function render_field_approvals(): void {
 		$discovered = $this->plugin->fields()->discovered();
 		$groups     = (array) ( $discovered['acf'] ?? array() );
-		$approvals  = FieldApprovals::all();
+		$approvals  = FieldApprovals::sanitize( Settings::stored()['field_approvals'] ?? array() );
 		$name       = Settings::OPTION . '[field_approvals]';
 
 		printf( '<h2>%s</h2>', esc_html__( 'Fields from Advanced Custom Fields', 'kanzoo-store-manager' ) );

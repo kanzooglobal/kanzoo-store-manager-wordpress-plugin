@@ -75,6 +75,30 @@ final class SettingsPageFieldsTest extends TestCase {
 	}
 
 	/**
+	 * A setting a filter adds is not written into the stored option by a
+	 * save, where it would stay after the code that added it was removed.
+	 */
+	public function test_a_filtered_setting_is_not_saved(): void {
+		$GLOBALS['kzsm_test_filters']['kanzoo_store_manager_settings'][] = static function ( array $settings ): array {
+			$settings['custom_fields'][] = array(
+				'key'   => 'from_code',
+				'label' => 'From code',
+				'type'  => 'text',
+			);
+
+			return $settings;
+		};
+
+		try {
+			$saved = ( new SettingsPage( Plugin::instance() ) )->sanitize( array( 'portal_name' => 'Back office' ) );
+		} finally {
+			unset( $GLOBALS['kzsm_test_filters']['kanzoo_store_manager_settings'] );
+		}
+
+		$this->assertSame( array( 'batch' ), array_column( $saved['custom_fields'], 'key' ) );
+	}
+
+	/**
 	 * What the table does not show survives a save of the table.
 	 */
 	public function test_what_the_table_does_not_show_is_kept(): void {
