@@ -383,10 +383,14 @@ final class Plugin {
 
 			$this->fields->add_provider( $acf );
 
-			add_filter(
-				'kanzoo_store_manager_product_field_sections',
-				array( $acf, 'register_sections' )
-			);
+			/*
+			 * Registered on the registry rather than on the WordPress filter,
+			 * so that the product being edited always travels with the
+			 * question. Which ACF groups exist depends on the product, and a
+			 * filter callback would have to remember to ask for the extra
+			 * arguments to find that out.
+			 */
+			$this->fields->add_section_source( array( $acf, 'register_sections' ) );
 		}
 
 		return $this->fields;

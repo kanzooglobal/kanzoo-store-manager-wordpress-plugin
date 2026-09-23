@@ -280,8 +280,11 @@ the real query, and the variation-aware ones especially.
 | --- | --- |
 | Open Inventory | Every product is listed; variable products show their variations underneath |
 | A variable product's own line | Says its stock is kept on the variations, and offers no control of its own |
-| Change a number and save | Only that item changes — check the product's other fields in wp-admin |
-| Sell one through the storefront, then save from an already-open screen | Refused with "changed while this screen was open" |
+| Change a number, then press Save changes | Only that item changes — check the product's other fields in wp-admin |
+| Change a dozen lines, then press Save changes once | All of them save; the bar counts them while you work |
+| Sell one through the storefront, then save from an already-open screen | That line alone is refused with "changed while this screen was open"; every other line still saves |
+| After a partial save | The bar still counts only the refused lines, and what you typed on them is still there |
+| Press Discard | The screen reloads and shows what the shop actually holds |
 | Set a negative quantity on a product that allows backorders | Accepted — WooCommerce allows it, and an oversell has to be recordable |
 | Turn stock counting off on a product, then set its availability here | Accepted, and it is the availability that changes |
 | With counting on, try to set availability | The control is absent; WooCommerce derives it from the quantity |

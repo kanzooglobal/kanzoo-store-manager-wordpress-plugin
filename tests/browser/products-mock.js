@@ -1267,6 +1267,58 @@ function handle(method, path, query, body) {
     } };
   }
 
+  if (path === 'inventory/batch' && method === 'POST') {
+    // Mirrors the server: each item is resolved and version-checked on its own,
+    // one failure does not stop the rest, and the answer says which did what.
+    const items = Array.isArray(body.items) ? body.items : [];
+
+    if (items.length === 0) {
+      return { status: 400, payload: { code: 'kzsm_nothing_to_save', message: 'There were no changes to save.', data: { status: 400 } } };
+    }
+
+    const saved = [];
+    const failed = [];
+    const touched = new Set();
+
+    items.forEach(item => {
+      const id = Number(item.id);
+      const product = products.find(p => p.id === id);
+      const owner = product || products.find(p => (variations[p.id] || []).some(v => v.id === id));
+
+      if (!owner) {
+        failed.push({ id, code: 'kzsm_product_not_found', message: 'We could not find that item.' });
+        return;
+      }
+
+      const target = product || (variations[owner.id] || []).find(v => v.id === id);
+      const currentVersion = product ? product.version : target.version;
+
+      if (item.version && item.version !== currentVersion) {
+        failed.push({ id, code: 'kzsm_stock_conflict',
+          message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.' });
+        return;
+      }
+
+      if ('stockQuantity' in item && item.stockQuantity !== '' && !/^-?\d+$/.test(String(item.stockQuantity))) {
+        failed.push({ id, code: 'kzsm_invalid_stock', message: 'Please enter a whole number.' });
+        return;
+      }
+
+      if ('stockQuantity' in item) target.stockQuantity = String(item.stockQuantity);
+      if ('stockStatus' in item && !target.manageStock) target.stockStatus = String(item.stockStatus);
+      target.version = String(Number(String(currentVersion).split(':')[0]) + 1) + ':' + (target.stockQuantity || 'n');
+
+      saved.push(id);
+      touched.add(owner.id);
+    });
+
+    return { status: 200, payload: { data: {
+      saved,
+      failed,
+      rows: Array.from(touched).map(ownerId => toStockRow(products.find(p => p.id === ownerId))),
+    } } };
+  }
+
   const stockRoute = path.match(/^inventory\/(\d+)$/);
 
   if (stockRoute && (method === 'PATCH' || method === 'PUT')) {

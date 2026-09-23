@@ -121,6 +121,26 @@ final class InventoryController extends AbstractController {
 
 		register_rest_route(
 			$this->namespace(),
+			'/inventory/batch',
+			array(
+				array(
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => array( $this, 'update_many' ),
+
+					/*
+					 * The plural check only, exactly as the single-item route
+					 * does. Every item in the batch is then resolved and
+					 * checked on its own object before anything is written: a
+					 * batch is a convenience for the person, never a way around
+					 * a permission.
+					 */
+					'permission_callback' => $this->permission_for( 'inventory.edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
 			'/inventory/(?P<id>[\d]+)',
 			array(
 				'args' => array(
@@ -255,6 +275,131 @@ final class InventoryController extends AbstractController {
 		}
 
 		return $this->respond( $this->presenter->row( $parent ) );
+	}
+
+	/**
+	 * Change the stock on several items at once.
+	 *
+	 * A stock-take is the reason this exists. Counting a shelf and then pressing
+	 * Save on every line separately is the same work done twice, and the second
+	 * half of it is the half people abandon.
+	 *
+	 * Each item is still resolved, permission-checked and version-checked on its
+	 * own, and one item failing does not stop the others: the shelf that was
+	 * counted correctly should be saved even if one line was edited by somebody
+	 * else in the meantime. What came back is reported item by item, so the
+	 * screen can say which lines saved and which did not, and why.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_many( \WP_REST_Request $request ) {
+		$body  = $request->get_json_params();
+		$items = is_array( $body ) && isset( $body['items'] ) && is_array( $body['items'] ) ? $body['items'] : array();
+
+		if ( array() === $items ) {
+			return $this->error(
+				'kzsm_nothing_to_save',
+				__( 'There were no changes to save.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		if ( count( $items ) > self::MAX_PER_PAGE ) {
+			return $this->error(
+				'kzsm_too_many_items',
+				sprintf(
+					/* translators: %s: the largest number of items that can be saved at once. */
+					__( 'Only %s items can be saved at once. Please save these in smaller batches.', 'kanzoo-store-manager' ),
+					number_format_i18n( self::MAX_PER_PAGE )
+				),
+				400
+			);
+		}
+
+		$saved   = array();
+		$failed  = array();
+		$parents = array();
+
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+
+			$id      = isset( $item['id'] ) ? absint( $item['id'] ) : 0;
+			$product = $this->resolve_item( $id );
+
+			if ( is_wp_error( $product ) ) {
+				$failed[] = array(
+					'id'      => $id,
+					'code'    => $product->get_error_code(),
+					'message' => $product->get_error_message(),
+				);
+
+				continue;
+			}
+
+			$version = isset( $item['version'] ) ? (string) $item['version'] : '';
+
+			try {
+				$result = $this->writer->update( $product, $item, $version );
+			} catch ( \Throwable $exception ) {
+				// Logs it and produces the message the browser is allowed to see.
+				$reported = $this->unexpected( $exception, 'Failed to update stock in a batch', array( 'product_id' => $id ) );
+
+				$failed[] = array(
+					'id'      => $id,
+					'code'    => $reported->get_error_code(),
+					'message' => $reported->get_error_message(),
+				);
+
+				continue;
+			}
+
+			if ( is_wp_error( $result ) ) {
+				$failed[] = array(
+					'id'      => $id,
+					'code'    => $result->get_error_code(),
+					'message' => $result->get_error_message(),
+				);
+
+				continue;
+			}
+
+			$saved[] = $id;
+
+			/*
+			 * A variation's change moves its parent's availability, so the
+			 * parent is what the screen needs back — once, however many of its
+			 * variations were in the batch.
+			 */
+			$parent = $result instanceof \WC_Product_Variation
+				? (int) $result->get_parent_id()
+				: (int) $result->get_id();
+
+			if ( $parent > 0 ) {
+				$parents[ $parent ] = true;
+			}
+		}
+
+		$rows = array();
+
+		foreach ( array_keys( $parents ) as $parent_id ) {
+			$product = wc_get_product( $parent_id );
+
+			if ( $product instanceof \WC_Product ) {
+				$rows[] = $this->presenter->row( $product );
+			}
+		}
+
+		return $this->respond(
+			array(
+				'saved'  => $saved,
+				'failed' => $failed,
+				'rows'   => $rows,
+			)
+		);
 	}
 
 	/**

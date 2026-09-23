@@ -49,25 +49,50 @@ export function buildCustomFields( context, record, onChange ) {
 		onChange( key, value );
 	};
 
-	const sections = groups
-		.map( ( group ) => {
-			const inGroup = definitions.filter( ( definition ) => definition.section === group.id );
+	const drawn = new Set();
 
-			if ( inGroup.length === 0 ) {
-				return null;
-			}
+	const sectionFor = ( id, label ) => {
+		const inGroup = definitions.filter( ( definition ) => definition.section === id );
 
-			const body = card( {
-				body: el(
-					'div',
-					{ class: 'kzsm-fieldset' },
-					inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
-				),
-			} );
+		if ( inGroup.length === 0 ) {
+			return null;
+		}
 
-			return section( { title: group.label, body } );
-		} )
-		.filter( Boolean );
+		inGroup.forEach( ( definition ) => drawn.add( definition.key ) );
+
+		const body = card( {
+			body: el(
+				'div',
+				{ class: 'kzsm-fieldset' },
+				inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
+			),
+		} );
+
+		return section( { title: label, body } );
+	};
+
+	const sections = groups.map( ( group ) => sectionFor( group.id, group.label ) ).filter( Boolean );
+
+	// A field whose section never arrived would otherwise not be drawn at all:
+	// no gap, no message, and an editor that looks complete while silently
+	// leaving out part of the product. The server already guarantees a section
+	// for every field it offers; this is the second lock on the same door.
+	const orphans = definitions.filter( ( definition ) => ! drawn.has( definition.key ) );
+
+	if ( orphans.length > 0 ) {
+		sections.push(
+			section( {
+				title: strings.sectionMoreDetails,
+				body: card( {
+					body: el(
+						'div',
+						{ class: 'kzsm-fieldset' },
+						orphans.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings ) )
+					),
+				} ),
+			} )
+		);
+	}
 
 	return { sections, controls, values };
 }

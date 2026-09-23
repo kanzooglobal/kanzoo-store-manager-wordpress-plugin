@@ -55,55 +55,99 @@ const fail = (m) => results.push(['FAIL', m]);
       && node.textContent.includes('Stock is kept on each variation')));
   parentSaysSo ? pass('the product line says where its stock is kept') : fail('the parent line offered a control it should not');
 
-  // ---- Inline editing ----
-  const firstQuantity = page.locator('.kzsm-stock__quantity').first();
-  const firstSave = page.locator('.kzsm-stock__controls .kzsm-button--primary').first();
+  // ---- Inline editing, saved as a shelf rather than a line at a time ----
+  const savebar = page.locator('.kzsm-stock-savebar');
+  const saveAll = savebar.locator('.kzsm-button--primary');
 
-  await firstSave.isDisabled() ? pass('a line with no change cannot be saved') : fail('save was enabled on an untouched line');
+  await savebar.isHidden() ? pass('the save bar stays away until something is edited') : fail('the save bar was showing on an untouched screen');
 
+  const quantities = page.locator('.kzsm-stock__quantity');
+  const firstQuantity = quantities.first();
   const before = await firstQuantity.inputValue();
+
   await firstQuantity.fill(String(Number(before || 0) + 7));
   await page.waitForTimeout(150);
-  await firstSave.isDisabled() ? fail('save stayed disabled after typing') : pass('typing a number enables that line’s save');
 
-  // The save carries the version token, which is what stops a stock take
+  await savebar.isVisible() ? pass('editing a line brings up the save bar') : fail('the save bar did not appear');
+  (await savebar.textContent() || '').includes('1 line to save')
+    ? pass('the bar says how many lines are waiting') : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  await firstQuantity.evaluate((node) => node.classList.contains('is-dirty'))
+    ? pass('an edited line is marked as unsaved') : fail('the edited line looked the same as the rest');
+
+  // A second line, because saving a shelf in one press is the whole point.
+  const second = quantities.nth(1);
+  const secondBefore = await second.inputValue();
+  await second.fill(String(Number(secondBefore || 0) + 3));
+  await page.waitForTimeout(150);
+
+  (await savebar.textContent() || '').includes('2 lines to save')
+    ? pass('a second edited line is counted too') : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  // Every line carries its own version, which is what stops a stock take
   // silently undoing sales made while the screen was open.
-  let stockBody = null;
-  await page.route('**/v1/inventory/*', async (route) => {
-    if (route.request().method() === 'PATCH') stockBody = JSON.parse(route.request().postData() || '{}');
+  let batchBody = null;
+  await page.route('**/v1/inventory/batch', async (route) => {
+    if (route.request().method() === 'POST') batchBody = JSON.parse(route.request().postData() || '{}');
     await route.continue();
   });
-  await firstSave.click();
+
+  await saveAll.click();
   await settle();
+  await page.unroute('**/v1/inventory/batch');
 
-  stockBody && stockBody.version && 'stockQuantity' in stockBody
-    && !('regularPrice' in stockBody) && !('name' in stockBody)
-    ? pass('a stock save carries the version and only stock fields')
-    : fail('stock body was ' + JSON.stringify(stockBody));
-
-  await page.unroute('**/v1/inventory/*');
+  const sent = (batchBody && batchBody.items) || [];
+  sent.length === 2 && sent.every((item) => item.version && 'stockQuantity' in item)
+    && !sent.some((item) => 'regularPrice' in item || 'name' in item)
+    ? pass('both lines go in one request, each with its own version and only stock fields')
+    : fail('batch body was ' + JSON.stringify(batchBody));
 
   const after = await page.locator('.kzsm-stock__quantity').first().inputValue();
   after === String(Number(before || 0) + 7) ? pass('the saved number is shown back') : fail(`expected ${Number(before || 0) + 7}, got ${after}`);
 
-  // ---- A stale save is refused ----
-  await page.route('**/v1/inventory/*', async (route) => {
-    if (route.request().method() !== 'PATCH') return route.continue();
+  await savebar.isHidden() ? pass('the bar goes away once everything is saved') : fail('the bar stayed after a clean save');
+
+  // ---- One stale line does not cost the rest of the shelf ----
+  const thirdBefore = await quantities.first().inputValue();
+  await quantities.first().fill(String(Number(thirdBefore || 0) + 1));
+  await quantities.nth(1).fill('12');
+  await page.waitForTimeout(150);
+
+  const staleId = await page.locator('.kzsm-stock__quantity').first().evaluate((node) => node.id.replace('kzsm-stock-', ''));
+
+  await page.route('**/v1/inventory/batch', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const others = (body.items || []).filter((item) => String(item.id) !== staleId).map((item) => Number(item.id));
+
     await route.fulfill({
-      status: 409,
+      status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ code: 'kzsm_stock_conflict', message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.', data: { status: 409 } }),
+      body: JSON.stringify({ data: {
+        saved: others,
+        failed: [ { id: Number(staleId), code: 'kzsm_stock_conflict',
+          message: 'The stock for this item changed while this screen was open. Reload to see the current numbers.' } ],
+        rows: [],
+      } }),
     });
   });
-  await page.locator('.kzsm-stock__quantity').first().fill('4');
-  await page.waitForTimeout(150);
-  await page.locator('.kzsm-stock__controls .kzsm-button--primary').first().click();
-  await page.waitForTimeout(500);
-  await page.unroute('**/v1/inventory/*');
+
+  await saveAll.click();
+  await page.waitForTimeout(600);
+  await page.unroute('**/v1/inventory/batch');
 
   const conflict = await page.textContent('.kzsm-alert--warning').catch(() => '');
   conflict.includes('changed while this screen was open')
-    ? pass('a stale stock save is refused and says why') : fail('conflict text was ' + JSON.stringify(conflict));
+    ? pass('a stale line is refused and says why, on that line') : fail('conflict text was ' + JSON.stringify(conflict));
+
+  (await savebar.textContent() || '').includes('1 line to save')
+    ? pass('only the refused line is still waiting; the rest of the shelf saved')
+    : fail('after a partial save the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  // ---- Discarding goes back to what the shop actually holds ----
+  await savebar.locator('.kzsm-button--secondary').click();
+  await settle();
+
+  await savebar.isHidden() ? pass('discarding clears the waiting lines') : fail('the bar stayed after discarding');
 
   // ---- Filters ----
   await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });

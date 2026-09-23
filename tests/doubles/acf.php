@@ -42,6 +42,13 @@ final class ACF_Test_State { // phpcs:ignore
 	public static array $post_types = array();
 
 	/**
+	 * Category and product-type memberships, keyed by post id.
+	 *
+	 * @var array<int, array<int, string>>
+	 */
+	public static array $terms = array();
+
+	/**
 	 * Selectors `update_field()` was called with, in order.
 	 *
 	 * @var array<int, string>
@@ -65,6 +72,7 @@ final class ACF_Test_State { // phpcs:ignore
 		self::$groups       = array();
 		self::$values       = array();
 		self::$post_types   = array();
+		self::$terms        = array();
 		self::$written_with = array();
 		self::$refuse       = array();
 	}
@@ -89,32 +97,43 @@ final class ACF_Test_State { // phpcs:ignore
 
 if ( ! function_exists( 'acf_get_field_groups' ) ) {
 	/**
-	 * Field groups whose location rules match.
+	 * Field groups whose location rules match the given context.
+	 *
+	 * ACF evaluates location as an OR of ANDs: a group applies when every rule
+	 * in any one of its rule groups matches. That structure is the reason the
+	 * portal must ask ACF rather than read the rules itself, so the double
+	 * honours it — a matcher that only understood `post_type` would agree with
+	 * the bug rather than catch it.
 	 *
 	 * @param array<string, mixed> $args Location arguments.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
 	function acf_get_field_groups( array $args = array() ): array { // phpcs:ignore
+		$post_id   = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
 		$post_type = (string) ( $args['post_type'] ?? '' );
 
-		if ( '' === $post_type && isset( $args['post_id'] ) ) {
-			$post_type = ACF_Test_State::$post_types[ (int) $args['post_id'] ] ?? '';
-		}
-
-		if ( '' === $post_type ) {
-			return ACF_Test_State::$groups;
+		if ( '' === $post_type && $post_id > 0 ) {
+			$post_type = ACF_Test_State::$post_types[ $post_id ] ?? '';
 		}
 
 		return array_values(
 			array_filter(
 				ACF_Test_State::$groups,
-				static function ( array $group ) use ( $post_type ): bool {
+				static function ( array $group ) use ( $post_id, $post_type ): bool {
 					foreach ( (array) ( $group['location'] ?? array() ) as $rule_group ) {
-						foreach ( (array) $rule_group as $rule ) {
-							if ( 'post_type' === ( $rule['param'] ?? '' ) && $post_type === ( $rule['value'] ?? '' ) ) {
-								return true;
+						$rules   = (array) $rule_group;
+						$matched = array() !== $rules;
+
+						foreach ( $rules as $rule ) {
+							if ( ! acf_test_rule_matches( (array) $rule, $post_id, $post_type ) ) {
+								$matched = false;
+								break;
 							}
+						}
+
+						if ( $matched ) {
+							return true;
 						}
 					}
 
@@ -122,6 +141,40 @@ if ( ! function_exists( 'acf_get_field_groups' ) ) {
 				}
 			)
 		);
+	}
+}
+
+if ( ! function_exists( 'acf_test_rule_matches' ) ) {
+	/**
+	 * Whether one location rule matches the context.
+	 *
+	 * @param array<string, mixed> $rule      Location rule.
+	 * @param int                  $post_id   Post id, or 0.
+	 * @param string               $post_type Post type, or empty.
+	 */
+	function acf_test_rule_matches( array $rule, int $post_id, string $post_type ): bool { // phpcs:ignore
+		$param = (string) ( $rule['param'] ?? '' );
+		$value = (string) ( $rule['value'] ?? '' );
+
+		if ( 'post_type' === $param ) {
+			return '' !== $post_type && $value === $post_type;
+		}
+
+		/*
+		 * A group attached to one specific product. ACF matches this for that
+		 * product and for nothing else — not for a product being created, which
+		 * has no id to match. That asymmetry is the whole bug being guarded
+		 * against here.
+		 */
+		if ( 'post' === $param ) {
+			return $post_id > 0 && (int) $value === $post_id;
+		}
+
+		if ( 'product_cat' === $param || 'product_type' === $param ) {
+			return $post_id > 0 && in_array( $value, ACF_Test_State::$terms[ $post_id ] ?? array(), true );
+		}
+
+		return false;
 	}
 }
 

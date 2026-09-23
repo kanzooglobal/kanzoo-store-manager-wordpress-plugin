@@ -99,20 +99,48 @@ final class FieldValues {
 			$field = $definition->to_array();
 			$value = $object_id > 0 ? $provider->get_value( $object_id, $definition ) : $definition->get( 'default', '' );
 
-			$fields[]                       = $field;
-			$values[ $definition->key() ]   = $this->present( $definition, $value );
-			$used[ $definition->section() ] = true;
+			$fields[]                     = $field;
+			$values[ $definition->key() ] = $this->present( $definition, $value );
+
+			// Remembered so a section can be named after the group it came from.
+			$used[ $definition->section() ] = (string) $definition->storage( 'title', '' );
 		}
 
 		// A section with no fields in it is a heading over nothing.
 		$sections = array_values(
 			array_filter(
-				$this->registry->sections(),
+				$this->registry->sections( $object_id, $scope ),
 				static function ( array $section ) use ( $used ): bool {
 					return isset( $used[ $section['id'] ] );
 				}
 			)
 		);
+
+		/*
+		 * The editor draws a section and then the fields inside it, so a field
+		 * whose section is missing is not drawn at all — silently, with the rest
+		 * of the editor looking perfectly complete. Whatever the reason a
+		 * section failed to register, the field still has to be reachable, so
+		 * one is made for it here. This is a backstop and not the mechanism:
+		 * `FieldRegistry::sections()` resolving for the same object is what
+		 * normally makes it unnecessary.
+		 */
+		$named = array_column( $sections, 'id' );
+		$order = 900;
+
+		foreach ( $used as $id => $title ) {
+			if ( in_array( $id, $named, true ) ) {
+				continue;
+			}
+
+			$sections[] = array(
+				'id'    => $id,
+				'label' => '' !== $title ? $title : __( 'More details', 'kanzoo-store-manager' ),
+				'order' => $order,
+			);
+
+			++$order;
+		}
 
 		return array(
 			'sections' => $sections,

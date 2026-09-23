@@ -370,11 +370,19 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 	 * a public filter, and a third-party callback that returns the wrong shape
 	 * should not be able to fatal the portal from here.
 	 *
-	 * @param mixed $sections Sections.
+	 * Asked about the product being edited, not about products in general. ACF
+	 * groups can be attached to one category, one product type, one template or
+	 * one product, and a section resolved from a hypothetical new product misses
+	 * every one of those — leaving its fields with a section that was never
+	 * registered, which the editor cannot draw.
+	 *
+	 * @param mixed  $sections  Sections.
+	 * @param int    $object_id Product or variation id, or 0 for a new object.
+	 * @param string $scope     Field scope.
 	 *
 	 * @return mixed
 	 */
-	public function register_sections( $sections ) {
+	public function register_sections( $sections, $object_id = 0, $scope = FieldDefinition::SCOPE_PRODUCT ) {
 		if ( ! is_array( $sections ) || ! $this->is_available() ) {
 			return $sections;
 		}
@@ -387,7 +395,7 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 
 		$order = 100;
 
-		foreach ( $this->get_fields( 0 ) as $definition ) {
+		foreach ( $this->get_fields( (int) $object_id, (string) $scope ) as $definition ) {
 			$id = $definition->section();
 
 			if ( isset( $seen[ $id ] ) ) {

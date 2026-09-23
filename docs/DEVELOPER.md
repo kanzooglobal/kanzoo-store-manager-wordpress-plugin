@@ -194,6 +194,7 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `PATCH`, `PUT`, `POST`, `DELETE` | `/products/{id}/variations/{variation}` | `products.edit` on that product |
 | `GET` | `/inventory`, `/inventory/options` | `inventory.read` |
 | `PATCH`, `PUT`, `POST` | `/inventory/{id}` | `inventory.edit`, then on the product or variation |
+| `POST` | `/inventory/batch` | `inventory.edit`, then on each product or variation in turn |
 | `GET` | `/orders`, `/orders/options`, `/orders/{id}` | `orders.read` |
 | `PATCH`, `PUT`, `POST` | `/orders/{id}` | `orders.edit` |
 | `POST` | `/orders/{id}/notes` | `orders.edit` |

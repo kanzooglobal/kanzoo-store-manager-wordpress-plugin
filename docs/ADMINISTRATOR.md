@@ -214,15 +214,23 @@ This screen works the same whether or not you have switched on WooCommerce's
 High-Performance Order Storage.
 
 **Inventory.** A screen built for counting rather than browsing: search, filter
-by what is running low or sold out, and correct a number in place. A product
-that comes in several variations shows them underneath, because that is where
-its stock actually lives.
+by what is running low or sold out, and correct numbers in place. A product that
+comes in several variations shows them underneath, because that is where its
+stock actually lives.
+
+Corrections are saved together, not one at a time. Every line your team edits is
+outlined and counted in a bar along the bottom — "12 lines to save" — and one
+press saves all of them. A stock take is dozens of corrections, and a screen that
+made your team press Save on each one would be asking them to do the same work
+twice.
 
 Two things it will not do. It reaches nothing but stock — a price or a name
 cannot be changed from there, which matters on a screen used one-handed on a
-shop floor. And it refuses a save if the item sold while the screen was open,
+shop floor. And it refuses any line whose item sold while the screen was open,
 because a stock take that silently undid three sales would be worse than one
-that asks your team to look again.
+that asks your team to look again. That refusal is per line: the rest of the
+shelf still saves, the refused line keeps what was typed on it, and it says what
+happened right there.
 
 **Options and variations.** For a product that comes in several versions, your
 team can edit the option sets it offers — size, colour, finish — and then the

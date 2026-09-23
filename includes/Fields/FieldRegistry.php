@@ -35,12 +35,34 @@ final class FieldRegistry {
 	private array $cache = array();
 
 	/**
+	 * Callables that contribute sections, in registration order.
+	 *
+	 * @var array<int, callable>
+	 */
+	private array $section_sources = array();
+
+	/**
 	 * Add a provider.
 	 *
 	 * @param ProductFieldProviderInterface $provider Provider instance.
 	 */
 	public function add_provider( ProductFieldProviderInterface $provider ): void {
 		$this->providers[ $provider->id() ] = $provider;
+	}
+
+	/**
+	 * Add something that names sections for the object being edited.
+	 *
+	 * A provider that invents its own sections has to be asked about the
+	 * particular product, because which sections exist can depend on it — an
+	 * ACF group may be attached to one category, one product type, or one
+	 * product. Registered here rather than on a WordPress filter so that the
+	 * object and scope always travel with the question.
+	 *
+	 * @param callable $source Receives (sections, object id, scope), returns sections.
+	 */
+	public function add_section_source( callable $source ): void {
+		$this->section_sources[] = $source;
 	}
 
 	/**
@@ -146,14 +168,25 @@ final class FieldRegistry {
 	}
 
 	/**
-	 * Section labels, in display order.
+	 * Section labels, in display order, for the object being edited.
 	 *
 	 * Sections let the client see "Artisan Information" rather than a wall of
 	 * unrelated fields.
 	 *
+	 * Resolved for a particular object, because a section can exist for one
+	 * product and not another. They used to be resolved once, from a product
+	 * that did not exist, while the fields inside them were resolved from the
+	 * real one. Any section that only the real product had was therefore
+	 * missing — and since the editor draws a section and then the fields in it,
+	 * those fields were not drawn at all. No gap, no message: a product editor
+	 * that looked complete and silently left out half the product.
+	 *
+	 * @param int    $object_id Product or variation id, or 0 for a new object.
+	 * @param string $scope     Field scope.
+	 *
 	 * @return array<int, array{id: string, label: string, order: int}>
 	 */
-	public function sections(): array {
+	public function sections( int $object_id = 0, string $scope = FieldDefinition::SCOPE_PRODUCT ): array {
 		$sections = array(
 			array(
 				'id'    => 'product_details',
@@ -167,12 +200,22 @@ final class FieldRegistry {
 			),
 		);
 
+		foreach ( $this->section_sources as $source ) {
+			$offered = $source( $sections, $object_id, $scope );
+
+			if ( is_array( $offered ) ) {
+				$sections = $offered;
+			}
+		}
+
 		/**
 		 * Filters the custom field sections shown in the product editor.
 		 *
-		 * @param array<int, array{id: string, label: string, order: int}> $sections Sections.
+		 * @param array<int, array{id: string, label: string, order: int}> $sections  Sections.
+		 * @param int                                                      $object_id Object id, or 0.
+		 * @param string                                                   $scope     Field scope.
 		 */
-		$sections = (array) apply_filters( 'kanzoo_store_manager_product_field_sections', $sections );
+		$sections = (array) apply_filters( 'kanzoo_store_manager_product_field_sections', $sections, $object_id, $scope );
 
 		usort(
 			$sections,

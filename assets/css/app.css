@@ -1855,6 +1855,31 @@
 }
 
 /*
+ * The stock screen's save bar carries a message above the row of controls, so
+ * the two are wrapped together and the wrapper is what sticks.
+ */
+.kzsm-stock-savebar {
+	position: sticky;
+	bottom: 0;
+	z-index: var(--kzsm-z-topbar);
+}
+
+.kzsm-stock-savebar .kzsm-savebar {
+	position: static;
+	margin-top: 0;
+}
+
+/*
+ * A line that has been edited and not yet saved. Marked on the control itself
+ * rather than the row, because on a long shelf the eye is on the numbers.
+ */
+.kzsm-input.is-dirty,
+.kzsm-select.is-dirty {
+	border-color: var(--kzsm-accent-edge);
+	box-shadow: 0 0 0 1px var(--kzsm-accent-edge);
+}
+
+/*
  * The save bar is pinned to the bottom of the viewport so the save action is
  * never below the fold on a long form.
  */
