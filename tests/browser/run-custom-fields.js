@@ -174,6 +174,84 @@ const fail = (m) => results.push(['FAIL', m]);
   secondState === 'All changes saved' && !secondSave
     ? pass('a variation does not count, or send, a field its switch has hidden') : fail(`row said ${JSON.stringify(secondState)}, save enabled=${secondSave}`);
 
+  // ---- Every kind of field shows what it holds ----
+  const PHOTO = { id: 901, url: '/plugin/assets/images/placeholder.svg', preview: '/plugin/assets/images/placeholder.svg', alt: 'Mug', title: 'Mug', filename: 'mug.jpg', mime: 'image/jpeg' };
+  await install({
+    fields: [
+      { key: 'finish', label: 'Finish', type: 'select', options: [{ value: 'matte', label: 'Matte' }, { value: 'gloss', label: 'Gloss' }] },
+      { key: 'rooms', label: 'Rooms', type: 'checkbox_group', options: [{ value: 'kitchen', label: 'Kitchen' }, { value: 'living', label: 'Living room' }] },
+      { key: 'mystery', label: 'Something new', type: 'hologram' },
+      { key: 'story', label: 'The story', type: 'richtext' },
+      { key: 'opens', label: 'Opens at', type: 'text', validation: { format: 'time', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$', message: 'Please enter a time as hours and minutes, such as 14:30.' } },
+      { key: 'glaze', label: 'Glaze colour', type: 'text', validation: { format: 'color', pattern: '^#([0-9A-Fa-f]{3}){1,2}$', message: 'Please enter a colour as a code such as #336699.' } },
+      { key: 'label_photo', label: 'Label photo', type: 'image' },
+    ],
+    values: { 100: { finish: 'satin', rooms: ['kitchen', 'attic'], mystery: 'keep me', story: '<p>Thrown <strong>by hand</strong>.</p>', opens: '14:30:00', glaze: '#369', label_photo: 901 } },
+    media: { 100: { label_photo: PHOTO } },
+  });
+
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-cf-finish', { timeout: 6000 });
+
+  const finishValue = await page.inputValue('#kzsm-cf-finish');
+  const finishLabel = await page.$eval('#kzsm-cf-finish', (node) => (node.selectedIndex >= 0 ? node.options[node.selectedIndex].textContent.trim() : ''));
+  finishValue === 'satin' && finishLabel === 'satin (no longer offered)'
+    ? pass('a choice taken off the list is still shown, and said to be no longer offered') : fail(`finish showed ${finishValue} / ${finishLabel}`);
+
+  const roomBoxes = await page.$$eval('[role="group"][aria-label="Rooms"] label', (nodes) => nodes.map((node) => [node.textContent.trim(), node.querySelector('input').checked]));
+  JSON.stringify(roomBoxes) === JSON.stringify([['Kitchen', true], ['Living room', false], ['attic (no longer offered)', true]])
+    ? pass('a ticked choice taken off the list is shown ticked, so it can be unticked') : fail('rooms showed ' + JSON.stringify(roomBoxes));
+
+  (await page.$('[name="mystery"]')) === null && (await page.textContent('body')).includes('This can only be changed in the WordPress admin.')
+    ? pass('a kind of field the screen cannot draw is shown as not editable here') : fail('the unknown field was drawn as a control, or not explained');
+
+  (await page.$('#kzsm-cf-story[contenteditable="true"]')) && (await page.$('.kzsm-field:has(#kzsm-cf-story) .kzsm-richtext__toolbar'))
+    ? pass('a formatted text field gets the formatting editor') : fail('the formatted field was a plain box');
+
+  const opens = await page.$eval('#kzsm-cf-opens', (node) => [node.type, node.value]);
+  opens[0] === 'time' && opens[1].startsWith('14:30') ? pass('a time is shown in a time box, holding its stored time') : fail('opens was ' + JSON.stringify(opens));
+
+  const chooser = await page.$('.kzsm-field:has(#kzsm-cf-glaze) input[type="color"]');
+  const chooserValue = chooser ? await chooser.inputValue() : '';
+  (await page.inputValue('#kzsm-cf-glaze')) === '#369' && chooserValue === '#336699'
+    ? pass('a colour keeps its code in the box, with a colour chooser beside it') : fail(`glaze box ${await page.inputValue('#kzsm-cf-glaze')} chooser ${chooserValue}`);
+
+  // Untick the retired choice, pick a colour and take the photo away.
+  const retired = page.locator('[role="group"][aria-label="Rooms"] label:has-text("attic (no longer offered)")');
+  if (await retired.count()) await retired.click();
+  if (chooser) await chooser.evaluate((node) => { node.value = '#aa0000'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.click('.kzsm-field:has-text("Label photo") button[aria-label="Remove photo"], .kzsm-field:has-text("Label photo") button:has-text("Remove photo")');
+  await page.locator('#kzsm-cf-story').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Fired twice.');
+
+  const kindsWrites = capture(/products\/100$/);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  kindsWrites.stop();
+  const kinds = (kindsWrites.bodies[0] || {}).customFields || {};
+  JSON.stringify(kinds.rooms) === JSON.stringify(['kitchen']) ? pass('unticking a retired choice saves the list without it') : fail('rooms sent ' + JSON.stringify(kinds.rooms));
+  kinds.glaze === '#aa0000' ? pass('the colour chooser writes a code the field stores') : fail('glaze sent ' + JSON.stringify(kinds.glaze));
+  kinds.label_photo === '' ? pass('removing a photo sends no photo, not a photo numbered 0') : fail('label photo sent ' + JSON.stringify(kinds.label_photo));
+  typeof kinds.story === 'string' && kinds.story.includes('<strong>by hand</strong>') && kinds.story.includes('Fired twice.')
+    ? pass('formatted text is sent with its formatting') : fail('story sent ' + JSON.stringify(kinds.story));
+  !('mystery' in kinds) && !('finish' in kinds) && !('opens' in kinds)
+    ? pass('fields nobody changed, and fields that cannot be edited here, are not sent') : fail('sent ' + JSON.stringify(Object.keys(kinds)));
+  (await page.textContent('.kzsm-savebar__state')).includes('All changes saved')
+    ? pass('the save goes through') : fail('save state was ' + JSON.stringify(await page.textContent('.kzsm-savebar__state')));
+
+  // A new product sends every field it can draw, and none it cannot.
+  await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.fill('#kzsm-name', 'Glazed jug');
+  const newWrites = capture(/products$/);
+  await page.click('.kzsm-savebar .kzsm-button--secondary');
+  await page.waitForTimeout(800);
+  newWrites.stop();
+  const newFields = (newWrites.bodies[0] || {}).customFields || {};
+  'finish' in newFields && !('mystery' in newFields)
+    ? pass('a new product never sends a field the screen could not draw') : fail('create sent ' + JSON.stringify(Object.keys(newFields)));
+
   return finish();
 
   async function finish() {

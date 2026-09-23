@@ -248,6 +248,11 @@ final class Strings {
 			// Custom fields an administrator approved.
 			'notSet'                      => __( 'Not set', 'kanzoo-store-manager' ),
 			'nothingChosen'               => __( 'Nothing chosen', 'kanzoo-store-manager' ),
+			/* translators: %s: a choice that was saved before it was taken off the field's list. */
+			'choiceNoLongerOffered'       => __( '%s (no longer offered)', 'kanzoo-store-manager' ),
+			'customFieldNotEditable'      => __( 'This can only be changed in the WordPress admin.', 'kanzoo-store-manager' ),
+			/* translators: %s: the name of a colour field, such as "Glaze colour". */
+			'chooseColour'                => __( 'Choose a colour for %s', 'kanzoo-store-manager' ),
 
 			/*
 			 * Options and variations. WooCommerce calls these attributes and

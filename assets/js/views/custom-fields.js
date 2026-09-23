@@ -22,6 +22,35 @@ import {
 	button,
 } from '../ui/components.js';
 import { pickImages } from '../ui/media-picker.js';
+import { richText } from '../ui/richtext.js';
+import { sprintf } from '../core/format.js';
+
+/**
+ * The field types this file draws. Anything else is shown, read-only, and
+ * never sent: a control that cannot hold a value faithfully would save over
+ * it.
+ */
+const DRAWN = [
+	'text',
+	'textarea',
+	'richtext',
+	'number',
+	'email',
+	'url',
+	'date',
+	'datetime',
+	'select',
+	'radio',
+	'toggle',
+	'checkbox',
+	'multiselect',
+	'checkbox_group',
+	'image',
+	'gallery',
+];
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+const HEX = /^#([0-9a-f]{3}){1,2}$/i;
 
 /**
  * Whether one "show this field when…" rule holds for a value.
@@ -120,7 +149,8 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	const definitions = Array.isArray( record.customFields ) ? record.customFields : [];
 	const groups = Array.isArray( record.customFieldSections ) ? record.customFieldSections : [];
 	const media = record.customFieldMedia || {};
-	const values = { ...( record.customFieldValues || {} ) };
+	const stored = record.customFieldValues || {};
+	const values = { ...stored };
 	const controls = {};
 	const nodes = {};
 	const sectionNodes = [];
@@ -137,7 +167,7 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	 */
 	const refreshVisibility = () => {
 		definitions.forEach( ( definition ) => {
-			const shown = isShown( definition.conditional, ( key ) => values[ key ] );
+			const shown = isShown( definition.conditional, ( key ) => ( key in values ? values[ key ] : stored[ key ] ) );
 
 			if ( shown ) {
 				hidden.delete( definition.key );
@@ -211,6 +241,13 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 		sections.push( node );
 	}
 
+	// A field this file cannot draw is never sent, so it is not held here.
+	definitions.forEach( ( definition ) => {
+		if ( ! DRAWN.includes( definition.type ) ) {
+			delete values[ definition.key ];
+		}
+	} );
+
 	refreshVisibility();
 
 	return { sections, controls, values, isHidden };
@@ -257,17 +294,51 @@ function renderField( context, definition, values, media, set, controls, strings
 		} );
 	};
 
+	const format = ( definition.validation && definition.validation.format ) || '';
+
 	switch ( type ) {
 		case 'textarea':
-		case 'richtext':
 			return wrap(
 				textarea( {
 					...common,
 					value: value || '',
-					rows: 'richtext' === type ? 8 : 4,
+					rows: 4,
 					onInput: ( event ) => set( key, event.target.value ),
 				} )
 			);
+
+		case 'richtext': {
+			/*
+			 * The same editor the product description uses, which parses
+			 * stored markup without running it and falls back to the plain
+			 * box for anything it could not hand back unchanged. The server
+			 * filters what is saved either way.
+			 */
+			if ( readOnly ) {
+				return wrap( textarea( { ...common, value: value || '', rows: 8 } ) );
+			}
+
+			const built = richText( {
+				id,
+				rows: 8,
+				value: value || '',
+				strings,
+				onChange: ( html ) => set( key, html ),
+			} );
+
+			const node = field( {
+				id,
+				label,
+				control: built.element,
+				help: description || '',
+				optional: ! required,
+				optionalLabel: required ? '' : strings.optionalLabel,
+			} );
+
+			controls[ key ] = built.control;
+
+			return node;
+		}
 
 		case 'number':
 			return wrap(
@@ -305,15 +376,27 @@ function renderField( context, definition, values, media, set, controls, strings
 			);
 
 		case 'select':
-		case 'radio':
+		case 'radio': {
+			const options = definition.options || [];
+
+			/*
+			 * A value stored before its choice was taken off the list is
+			 * shown as it is, so it can be seen and changed. Left out, the
+			 * box would show "Not set" over a value that is still there.
+			 */
+			const stale = value && ! options.some( ( option ) => String( option.value ) === String( value ) )
+				? [ { value: String( value ), label: sprintf( strings.choiceNoLongerOffered, String( value ) ) } ]
+				: [];
+
 			return wrap(
 				select( {
 					...common,
 					value: value || '',
-					choices: [ { value: '', label: strings.notSet } ].concat( definition.options || [] ),
+					choices: [ { value: '', label: strings.notSet } ].concat( options, stale ),
 					onChange: ( next ) => set( key, next ),
 				} )
 			);
+		}
 
 		case 'toggle': {
 			const control = toggle( {
@@ -353,14 +436,79 @@ function renderField( context, definition, values, media, set, controls, strings
 		case 'gallery':
 			return renderImages( context, definition, id, values, media, set, controls, strings, readOnly );
 
+		case 'text': {
+			/*
+			 * A time picker's value is shown in the browser's own time box
+			 * when it holds a time that box can show; anything else stays in
+			 * a text box, so a value in some other form is still visible.
+			 */
+			if ( 'time' === format && ( ! value || TIME.test( String( value ) ) ) ) {
+				return wrap(
+					input( {
+						...common,
+						type: 'time',
+						step: 1,
+						value: value || '',
+						onInput: ( event ) => set( key, event.target.value ),
+					} )
+				);
+			}
+
+			const box = input( {
+				...common,
+				type: 'text',
+				value: value || '',
+				onInput: ( event ) => set( key, event.target.value ),
+			} );
+
+			if ( 'color' !== format || readOnly ) {
+				return wrap( box );
+			}
+
+			/*
+			 * A colour is typed as a code, which is what is stored and what
+			 * can hold every form the field accepts. The browser's colour
+			 * chooser beside it only writes a code into the box.
+			 */
+			const hex = ( code ) => ( HEX.test( code ) && code.length === 4 ? `#${ code[ 1 ] }${ code[ 1 ] }${ code[ 2 ] }${ code[ 2 ] }${ code[ 3 ] }${ code[ 3 ] }` : code );
+			const chooser = el( 'input', {
+				type: 'color',
+				'aria-label': sprintf( strings.chooseColour, label ),
+				value: HEX.test( String( value || '' ) ) ? hex( String( value ) ).toLowerCase() : '#000000',
+				style: { flex: 'none', width: '3rem', minHeight: '2.5rem', padding: '2px' },
+			} );
+
+			chooser.addEventListener( 'input', () => {
+				box.value = chooser.value;
+				set( key, chooser.value );
+			} );
+			box.addEventListener( 'input', () => {
+				if ( HEX.test( box.value ) ) {
+					chooser.value = hex( box.value ).toLowerCase();
+				}
+			} );
+
+			const node = wrap( box );
+			const holder = el( 'div', { style: { display: 'flex', gap: '0.5rem', alignItems: 'center' } } );
+
+			box.replaceWith( holder );
+			holder.append( box, chooser );
+
+			return node;
+		}
+
 		default:
-			return wrap(
-				input( {
-					...common,
-					type: 'text',
-					value: value || '',
-					onInput: ( event ) => set( key, event.target.value ),
-				} )
+			/*
+			 * A kind of field this screen does not know how to draw. The
+			 * server never offers one; this is the second lock. Nothing
+			 * editable is drawn and nothing is registered, so nothing is
+			 * sent and the stored value is left exactly as it is.
+			 */
+			return el(
+				'div',
+				{ class: 'kzsm-field' },
+				el( 'span', { class: 'kzsm-label' }, label ),
+				el( 'p', { class: 'kzsm-help' }, strings.customFieldNotEditable )
 			);
 	}
 }
@@ -379,15 +527,28 @@ function renderField( context, definition, values, media, set, controls, strings
  * @return {Node} Field node.
  */
 function renderChoices( definition, id, values, set, controls, strings, readOnly ) {
-	const { key, label, description, options = [] } = definition;
+	const { key, label, description } = definition;
 	const chosen = Array.isArray( values[ key ] ) ? values[ key ].map( String ) : [];
+
+	/*
+	 * Choices stored before they were taken off the list are shown, ticked,
+	 * after the ones still offered, so they can be seen and unticked. Hidden,
+	 * they could not be removed, and the field could not be saved at all: the
+	 * server refuses a list holding a choice it no longer offers.
+	 */
+	const offered = definition.options || [];
+	const stale = chosen
+		.filter( ( entry ) => ! offered.some( ( option ) => String( option.value ) === entry ) )
+		.map( ( entry ) => ( { value: entry, label: sprintf( strings.choiceNoLongerOffered, entry ) } ) );
+	const options = offered.concat( stale );
 
 	const group = el(
 		'div',
 		{ class: 'kzsm-checkbox-list', role: 'group', 'aria-label': label },
-		options.map( ( option ) =>
+		options.map( ( option, index ) =>
 			checkbox( {
-				id: `${ id }-${ String( option.value ).replace( /[^A-Za-z0-9_-]/g, '-' ) }`,
+				// Numbered, because two values can clean up to the same id.
+				id: `${ id }-${ index }-${ String( option.value ).replace( /[^A-Za-z0-9_-]/g, '-' ) }`,
 				label: option.label,
 				checked: chosen.includes( String( option.value ) ),
 				disabled: readOnly,

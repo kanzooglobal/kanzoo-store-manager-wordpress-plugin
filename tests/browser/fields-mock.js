@@ -30,6 +30,7 @@ function install(body) {
       ? body.sections
       : [{ id: 'fixture', label: 'More about it', order: 100 }],
     values: body.values || {},
+    media: body.media || {},
   };
 
   return { status: 200, payload: { data: { installed: fixture.fields.length } } };
@@ -75,7 +76,7 @@ function recordFields(id, scope) {
     customFields: defs,
     customFieldSections: fixture.sections.filter((section) => defs.some((definition) => definition.section === section.id)),
     customFieldValues: storedValues(id, scope),
-    customFieldMedia: {},
+    customFieldMedia: fixture.media[id] || {},
   };
 }
 
@@ -83,6 +84,8 @@ function isEmpty(definition, value) {
   if (Array.isArray(value)) return value.length === 0;
   if (value === null || value === undefined) return true;
   if (typeof value === 'boolean') return false;
+  // Mirrors FieldSanitizer::is_no_file: no id, or 0, is an empty photo or file.
+  if (['image', 'file'].includes(definition.type) && /^\s*-?\d+\s*$/.test(String(value)) && Number(value) <= 0) return true;
   return String(value).trim() === '';
 }
 
@@ -110,6 +113,10 @@ function problem(definition, value) {
       break;
     default:
       break;
+  }
+
+  if (rules.pattern && !new RegExp(rules.pattern).test(String(value))) {
+    return rules.message || 'That is not in the format this field expects.';
   }
 
   return '';
