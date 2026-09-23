@@ -31,12 +31,13 @@ final class FieldSanitizerTest extends TestCase {
 	private FieldSanitizer $sanitizer;
 
 	/**
-	 * Start each test from an empty store.
+	 * Start from an empty store with one photograph in the library.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
 
 		WC_Test_State::reset();
+		WC_Test_State::$attachments = array( 77 => 'image/jpeg' );
 
 		$this->sanitizer = new FieldSanitizer();
 	}
@@ -61,6 +62,45 @@ final class FieldSanitizerTest extends TestCase {
 		$this->assertNotNull( $definition );
 
 		return $definition;
+	}
+
+	/**
+	 * Removing the photo from a single-photo field is allowed.
+	 *
+	 * The editor sends no id for a removed photo. That used to be checked as
+	 * an id, refused as "no longer in your library", and the whole save was
+	 * refused with it — so an optional photo could never be taken away.
+	 */
+	public function test_an_image_field_can_be_emptied(): void {
+		$field = $this->field( 'image' );
+
+		foreach ( array( 0, '0', '', null ) as $nothing ) {
+			$this->assertSame( '', $this->sanitizer->validate( $field, $nothing ), 'Nothing chosen is not an error: ' . wp_json_encode( $nothing ) );
+			$this->assertSame( '', $this->sanitizer->sanitize( $field, $nothing ), 'Nothing chosen is stored as nothing: ' . wp_json_encode( $nothing ) );
+		}
+
+		$this->assertSame( '', $this->sanitizer->validate( $field, 77 ) );
+		$this->assertSame( 77, $this->sanitizer->sanitize( $field, '77' ) );
+	}
+
+	/**
+	 * A required photo field left empty asks for a photo.
+	 */
+	public function test_a_required_image_field_left_empty_asks_to_be_filled(): void {
+		$field = $this->field( 'image', array( 'required' => true ) );
+
+		$this->assertSame( 'Please fill this in.', $this->sanitizer->validate( $field, 0 ) );
+		$this->assertSame( 'Please fill this in.', $this->sanitizer->validate( $field, '' ) );
+	}
+
+	/**
+	 * An id that is not in the library is still refused.
+	 */
+	public function test_an_image_that_is_not_in_the_library_is_refused(): void {
+		$field = $this->field( 'image' );
+
+		$this->assertNotSame( '', $this->sanitizer->validate( $field, 78 ) );
+		$this->assertNotSame( '', $this->sanitizer->validate( $field, 'banana' ) );
 	}
 
 	/**

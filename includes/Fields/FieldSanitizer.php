@@ -134,17 +134,18 @@ final class FieldSanitizer {
 				return $this->many_choices( $field, $value );
 
 			case 'image':
-				$id = (int) $this->scalar( $value );
-
-				return $id > 0 ? $id : 0;
-
-			case 'gallery':
-				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, self::MAX_GALLERY );
-
 			case 'file':
 				$id = (int) $this->scalar( $value );
 
-				return $id > 0 ? $id : 0;
+				/*
+				 * No file is stored as nothing at all, never as 0: the meta
+				 * provider deletes the row for an empty value and ACF clears
+				 * the field, where a 0 would sit there as a file that is not.
+				 */
+				return $id > 0 ? $id : '';
+
+			case 'gallery':
+				return array_slice( Validator::to_ids( is_array( $value ) ? $value : array() ), 0, self::MAX_GALLERY );
 
 			default:
 				$text = $this->trim_to( sanitize_text_field( (string) $this->scalar( $value ) ), self::MAX_TEXT );
@@ -172,12 +173,13 @@ final class FieldSanitizer {
 	public function validate( FieldDefinition $field, $value ): string {
 		$type  = $field->type();
 		$rules = (array) $field->get( 'validation', array() );
+		$empty = $this->is_empty( $value ) || $this->is_no_file( $type, $value );
 
-		if ( $field->is_required() && $this->is_empty( $value ) ) {
+		if ( $field->is_required() && $empty ) {
 			return __( 'Please fill this in.', 'kanzoo-store-manager' );
 		}
 
-		if ( $this->is_empty( $value ) ) {
+		if ( $empty ) {
 			return '';
 		}
 
@@ -342,6 +344,26 @@ final class FieldSanitizer {
 		}
 
 		return null === $value || '' === trim( (string) $value );
+	}
+
+	/**
+	 * Whether a single image or file field was sent with no file in it.
+	 *
+	 * Removing the image from a field sends no id, which older screens sent as
+	 * 0. That is an absence, not an id to look up: checked as one, it was
+	 * refused as "no longer in your library", and the whole save with it.
+	 *
+	 * @param string $type  Field type.
+	 * @param mixed  $value Submitted value.
+	 */
+	private function is_no_file( string $type, $value ): bool {
+		if ( ! in_array( $type, array( 'image', 'file' ), true ) ) {
+			return false;
+		}
+
+		$raw = trim( (string) $this->scalar( $value ) );
+
+		return is_numeric( $raw ) && (int) $raw <= 0;
 	}
 
 	/**

@@ -346,8 +346,9 @@ function renderImages( context, definition, id, values, media, set, controls, st
 										held.splice( index, 1 );
 										set( key, held.map( ( entry ) => entry.id ) );
 									} else {
+										// No photo is sent as nothing, the way it is stored.
 										held = null;
-										set( key, 0 );
+										set( key, '' );
 									}
 
 									draw();

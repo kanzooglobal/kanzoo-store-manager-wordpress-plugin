@@ -97,6 +97,25 @@ final class FieldValuesTest extends TestCase {
 	}
 
 	/**
+	 * Approve one more field, as an administrator adding a row would.
+	 *
+	 * @param array<string, mixed> $raw Field row.
+	 */
+	private function with_field( array $raw ): void {
+		$settings                    = WC_Test_State::$options[ Settings::OPTION ];
+		$settings['custom_fields'][] = array_merge( array( 'section' => 'product_details' ), $raw );
+
+		WC_Test_State::$options[ Settings::OPTION ] = $settings;
+		Settings::flush();
+
+		$registry = new FieldRegistry();
+
+		$registry->add_provider( new MetaFieldProvider() );
+
+		$this->values = new FieldValues( $registry );
+	}
+
+	/**
 	 * Clear the settings cache so one test's approvals do not leak.
 	 */
 	protected function tearDown(): void {
@@ -238,6 +257,37 @@ final class FieldValuesTest extends TestCase {
 		$this->values->save( self::PRODUCT_ID, array( 'material' => '' ) );
 
 		$this->assertArrayNotHasKey( 'material', WC_Test_State::$meta[ self::PRODUCT_ID ] );
+	}
+
+	/**
+	 * Taking the photo out of an optional photo field empties it.
+	 *
+	 * The editor used to send 0 for "no photo", which was checked as an id,
+	 * refused, and took the rest of the save down with it. Now no photo is
+	 * nothing, and the row is removed like any other cleared field.
+	 */
+	public function test_removing_the_photo_from_a_photo_field_empties_it(): void {
+		$this->with_field(
+			array(
+				'key'   => 'label_photo',
+				'label' => 'Label photo',
+				'type'  => 'image',
+			)
+		);
+
+		WC_Test_State::$attachments              = array( 77 => 'image/jpeg' );
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'label_photo' => 77 );
+
+		$this->assertSame( 77, $this->values->payload( self::PRODUCT_ID )['values']['label_photo'] );
+
+		foreach ( array( 0, '' ) as $nothing ) {
+			WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'label_photo' => 77 );
+
+			$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'label_photo' => $nothing ) ) );
+			$this->assertArrayNotHasKey( 'label_photo', WC_Test_State::$meta[ self::PRODUCT_ID ] );
+		}
+
+		$this->assertSame( '', $this->values->payload( self::PRODUCT_ID )['values']['label_photo'], 'An empty photo field reads as nothing, the way it is saved.' );
 	}
 
 	/**

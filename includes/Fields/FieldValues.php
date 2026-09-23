@@ -369,7 +369,8 @@ final class FieldValues {
 
 			case 'image':
 			case 'file':
-				return (int) $value;
+				// An empty field reads as nothing, the same as it is saved.
+				return (int) $value > 0 ? (int) $value : '';
 
 			case 'gallery':
 				return array_map( 'intval', is_array( $value ) ? $value : array() );
