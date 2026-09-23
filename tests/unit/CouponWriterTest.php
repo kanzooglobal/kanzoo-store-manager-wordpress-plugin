@@ -144,6 +144,253 @@ final class CouponWriterTest extends TestCase {
 	}
 
 	/**
+	 * Switching a coupon to a percentage checks the amount it already has.
+	 *
+	 * The editor sends only what changed, so the kind arrives without the
+	 * amount. WooCommerce stores the pair, then refuses the amount the next
+	 * time it loads the coupon and uses nought instead: a 150 off coupon
+	 * would quietly become 0% off, at checkout too.
+	 */
+	public function test_switching_to_a_percentage_checks_the_amount_already_there(): void {
+		$coupon = new WC_Coupon( 900 );
+
+		$coupon->seed( 'code', 'bigone' );
+		$coupon->seed( 'discount_type', 'fixed_cart' );
+		$coupon->seed( 'amount', '150' );
+		WC_Test_State::$coupon_codes['bigone'] = 900;
+
+		$result = $this->writer->update( $coupon, array( 'discountType' => 'percent' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'amount', $result->get_error_data()['fields'] ?? array() );
+		$this->assertSame( array(), $coupon->get_changes() );
+
+		// A stored amount that fits is fine.
+		$coupon->seed( 'amount', '15' );
+
+		$this->assertInstanceOf( WC_Coupon::class, $this->writer->update( $coupon, array( 'discountType' => 'percent' ), '' ) );
+		$this->assertSame( 'percent', $coupon->get( 'discount_type' ) );
+	}
+
+	/**
+	 * The kind and the amount changed together are checked as the pair they
+	 * make.
+	 */
+	public function test_the_kind_and_amount_changed_together_are_checked_together(): void {
+		$coupon = new WC_Coupon( 900 );
+
+		$coupon->seed( 'code', 'bigone' );
+		$coupon->seed( 'discount_type', 'fixed_cart' );
+		$coupon->seed( 'amount', '150' );
+		WC_Test_State::$coupon_codes['bigone'] = 900;
+
+		$result = $this->writer->update(
+			$coupon,
+			array(
+				'discountType' => 'percent',
+				'amount'       => '15',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $result );
+		$this->assertSame( 'percent', $coupon->get( 'discount_type' ) );
+		$this->assertSame( '15', $coupon->get( 'amount' ) );
+
+		// And the other way: a percentage coupon becoming a large fixed one.
+		$result = $this->writer->update(
+			$coupon,
+			array(
+				'discountType' => 'fixed_cart',
+				'amount'       => '150',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $result );
+		$this->assertSame( '150', $coupon->get( 'amount' ) );
+	}
+
+	/**
+	 * An amount is read with the store's decimal separator, as the spend
+	 * limits already were.
+	 */
+	public function test_an_amount_with_a_decimal_comma_is_accepted(): void {
+		$result = $this->writer->create(
+			array(
+				'code'   => 'half',
+				'amount' => '10,5',
+			)
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $result );
+		$this->assertSame( '10.5', $result->get( 'amount' ) );
+	}
+
+	/**
+	 * A decimal comma does not get a percentage past the ceiling.
+	 */
+	public function test_a_percentage_over_a_hundred_with_a_decimal_comma_is_refused(): void {
+		$result = $this->writer->create(
+			array(
+				'code'         => 'oops',
+				'discountType' => 'percent',
+				'amount'       => '100,5',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'A percentage cannot be more than 100.', $result->get_error_data()['fields']['amount'] ?? '' );
+	}
+
+	/**
+	 * Something that is not an amount at all, or is below nothing, is refused.
+	 *
+	 * @dataProvider provide_bad_amounts
+	 *
+	 * @param string $amount Submitted amount.
+	 */
+	public function test_an_amount_that_is_not_one_is_refused( string $amount ): void {
+		$result = $this->writer->create(
+			array(
+				'code'   => 'bad',
+				'amount' => $amount,
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'Please enter the amount to take off, as a number.', $result->get_error_data()['fields']['amount'] ?? '' );
+	}
+
+	/**
+	 * Amounts that are not amounts.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function provide_bad_amounts(): array {
+		return array(
+			'blank'    => array( '' ),
+			'words'    => array( 'ten' ),
+			'negative' => array( '-5' ),
+		);
+	}
+
+	/**
+	 * Spend limits written with a decimal comma are compared as the numbers
+	 * they are.
+	 */
+	public function test_spend_limits_with_a_decimal_comma_are_compared(): void {
+		$result = $this->writer->create(
+			array(
+				'code'          => 'range',
+				'amount'        => '5',
+				'minimumAmount' => '50,5',
+				'maximumAmount' => '20',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'maximumAmount', $result->get_error_data()['fields'] ?? array() );
+	}
+
+	/**
+	 * A product list takes products and their variations, and nothing else.
+	 */
+	public function test_a_product_list_takes_only_products(): void {
+		WC_Test_State::$products[5]    = new \WC_Product_Simple( 5 );
+		WC_Test_State::$products[6]    = new \WC_Product_Variation( 6 );
+		WC_Test_State::$attachments[7] = 'image/jpeg';
+
+		$made = $this->writer->create(
+			array(
+				'code'     => 'mugs',
+				'amount'   => '5',
+				'products' => array( 5, 6 ),
+			)
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $made );
+		$this->assertSame( array( 5, 6 ), $made->get( 'product_ids' ) );
+
+		foreach ( array( 'products', 'excludedProducts' ) as $key ) {
+			foreach ( array( 7, 404 ) as $not_a_product ) {
+				$result = $this->writer->create(
+					array(
+						'code'   => 'crafted' . $key . $not_a_product,
+						'amount' => '5',
+						$key     => array( 5, $not_a_product ),
+					)
+				);
+
+				$this->assertInstanceOf( \WP_Error::class, $result, "{$key} took {$not_a_product}" );
+				$this->assertArrayHasKey( $key, $result->get_error_data()['fields'] ?? array() );
+			}
+		}
+	}
+
+	/**
+	 * A category list takes product categories, and not terms of any other
+	 * kind that happen to share the number.
+	 */
+	public function test_a_category_list_takes_only_product_categories(): void {
+		WC_Test_State::add_term( 'product_cat', 30, 'Mugs' );
+		WC_Test_State::add_term( 'product_tag', 31, 'Sale' );
+
+		$made = $this->writer->create(
+			array(
+				'code'       => 'mugs',
+				'amount'     => '5',
+				'categories' => array( 30 ),
+			)
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $made );
+		$this->assertSame( array( 30 ), $made->get( 'product_categories' ) );
+
+		foreach ( array( 'categories', 'excludedCategories' ) as $key ) {
+			$result = $this->writer->create(
+				array(
+					'code'   => 'crafted' . $key,
+					'amount' => '5',
+					$key     => array( 30, 31 ),
+				)
+			);
+
+			$this->assertInstanceOf( \WP_Error::class, $result, "{$key} took a tag" );
+			$this->assertArrayHasKey( $key, $result->get_error_data()['fields'] ?? array() );
+		}
+	}
+
+	/**
+	 * What a coupon already names is kept, even once it has been deleted.
+	 *
+	 * The editor shows such an entry and lets it be removed; refusing it would
+	 * refuse every other change to the list.
+	 */
+	public function test_entries_already_on_the_coupon_are_kept(): void {
+		WC_Test_State::$products[5] = new \WC_Product_Simple( 5 );
+
+		$coupon = new WC_Coupon( 900 );
+
+		$coupon->seed( 'code', 'mugs' );
+		$coupon->seed( 'product_ids', array( 77 ) );
+		$coupon->seed( 'product_categories', array( 88 ) );
+		WC_Test_State::$coupon_codes['mugs'] = 900;
+
+		$result = $this->writer->update(
+			$coupon,
+			array(
+				'products'   => array( 77, 5 ),
+				'categories' => array( 88 ),
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Coupon::class, $result );
+		$this->assertSame( array( 77, 5 ), $coupon->get( 'product_ids' ) );
+	}
+
+	/**
 	 * The same figure is fine as a fixed amount, which has no ceiling.
 	 */
 	public function test_a_large_fixed_amount_is_allowed(): void {

@@ -68,6 +68,13 @@ final class WC_Test_State { // phpcs:ignore
 	public static array $orders = array();
 
 	/**
+	 * Whether orders live in WooCommerce's own tables (HPOS) rather than posts.
+	 *
+	 * @var bool
+	 */
+	public static bool $hpos = false;
+
+	/**
 	 * Coupon ids by code, as WooCommerce's own lookup would resolve them.
 	 *
 	 * @var array<string, int>
@@ -133,6 +140,7 @@ final class WC_Test_State { // phpcs:ignore
 		self::$attachments   = array();
 		self::$attribute_ids = array();
 		self::$orders        = array();
+		self::$hpos          = false;
 		self::$coupon_codes  = array();
 		self::$meta          = array();
 		self::$refuse_meta   = array();
@@ -209,17 +217,60 @@ if ( ! class_exists( 'WC_Data_Exception' ) ) {
 if ( ! class_exists( 'WC_DateTime' ) ) {
 	/**
 	 * WooCommerce's date object.
+	 *
+	 * WooCommerce gives every date it loads the store's timezone, and date()
+	 * formats in that timezone. That is what a presenter reads, so it is what
+	 * the double does.
 	 */
 	class WC_DateTime extends DateTime { // phpcs:ignore
 
 		/**
-		 * Format the date in the site's timezone, as WooCommerce's does.
+		 * The timestamp moved by the object's own offset, as WooCommerce has it.
+		 */
+		public function getOffsetTimestamp(): int { // phpcs:ignore
+			return $this->getTimestamp() + $this->getOffset();
+		}
+
+		/**
+		 * Format in the object's timezone, as WooCommerce does.
 		 *
-		 * @param string $format Date format.
+		 * @param string $format PHP date format.
 		 */
 		public function date( $format ): string {
-			return $this->format( $format );
+			return gmdate( (string) $format, $this->getOffsetTimestamp() );
 		}
+	}
+}
+
+if ( ! function_exists( 'wc_test_date_prop' ) ) {
+	/**
+	 * Turn a value into a date the way WC_Data::set_date_prop() does.
+	 *
+	 * Empty is no date; a number is a UTC timestamp; any other string is a time
+	 * in the store's timezone, so a bare `Y-m-d` is midnight at the start of
+	 * that day there. The result carries the store's timezone.
+	 *
+	 * @param mixed $value Raw value.
+	 *
+	 * @return WC_DateTime|null
+	 */
+	function wc_test_date_prop( $value ) {
+		if ( empty( $value ) || '0000-00-00 00:00:00' === $value ) {
+			return null;
+		}
+
+		if ( $value instanceof WC_DateTime ) {
+			$date = $value;
+		} elseif ( is_numeric( $value ) ) {
+			$date = new WC_DateTime( '@' . (int) $value, new DateTimeZone( 'UTC' ) );
+		} else {
+			$local = new DateTime( (string) $value, wp_timezone() );
+			$date  = new WC_DateTime( '@' . $local->getTimestamp(), new DateTimeZone( 'UTC' ) );
+		}
+
+		$date->setTimezone( wp_timezone() );
+
+		return $date;
 	}
 }
 
@@ -1051,6 +1102,26 @@ if ( ! function_exists( 'wp_get_current_user' ) ) {
 	}
 }
 
+if ( ! function_exists( 'get_userdata' ) ) {
+	/**
+	 * A user by id: the same user the tests are signed in as.
+	 *
+	 * @param int $id User id.
+	 *
+	 * @return WP_User|false
+	 */
+	function get_userdata( $id ) {
+		if ( (int) $id <= 0 ) {
+			return false;
+		}
+
+		$user     = new WP_User();
+		$user->ID = (int) $id;
+
+		return $user;
+	}
+}
+
 if ( ! function_exists( 'user_can' ) ) {
 	/**
 	 * Whether a user has a capability.
@@ -1419,19 +1490,23 @@ if ( ! function_exists( 'is_wp_error' ) ) {
 
 if ( ! function_exists( 'wc_get_order_statuses' ) ) {
 	/**
-	 * The statuses WooCommerce ships with, keyed as it keys them.
+	 * The statuses WooCommerce ships with, keyed as it keys them, through the
+	 * filter the block checkout uses to add its drafts.
 	 *
 	 * @return array<string, string>
 	 */
 	function wc_get_order_statuses(): array {
-		return array(
-			'wc-pending'    => 'Pending payment',
-			'wc-processing' => 'Processing',
-			'wc-on-hold'    => 'On hold',
-			'wc-completed'  => 'Completed',
-			'wc-cancelled'  => 'Cancelled',
-			'wc-refunded'   => 'Refunded',
-			'wc-failed'     => 'Failed',
+		return (array) apply_filters(
+			'wc_order_statuses',
+			array(
+				'wc-pending'    => 'Pending payment',
+				'wc-processing' => 'Processing',
+				'wc-on-hold'    => 'On hold',
+				'wc-completed'  => 'Completed',
+				'wc-cancelled'  => 'Cancelled',
+				'wc-refunded'   => 'Refunded',
+				'wc-failed'     => 'Failed',
+			)
 		);
 	}
 }
@@ -1501,10 +1576,41 @@ if ( ! class_exists( 'WC_Order' ) ) {
 					'status'        => 'processing',
 					'type'          => 'shop_order',
 					'total'         => '25.00',
+					'currency'      => 'GBP',
+					'items'         => array(),
+					'item_count'    => 1,
+					'date_created'  => new WC_DateTime( '@1700000000' ),
+					'date_paid'     => null,
 					'date_modified' => new WC_DateTime( '@1700000000' ),
 				),
 				$props
 			);
+		}
+
+		/**
+		 * Every other getter the presenter reads, from the seeded properties.
+		 *
+		 * @param string            $method    Method name.
+		 * @param array<int, mixed> $arguments Arguments.
+		 *
+		 * @return mixed
+		 *
+		 * @throws BadMethodCallException When the method is not a known accessor.
+		 */
+		public function __call( string $method, array $arguments ) {
+			if ( 'get_order_number' === $method ) {
+				return (string) ( $this->props['order_number'] ?? $this->id );
+			}
+
+			if ( 0 === strpos( $method, 'get_' ) ) {
+				return $this->props[ substr( $method, 4 ) ] ?? '';
+			}
+
+			if ( 'needs_payment' === $method ) {
+				return false;
+			}
+
+			throw new BadMethodCallException( $method );
 		}
 
 		/**
@@ -1630,6 +1736,210 @@ if ( ! function_exists( 'wc_get_order' ) ) {
 	 */
 	function wc_get_order( $id = 0 ) {
 		return WC_Test_State::$orders[ (int) $id ] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wc_test_order_matches' ) ) {
+	/**
+	 * Whether an order matches a search, the way an order search reads one.
+	 *
+	 * WooCommerce searches an order's number and its customer's details. On
+	 * the posts engine, passing `s` to wc_get_orders() does none of that: it
+	 * becomes a WP_Query search of the order post's title and excerpt, which
+	 * hold a generated title and the customer's note. So there only the note
+	 * matches.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param string   $term  Search term.
+	 * @param bool     $query Whether the search came through wc_get_orders().
+	 */
+	function wc_test_order_matches( WC_Order $order, string $term, bool $query ): bool {
+		$term = strtolower( trim( $term ) );
+
+		if ( '' === $term ) {
+			return true;
+		}
+
+		$fields = $query && ! WC_Test_State::$hpos
+			? array( $order->get_customer_note() )
+			: array(
+				(string) $order->get_id(),
+				$order->get_billing_email(),
+				$order->get_billing_first_name(),
+				$order->get_billing_last_name(),
+			);
+
+		foreach ( $fields as $field ) {
+			if ( '' !== (string) $field && false !== strpos( strtolower( (string) $field ), $term ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
+
+if ( ! function_exists( 'wc_get_orders' ) ) {
+	/**
+	 * Query orders, as WC_Order_Query does on either engine.
+	 *
+	 * The defaults are WooCommerce's: shop orders only, every registered
+	 * status (so never the trash), newest first, and a page of
+	 * `posts_per_page` — ten on a new site — unless a limit is given. That
+	 * last one is the default that matters: a query that does not ask for more
+	 * than ten gets ten.
+	 *
+	 * @param array<string, mixed> $args Query arguments.
+	 *
+	 * @return array<int, mixed>|object
+	 */
+	function wc_get_orders( $args = array() ) {
+		$args = array_merge(
+			array(
+				'type'     => 'shop_order',
+				'status'   => array_keys( wc_get_order_statuses() ),
+				'limit'    => (int) get_option( 'posts_per_page', 10 ),
+				'page'     => 1,
+				'orderby'  => 'date',
+				'order'    => 'DESC',
+				'return'   => 'objects',
+				'paginate' => false,
+			),
+			(array) $args
+		);
+
+		$types    = (array) $args['type'];
+		$statuses = array_map(
+			static function ( $status ): string {
+				return 0 === strpos( (string) $status, 'wc-' ) || 'trash' === $status ? (string) $status : 'wc-' . $status;
+			},
+			(array) $args['status']
+		);
+		$matches  = array();
+
+		foreach ( WC_Test_State::$orders as $order ) {
+			if ( ! in_array( $order->get_type(), $types, true ) ) {
+				continue;
+			}
+
+			$status = 'trash' === $order->get_status() ? 'trash' : 'wc-' . $order->get_status();
+
+			if ( ! in_array( $status, $statuses, true ) ) {
+				continue;
+			}
+
+			if ( isset( $args['s'] ) && ! wc_test_order_matches( $order, (string) $args['s'], true ) ) {
+				continue;
+			}
+
+			$matches[] = $order;
+		}
+
+		$direction = 'ASC' === strtoupper( (string) $args['order'] ) ? 1 : -1;
+
+		usort(
+			$matches,
+			static function ( WC_Order $a, WC_Order $b ) use ( $direction ): int {
+				$by_date = $a->get_date_created()->getTimestamp() <=> $b->get_date_created()->getTimestamp();
+
+				return $direction * ( 0 !== $by_date ? $by_date : $a->get_id() <=> $b->get_id() );
+			}
+		);
+
+		$total = count( $matches );
+		$limit = (int) $args['limit'];
+
+		if ( $limit > 0 ) {
+			$matches = array_slice( $matches, ( max( 1, (int) $args['page'] ) - 1 ) * $limit, $limit );
+		}
+
+		if ( 'ids' === $args['return'] ) {
+			$matches = array_map(
+				static function ( WC_Order $order ): int {
+					return $order->get_id();
+				},
+				$matches
+			);
+		}
+
+		if ( ! empty( $args['paginate'] ) ) {
+			return (object) array(
+				'orders'        => $matches,
+				'total'         => $total,
+				'max_num_pages' => $limit > 0 ? (int) ceil( $total / $limit ) : 1,
+			);
+		}
+
+		return $matches;
+	}
+}
+
+if ( ! class_exists( 'WC_Test_Order_Data_Store' ) ) {
+	/**
+	 * The order data store, as far as searching goes.
+	 */
+	final class WC_Test_Order_Data_Store { // phpcs:ignore
+
+		/**
+		 * Order ids matching a search.
+		 *
+		 * On the order tables this is OrdersTableDataStore::search_orders():
+		 * wc_get_orders() with `s`, and nothing else — so WooCommerce's
+		 * default page size applies — then its own filter. On posts it is a
+		 * direct search of every order's details, with no limit and no
+		 * regard to status or type, then the posts engine's filter.
+		 *
+		 * @param string $term Search term.
+		 *
+		 * @return array<int, int>
+		 */
+		public function search_orders( $term ): array {
+			if ( WC_Test_State::$hpos ) {
+				$ids = wc_get_orders(
+					array(
+						's'      => $term,
+						'return' => 'ids',
+					)
+				);
+
+				return array_map( 'intval', (array) apply_filters( 'woocommerce_cot_shop_order_search_results', $ids, $term ) );
+			}
+
+			$ids = array();
+
+			foreach ( WC_Test_State::$orders as $order ) {
+				if ( wc_test_order_matches( $order, (string) $term, false ) ) {
+					$ids[] = $order->get_id();
+				}
+			}
+
+			return array_map( 'intval', (array) apply_filters( 'woocommerce_shop_order_search_results', $ids, $term, array() ) );
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Data_Store' ) ) {
+	/**
+	 * WooCommerce's data store loader.
+	 */
+	final class WC_Data_Store { // phpcs:ignore
+
+		/**
+		 * Load a data store.
+		 *
+		 * @param string $type Object type.
+		 *
+		 * @return WC_Test_Order_Data_Store
+		 *
+		 * @throws Exception When asked for a store the doubles do not have.
+		 */
+		public static function load( $type ) {
+			if ( 'order' !== $type ) {
+				throw new Exception( 'Invalid data store.' );
+			}
+
+			return new WC_Test_Order_Data_Store();
+		}
 	}
 }
 
@@ -1818,6 +2128,26 @@ if ( ! class_exists( 'WC_Coupon' ) ) {
 				// WooCommerce lowercases every code on the way into the setter.
 				if ( 'code' === $prop ) {
 					$value = wc_format_coupon_code( (string) $value );
+				}
+
+				// Dates go through WC_Data::set_date_prop().
+				if ( 0 === strpos( $prop, 'date_' ) ) {
+					$value = wc_test_date_prop( $value );
+				}
+
+				/*
+				 * WC_Coupon::set_amount() refuses a negative amount, and a
+				 * percentage over a hundred against the type the coupon has
+				 * at that moment. set_discount_type() checks nothing about the
+				 * amount, which is how a coupon can end up holding both.
+				 */
+				if ( 'amount' === $prop ) {
+					$value = wc_format_decimal( $value );
+					$value = is_numeric( $value ) ? $value : '0';
+
+					if ( (float) $value < 0 || ( 'percent' === $this->props['discount_type'] && (float) $value > 100 ) ) {
+						throw new WC_Data_Exception( 'Invalid discount amount.' );
+					}
 				}
 
 				if ( ( $this->props[ $prop ] ?? null ) !== $value ) {

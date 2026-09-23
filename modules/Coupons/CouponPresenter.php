@@ -36,8 +36,6 @@ final class CouponPresenter {
 	 * @return array<string, mixed>
 	 */
 	public function row( \WC_Coupon $coupon ): array {
-		$expires = $coupon->get_date_expires();
-
 		return array(
 			'id'           => $coupon->get_id(),
 			'code'         => (string) $coupon->get_code(),
@@ -46,7 +44,7 @@ final class CouponPresenter {
 			'amount'       => (string) $coupon->get_amount(),
 			'usageCount'   => (int) $coupon->get_usage_count(),
 			'usageLimit'   => (int) $coupon->get_usage_limit(),
-			'expiresOn'    => $expires ? $expires->date( 'Y-m-d' ) : '',
+			'expiresOn'    => CouponExpiry::to_last_day( $coupon->get_date_expires() ),
 			'isExpired'    => $this->is_expired( $coupon ),
 			'isUsedUp'     => $this->is_used_up( $coupon ),
 			'capabilities' => array(
@@ -64,8 +62,6 @@ final class CouponPresenter {
 	 * @return array<string, mixed>
 	 */
 	public function detail( \WC_Coupon $coupon ): array {
-		$expires = $coupon->get_date_expires();
-
 		$detail = array(
 			'id'                   => $coupon->get_id(),
 
@@ -74,7 +70,7 @@ final class CouponPresenter {
 			'description'          => (string) $coupon->get_description(),
 			'discountType'         => (string) $coupon->get_discount_type(),
 			'amount'               => (string) $coupon->get_amount(),
-			'expiresOn'            => $expires ? $expires->date( 'Y-m-d' ) : '',
+			'expiresOn'            => CouponExpiry::to_last_day( $coupon->get_date_expires() ),
 			'freeShipping'         => (bool) $coupon->get_free_shipping(),
 			'individualUse'        => (bool) $coupon->get_individual_use(),
 			'excludeSaleItems'     => (bool) $coupon->get_exclude_sale_items(),
@@ -153,10 +149,12 @@ final class CouponPresenter {
 	}
 
 	/**
-	 * Whether a coupon's expiry date has passed.
+	 * Whether a coupon has stopped working because of its date.
 	 *
-	 * The day is taken in the store's timezone, because a coupon that expires
-	 * on the 3rd runs until the end of the shopkeeper's 3rd.
+	 * The stored moment is compared exactly as checkout compares it, so the
+	 * list and the editor never call a coupon expired that a customer can
+	 * still use, or the other way round. It is the moment the coupon stops,
+	 * not its last day; see CouponExpiry.
 	 *
 	 * @param \WC_Coupon $coupon Coupon.
 	 */
@@ -167,7 +165,7 @@ final class CouponPresenter {
 			return false;
 		}
 
-		return $expires->getTimestamp() < time();
+		return time() > $expires->getTimestamp();
 	}
 
 	/**

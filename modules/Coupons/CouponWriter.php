@@ -235,23 +235,7 @@ final class CouponWriter {
 			}
 		}
 
-		$type = array_key_exists( 'discountType', $fields )
-			? (string) $fields['discountType']
-			: (string) $coupon->get_discount_type();
-
-		if ( array_key_exists( 'amount', $fields ) ) {
-			$amount = trim( (string) $fields['amount'] );
-
-			if ( '' === $amount || ! is_numeric( $amount ) || (float) $amount < 0 ) {
-				$validator->add_error( 'amount', __( 'Please enter the amount to take off, as a number.', 'kanzoo-store-manager' ) );
-			} elseif ( 'percent' === $type && (float) $amount > 100 ) {
-				/*
-				 * WooCommerce stores it and then takes the whole order off.
-				 * A percentage above a hundred is always a typo.
-				 */
-				$validator->add_error( 'amount', __( 'A percentage cannot be more than 100.', 'kanzoo-store-manager' ) );
-			}
-		}
+		$this->validate_amount( $validator, $coupon, $fields );
 
 		foreach ( array( 'minimumAmount', 'maximumAmount' ) as $key ) {
 			if ( array_key_exists( $key, $fields ) && ! Validator::is_price( $fields[ $key ] ) ) {
@@ -259,8 +243,9 @@ final class CouponWriter {
 			}
 		}
 
-		$minimum = array_key_exists( 'minimumAmount', $fields ) ? (string) $fields['minimumAmount'] : (string) $coupon->get_minimum_amount();
-		$maximum = array_key_exists( 'maximumAmount', $fields ) ? (string) $fields['maximumAmount'] : (string) $coupon->get_maximum_amount();
+		// Read as they will be stored, so 10,5 compares as ten and a half.
+		$minimum = array_key_exists( 'minimumAmount', $fields ) ? Validator::to_price( $fields['minimumAmount'] ) : (string) $coupon->get_minimum_amount();
+		$maximum = array_key_exists( 'maximumAmount', $fields ) ? Validator::to_price( $fields['maximumAmount'] ) : (string) $coupon->get_maximum_amount();
 
 		if ( '' !== $minimum && '' !== $maximum && is_numeric( $minimum ) && is_numeric( $maximum ) && (float) $minimum > (float) $maximum ) {
 			$validator->add_error( 'maximumAmount', __( 'The largest order this applies to cannot be smaller than the smallest.', 'kanzoo-store-manager' ) );
@@ -286,8 +271,57 @@ final class CouponWriter {
 			}
 		}
 
-		$this->validate_lists( $validator, $fields );
+		$this->validate_lists( $validator, $coupon, $fields );
 		$this->validate_emails( $validator, $fields );
+	}
+
+	/**
+	 * Check the amount, and the kind of discount and amount together.
+	 *
+	 * The amount is read the way the spend limits are, through the store's
+	 * own decimal separator, so 10,5 is ten and a half on a store that writes
+	 * prices that way.
+	 *
+	 * The percentage ceiling applies to the pair the coupon will end up with,
+	 * not only to what was sent. The editor sends only what changed, so
+	 * switching a 150 off coupon to a percentage sends the kind and not the
+	 * amount. WooCommerce takes that without complaint and then, the next time
+	 * it loads the coupon, refuses the amount and quietly uses nought: the
+	 * coupon becomes 0% off everywhere, checkout included. The error goes on
+	 * the amount either way, because that is the number that has to change.
+	 *
+	 * @param Validator            $validator Error collector.
+	 * @param \WC_Coupon           $coupon    Coupon being written.
+	 * @param array<string, mixed> $fields    Managed fields.
+	 */
+	private function validate_amount( Validator $validator, \WC_Coupon $coupon, array $fields ): void {
+		$sent_amount = array_key_exists( 'amount', $fields );
+
+		if ( $sent_amount ) {
+			$amount = trim( (string) $fields['amount'] );
+
+			if ( '' === $amount || ! Validator::is_price( $amount ) ) {
+				$validator->add_error( 'amount', __( 'Please enter the amount to take off, as a number.', 'kanzoo-store-manager' ) );
+
+				return;
+			}
+		}
+
+		if ( ! $sent_amount && ! array_key_exists( 'discountType', $fields ) ) {
+			return;
+		}
+
+		$type   = array_key_exists( 'discountType', $fields ) ? (string) $fields['discountType'] : (string) $coupon->get_discount_type();
+		$amount = $sent_amount ? Validator::to_price( $fields['amount'] ) : (string) $coupon->get_amount();
+
+		if ( 'percent' === $type && (float) $amount > 100 ) {
+			/*
+			 * WooCommerce would take the whole order off, or, reached by
+			 * changing the kind alone, read the amount back as nought. A
+			 * percentage above a hundred is always a mistake.
+			 */
+			$validator->add_error( 'amount', __( 'A percentage cannot be more than 100.', 'kanzoo-store-manager' ) );
+		}
 	}
 
 	/**
@@ -336,11 +370,27 @@ final class CouponWriter {
 	/**
 	 * Check the product and category restriction lists.
 	 *
+	 * Every entry has to be what the list says it holds: a product or one of
+	 * its variations, or a product category. Without that a crafted request
+	 * could name a page, an order or a tag, and the coupon would quietly stop
+	 * applying to anything. Entries the coupon already has are left alone,
+	 * even when what they name has since been deleted: the editor still shows
+	 * those, and refusing them would refuse every later change to the list
+	 * over something the person did not do.
+	 *
 	 * @param Validator            $validator Error collector.
+	 * @param \WC_Coupon           $coupon    Coupon being written.
 	 * @param array<string, mixed> $fields    Managed fields.
 	 */
-	private function validate_lists( Validator $validator, array $fields ): void {
-		foreach ( array( 'products', 'excludedProducts', 'categories', 'excludedCategories' ) as $key ) {
+	private function validate_lists( Validator $validator, \WC_Coupon $coupon, array $fields ): void {
+		$lists = array(
+			'products'           => array( (array) $coupon->get_product_ids(), __( 'One of these is not a product in your store. Please choose from the list.', 'kanzoo-store-manager' ) ),
+			'excludedProducts'   => array( (array) $coupon->get_excluded_product_ids(), __( 'One of these is not a product in your store. Please choose from the list.', 'kanzoo-store-manager' ) ),
+			'categories'         => array( (array) $coupon->get_product_categories(), __( 'One of these is not a product category in your store. Please choose from the list.', 'kanzoo-store-manager' ) ),
+			'excludedCategories' => array( (array) $coupon->get_excluded_product_categories(), __( 'One of these is not a product category in your store. Please choose from the list.', 'kanzoo-store-manager' ) ),
+		);
+
+		foreach ( $lists as $key => $list ) {
 			if ( ! array_key_exists( $key, $fields ) ) {
 				continue;
 			}
@@ -361,6 +411,25 @@ final class CouponWriter {
 						number_format_i18n( self::MAX_LIST )
 					)
 				);
+
+				continue;
+			}
+
+			$stored = array_map( 'intval', $list[0] );
+			$is_new = static function ( int $id ) use ( $stored ): bool {
+				return ! in_array( $id, $stored, true );
+			};
+
+			foreach ( array_filter( Validator::to_ids( $fields[ $key ], self::MAX_LIST ), $is_new ) as $id ) {
+				$valid = in_array( $key, array( 'products', 'excludedProducts' ), true )
+					? in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true )
+					: get_term( $id, 'product_cat' ) instanceof \WP_Term;
+
+				if ( ! $valid ) {
+					$validator->add_error( $key, $list[1] );
+
+					break;
+				}
 			}
 		}
 	}
@@ -449,7 +518,8 @@ final class CouponWriter {
 		if ( array_key_exists( 'expiresOn', $fields ) ) {
 			$expires = trim( (string) $fields['expiresOn'] );
 
-			$coupon->set_date_expires( '' === $expires ? null : $expires );
+			// The last day it works, stored as the moment it stops.
+			$coupon->set_date_expires( '' === $expires ? null : CouponExpiry::to_stored( $expires ) );
 		}
 
 		foreach ( array(

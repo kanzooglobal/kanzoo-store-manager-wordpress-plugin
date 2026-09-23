@@ -51,14 +51,23 @@ if ( ! function_exists( '_n' ) ) {
 
 if ( ! function_exists( 'apply_filters' ) ) {
 	/**
-	 * Stub filter application: returns the value unchanged.
+	 * Stub filter application.
 	 *
-	 * @param string $hook  Hook name.
-	 * @param mixed  $value Value.
+	 * Returns the value unchanged unless a test hooked something on through
+	 * `$GLOBALS['kzsm_test_filters'][ $hook ]`, in which case each callback
+	 * runs in turn with the extra arguments, as WordPress passes them.
+	 *
+	 * @param string $hook    Hook name.
+	 * @param mixed  $value   Value.
+	 * @param mixed  ...$args Extra arguments.
 	 *
 	 * @return mixed
 	 */
-	function apply_filters( string $hook, $value ) { // phpcs:ignore
+	function apply_filters( string $hook, $value, ...$args ) { // phpcs:ignore
+		foreach ( $GLOBALS['kzsm_test_filters'][ $hook ] ?? array() as $callback ) {
+			$value = $callback( $value, ...$args );
+		}
+
 		return $value;
 	}
 }
@@ -174,6 +183,94 @@ if ( ! function_exists( 'current_user_can' ) ) {
 		}
 
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
+	}
+}
+
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+	/**
+	 * Stub sign-in state. Signed in unless a test says otherwise.
+	 */
+	function is_user_logged_in(): bool {
+		return (bool) ( $GLOBALS['kzsm_test_logged_in'] ?? true );
+	}
+}
+
+if ( ! function_exists( 'home_url' ) ) {
+	/**
+	 * Stub site address.
+	 *
+	 * @param string $path Path on the site.
+	 */
+	function home_url( string $path = '' ): string {
+		return 'https://shop.test/' . ltrim( $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'trailingslashit' ) ) {
+	/**
+	 * Exactly one trailing slash.
+	 *
+	 * @param string $value Value.
+	 */
+	function trailingslashit( string $value ): string {
+		return rtrim( $value, '/\\' ) . '/';
+	}
+}
+
+if ( ! function_exists( 'user_trailingslashit' ) ) {
+	/**
+	 * A trailing slash, as a permalink structure ending in one gives.
+	 *
+	 * @param string $value Value.
+	 */
+	function user_trailingslashit( string $value ): string {
+		return trailingslashit( $value );
+	}
+}
+
+if ( ! function_exists( 'wp_doing_ajax' ) ) {
+	/**
+	 * Stub AJAX state. Tests set it through the global below.
+	 */
+	function wp_doing_ajax(): bool {
+		return (bool) ( $GLOBALS['kzsm_test_doing_ajax'] ?? false );
+	}
+}
+
+if ( ! function_exists( 'wp_doing_cron' ) ) {
+	/**
+	 * Stub cron state.
+	 */
+	function wp_doing_cron(): bool {
+		return false;
+	}
+}
+
+if ( ! function_exists( 'nocache_headers' ) ) {
+	/**
+	 * Stub cache headers. Nothing to send outside a request.
+	 */
+	function nocache_headers(): void {}
+}
+
+if ( ! class_exists( 'KZSM_Test_Redirect' ) ) {
+	/**
+	 * Thrown by the redirect stub, so a test sees where a redirect went and
+	 * the `exit` after it is never reached.
+	 */
+	final class KZSM_Test_Redirect extends RuntimeException {} // phpcs:ignore
+}
+
+if ( ! function_exists( 'wp_safe_redirect' ) ) {
+	/**
+	 * Stub redirect: stops the code under test and reports the address.
+	 *
+	 * @param string $location Address.
+	 *
+	 * @throws KZSM_Test_Redirect Always.
+	 */
+	function wp_safe_redirect( string $location ): void {
+		throw new KZSM_Test_Redirect( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 }
 
@@ -460,6 +557,7 @@ if ( is_readable( $kzsm_composer ) ) {
 
 require_once __DIR__ . '/doubles/woocommerce.php';
 require_once __DIR__ . '/doubles/database.php';
+require_once __DIR__ . '/doubles/woocommerce-utilities.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
 require_once __DIR__ . '/doubles/wc-reports.php';

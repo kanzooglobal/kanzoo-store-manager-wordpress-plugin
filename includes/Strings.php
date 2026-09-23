@@ -454,6 +454,7 @@ final class Strings {
 			'chooseNewStatus'             => __( 'Choose a status…', 'kanzoo-store-manager' ),
 			'updateStatus'                => __( 'Update status', 'kanzoo-store-manager' ),
 			'orderUpdated'                => __( 'Order updated.', 'kanzoo-store-manager' ),
+			'orderConflictTitle'          => __( 'Someone else changed this order', 'kanzoo-store-manager' ),
 			'statusConsequenceNone'       => __( 'Choose a status to see what it will do.', 'kanzoo-store-manager' ),
 			'statusMayEmail'              => __( 'The customer may be emailed about this.', 'kanzoo-store-manager' ),
 			'statusReducesStock'          => __( 'Stock for the items on this order will be taken off your shelves, if it has not been already.', 'kanzoo-store-manager' ),
@@ -508,6 +509,7 @@ final class Strings {
 			'couponRemoved'               => __( 'Coupon removed.', 'kanzoo-store-manager' ),
 			'couponCreated'               => __( 'Coupon created.', 'kanzoo-store-manager' ),
 			'couponSaved'                 => __( 'Coupon saved.', 'kanzoo-store-manager' ),
+			'couponConflictTitle'         => __( 'Someone else changed this coupon', 'kanzoo-store-manager' ),
 
 			// The coupon editor.
 			'couponBasics'                => __( 'The coupon', 'kanzoo-store-manager' ),
@@ -671,10 +673,12 @@ final class Strings {
 			'statNetSalesHint'            => __( 'After discounts and refunds, before tax and delivery', 'kanzoo-store-manager' ),
 			'statOrdersPlaced'            => __( 'Orders', 'kanzoo-store-manager' ),
 			'statOrdersPlacedHint'        => __( 'Orders placed in this period', 'kanzoo-store-manager' ),
+			'statOrdersPaidHint'          => __( 'Orders paid for in this period', 'kanzoo-store-manager' ),
+			'statOrdersCompletedHint'     => __( 'Orders completed in this period', 'kanzoo-store-manager' ),
 			'statAverageOrder'            => __( 'Average order', 'kanzoo-store-manager' ),
 			'statAverageOrderHint'        => __( 'What an order came to on average, before any refunds', 'kanzoo-store-manager' ),
 			'statItemsSold'               => __( 'Items sold', 'kanzoo-store-manager' ),
-			'statItemsSoldHint'           => __( 'Items across all of those orders', 'kanzoo-store-manager' ),
+			'statItemsSoldHint'           => __( 'Items in those orders, less any refunded in this period', 'kanzoo-store-manager' ),
 			/* translators: %s: the same figure for the period before. */
 			'comparedWith'                => __( 'was %s', 'kanzoo-store-manager' ),
 			'previousWasNothing'          => __( 'nothing in the period before', 'kanzoo-store-manager' ),
@@ -688,7 +692,7 @@ final class Strings {
 			'columnFigure'                => __( 'Figure', 'kanzoo-store-manager' ),
 			'columnAmount'                => __( 'Amount', 'kanzoo-store-manager' ),
 			'howThisIsWorkedOut'          => __( 'How this is worked out', 'kanzoo-store-manager' ),
-			'lineGrossSales'              => __( 'Before discounts', 'kanzoo-store-manager' ),
+			'lineGrossSales'              => __( 'Before discounts and refunds', 'kanzoo-store-manager' ),
 			'lineDiscounts'               => __( 'Discounts', 'kanzoo-store-manager' ),
 			'lineRefunds'                 => __( 'Refunds', 'kanzoo-store-manager' ),
 			'lineNetSales'                => __( 'Sales', 'kanzoo-store-manager' ),

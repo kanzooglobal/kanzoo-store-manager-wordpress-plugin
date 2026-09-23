@@ -340,6 +340,25 @@ const pass = (m) => results.push(['ok  ', m]);
   const stillDirty = await page.textContent('.kzsm-savebar__state');
   stillDirty.includes('Unsaved changes') ? pass('the refused edit is still held, not discarded') : fail('after conflict: ' + JSON.stringify(stillDirty));
 
+  // Not every refusal of this kind is somebody else's edit. A product whose
+  // kind is looked after by a plugin that is not running is refused the same
+  // way, and telling the person to reload would not help.
+  await page.route('**/v1/products/101', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'kzsm_product_type_unavailable', message: 'Another part of your store looks after this product, and it is not available at the moment. Please try again shortly.', data: { status: 409 } }),
+    });
+  });
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/101');
+
+  const unavailable = await page.$$eval('.kzsm-alert--warning', (n) => n.map((x) => x.textContent).join(' '));
+  unavailable.includes('Another part of your store looks after this product') && !unavailable.includes('changed somewhere else') && !unavailable.includes('Someone else')
+    ? pass('a refusal that is not a conflict shows its own reason') : fail('the alert said ' + JSON.stringify(unavailable));
+
   // ---- Custom fields ----
   // An administrator approved these, so the editor renders them from the
   // schema the server sent and reports values back under the same keys.

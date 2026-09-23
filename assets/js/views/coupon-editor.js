@@ -533,7 +533,7 @@ export default {
 				if ( error instanceof ApiError && error.status === 409 ) {
 					replaceChildren(
 						conflictSlot,
-						alert( { tone: 'warning', title: strings.conflictTitle, text: error.message } )
+						alert( { tone: 'warning', title: strings.couponConflictTitle, text: error.message } )
 					);
 
 					return;

@@ -150,6 +150,69 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('a save carries only what changed, with its version')
     : fail('save body was ' + JSON.stringify(saveBody));
 
+  // ---- The kind and the amount are checked as a pair ----
+  const fieldError = (selector) => page.evaluate((sel) => {
+    const control = document.querySelector(sel);
+    const wrapper = control && control.closest('.kzsm-field');
+    const error = wrapper && wrapper.querySelector('.kzsm-error');
+    return error && !error.hidden ? error.textContent.trim() : '';
+  }, selector);
+
+  // 150 off is a fine fixed amount.
+  await page.fill('#kzsm-amount', '150');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  // Switching to a percentage sends only the kind, because the amount has not
+  // changed; the 150 already there is still too much for a percentage.
+  let kindBody = null;
+  await page.route('**/v1/coupons/7001', async (route) => {
+    if (route.request().method() === 'PATCH') kindBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+  await page.selectOption('#kzsm-discountType', 'percent');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/coupons/7001');
+
+  const kindError = await fieldError('#kzsm-amount');
+  kindBody && kindBody.discountType === 'percent' && !('amount' in kindBody) && kindError.includes('more than 100')
+    ? pass('switching to a percentage checks the amount already there')
+    : fail('body was ' + JSON.stringify(kindBody) + ', amount error ' + JSON.stringify(kindError));
+
+  // A decimal comma is read the way the store writes prices.
+  await page.fill('#kzsm-amount', '7,5');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  const commaError = await fieldError('#kzsm-amount');
+  const storedAmount = await page.evaluate(async () => {
+    const response = await fetch('/wp-json/kanzoo-store-manager/v1/coupons/7001', { headers: { 'X-WP-Nonce': 'test-nonce' } });
+    return ((await response.json()).data || {}).amount;
+  });
+  commaError === '' && storedAmount === '7.5'
+    ? pass('an amount with a decimal comma is accepted as that number')
+    : fail('amount error ' + JSON.stringify(commaError) + ', stored ' + JSON.stringify(storedAmount));
+
+  // ---- A coupon changed elsewhere says so, about a coupon ----
+  await page.route('**/v1/coupons/7001', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'kzsm_coupon_conflict', message: 'This coupon changed while you were editing it. Reload to see the current values.', data: { status: 409 } }),
+    });
+  });
+  await page.fill('#kzsm-usageLimit', '30');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/coupons/7001');
+
+  const couponConflict = await page.textContent('.kzsm-alert--warning').catch(() => '');
+  couponConflict.includes('Someone else changed this coupon') && !couponConflict.includes('product')
+    ? pass('a coupon changed elsewhere is called a coupon')
+    : fail('conflict alert was ' + JSON.stringify(couponConflict));
+
   // ---- A used-up coupon explains itself ----
   await page.goto(BASE + '/manage/coupons/7003/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-code', { timeout: 6000 });
