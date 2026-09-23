@@ -2,9 +2,11 @@
  * Element construction helpers.
  *
  * Every node in the portal is built here, through `createElement` and
- * `textContent`. There is no `innerHTML` anywhere in the application, which is
- * what makes a product name, a customer name or a custom field value
- * structurally unable to become markup, whatever it contains.
+ * `textContent`, which is what makes a product name, a customer name or a
+ * custom field value structurally unable to become markup, whatever it
+ * contains. The one exception is the description editor in `ui/richtext.js`,
+ * whose job is formatted markup: it parses stored content in an inert document,
+ * checks every element and attribute, and only then hands it to the page.
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

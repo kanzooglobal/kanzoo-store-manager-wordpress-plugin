@@ -427,9 +427,10 @@ final class FieldValues {
 	/**
 	 * Turn a stored value into what the editor shows.
 	 *
-	 * Image fields are the only ones that need it: an id alone cannot be
-	 * rendered, so the record travels alongside it under `<key>__image`, the
-	 * same separation the product's own photographs use.
+	 * Photo and file fields keep only ids here: an id alone cannot be
+	 * rendered, so the records travel alongside the values in
+	 * `customFieldMedia` (see media_for()), the same separation the product's
+	 * own photographs use.
 	 *
 	 * @param FieldDefinition $definition Field definition.
 	 * @param mixed           $value      Stored value.

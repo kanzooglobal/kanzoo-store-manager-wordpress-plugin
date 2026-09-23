@@ -44,8 +44,8 @@ something else leaves every ACF value exactly as it was, byte for byte.
 | Wysiwyg Editor | The portal's formatting editor, or a plain box for content it cannot hold unchanged | Markup, through `wp_kses_post` | Required, instructions |
 | Select | Drop-down | The chosen value | Required, choices, "select multiple values" (becomes a checklist) |
 | Checkbox | Checklist | A list of chosen values | Required, choices |
-| Radio Button | Choice buttons | The chosen value | Required, choices |
-| Button Group | Choice buttons | The chosen value | Required, choices |
+| Radio Button | Drop-down | The chosen value | Required, choices |
+| Button Group | Drop-down | The chosen value | Required, choices |
 | True / False | Switch | 1 or 0 | Required |
 | Date Picker | Date box | `Ymd`, as ACF stores it (20260923) | Required |
 | Date Time Picker | Date and time box | `Y-m-d H:i:s`, as ACF stores it | Required |
@@ -67,8 +67,9 @@ Notes on the table:
   save.
 - **Dates.** ACF stores a date picker's value as `Ymd` whatever its display
   format. The portal converts it for the date box and back again. A value that
-  is already `Y-m-d` (as version 1.1 stored it) is shown correctly and
-  converted on its next save.
+  is already `Y-m-d`, as version 1.1 stored dates it edited, is shown
+  correctly, and stored as ACF expects the next time that date is changed.
+  Fields are only written when they change, so it stays as it is until then.
 - **Photos.** Removing a photo from an image field clears the field. A photo in
   a gallery that is no longer in the media library is shown as missing rather
   than silently dropped; the gallery cannot be saved until it is removed.

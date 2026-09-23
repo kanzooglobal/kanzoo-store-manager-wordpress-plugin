@@ -1688,7 +1688,7 @@ function filterProducts(query) {
 
       // Mirrors ProductExport: a variation's code is recognised as one.
       if (!product && Object.values(variations).some(list => list.some(v => v.sku === sku))) {
-        entry.problem = "That code belongs to one option of a product. Change its stock on the Stock screen or the product's variations.";
+        entry.problem = "That code belongs to one option of a product. Change its stock on the Inventory screen or the product's variations.";
         problems += 1;
         out.push(entry);
         return;

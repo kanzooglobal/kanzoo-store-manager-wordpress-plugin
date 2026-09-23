@@ -67,7 +67,7 @@ final class ProductImportTest extends TestCase {
 			)
 		)['rows'][0];
 
-		$this->assertSame( 'That code belongs to one option of a product. Change its stock on the Stock screen or the product\'s variations.', $row['problem'] );
+		$this->assertSame( 'That code belongs to one option of a product. Change its stock on the Inventory screen or the product\'s variations.', $row['problem'] );
 	}
 
 	/**

@@ -255,7 +255,7 @@ final class ProductExport {
 			 * and where its stock is changed, rather than that nothing has it.
 			 */
 			if ( $product instanceof \WC_Product_Variation ) {
-				$entry['problem'] = __( 'That code belongs to one option of a product. Change its stock on the Stock screen or the product\'s variations.', 'kanzoo-store-manager' );
+				$entry['problem'] = __( 'That code belongs to one option of a product. Change its stock on the Inventory screen or the product\'s variations.', 'kanzoo-store-manager' );
 				$out[]            = $entry;
 				++$problems;
 
