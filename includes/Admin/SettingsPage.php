@@ -683,10 +683,7 @@ final class SettingsPage {
 		);
 
 		if ( isset( $available['acf'] ) ) {
-			printf(
-				'<p class="description" style="max-width:46em;">%s</p>',
-				esc_html__( 'Advanced Custom Fields was found. Its field groups attached to products appear in the portal automatically, so they do not need a row here.', 'kanzoo-store-manager' )
-			);
+			$this->render_acf_summary();
 		}
 
 		echo '<table class="widefat striped" style="max-width:60em;margin-top:1em;"><thead><tr>';
@@ -718,6 +715,77 @@ final class SettingsPage {
 				)
 			)
 		);
+	}
+
+	/**
+	 * What the portal will do with this site's ACF fields.
+	 *
+	 * ACF fields need no configuration here — the integration reads the field
+	 * groups and writes through ACF. That is convenient and completely
+	 * invisible, which is the problem: somebody setting the portal up has no
+	 * way to tell whether their thirty carefully built fields are about to
+	 * appear or silently not. So this says, field by field, what will happen,
+	 * and names the reason when the answer is no.
+	 */
+	private function render_acf_summary(): void {
+		$report = ( new SiteInspector() )->acf_groups();
+		$groups = (array) ( $report['groups'] ?? array() );
+
+		printf( '<h3 style="margin-top:1.5em;">%s</h3>', esc_html__( 'Fields from Advanced Custom Fields', 'kanzoo-store-manager' ) );
+
+		if ( array() === $groups ) {
+			printf(
+				'<p class="description" style="max-width:46em;">%s</p>',
+				esc_html__( 'Advanced Custom Fields is active, but none of its field groups are attached to products or variations. Attach a group to the Product post type in ACF and its fields will appear in the portal automatically.', 'kanzoo-store-manager' )
+			);
+
+			return;
+		}
+
+		printf(
+			'<p class="description" style="max-width:46em;">%s</p>',
+			esc_html__( 'These appear in the product editor automatically and need no row in the table above. Each group becomes a section, named after the group.', 'kanzoo-store-manager' )
+		);
+
+		foreach ( $groups as $group ) {
+			$fields  = (array) ( $group['fields'] ?? array() );
+			$offered = (int) ( $group['offered'] ?? 0 );
+
+			printf(
+				'<h4 style="margin-bottom:0.25em;">%s <span style="font-weight:400;color:#646970;">— %s</span></h4>',
+				esc_html( (string) ( $group['title'] ?? '' ) ),
+				esc_html(
+					sprintf(
+						/* translators: 1: number of fields shown, 2: total number of fields. */
+						_n( '%1$s of %2$s field appears in the portal', '%1$s of %2$s fields appear in the portal', count( $fields ), 'kanzoo-store-manager' ),
+						number_format_i18n( $offered ),
+						number_format_i18n( count( $fields ) )
+					)
+				)
+			);
+
+			echo '<table class="widefat striped" style="max-width:60em;margin-bottom:1.5em;"><thead><tr>';
+			printf( '<th scope="col">%s</th>', esc_html__( 'Field', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col">%s</th>', esc_html__( 'Kind', 'kanzoo-store-manager' ) );
+			printf( '<th scope="col">%s</th>', esc_html__( 'In the portal', 'kanzoo-store-manager' ) );
+			echo '</tr></thead><tbody>';
+
+			foreach ( $fields as $field ) {
+				$supported = ! empty( $field['supported'] );
+
+				printf(
+					'<tr><td><strong>%s</strong><br><span class="description code">%s</span></td><td>%s</td><td>%s</td></tr>',
+					esc_html( (string) ( $field['label'] ?? '' ) ),
+					esc_html( (string) ( $field['name'] ?? '' ) ),
+					esc_html( (string) ( $field['type'] ?? '' ) ),
+					$supported
+						? '<span style="color:#008a20;">' . esc_html__( 'Yes, editable', 'kanzoo-store-manager' ) . '</span>'
+						: '<span style="color:#996800;">' . esc_html__( 'No — this kind of field holds a structure the portal cannot show without risking the data in it. It is left untouched and stays editable in the WordPress admin.', 'kanzoo-store-manager' ) . '</span>'
+				);
+			}
+
+			echo '</tbody></table>';
+		}
 	}
 
 	/**

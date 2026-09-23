@@ -326,6 +326,7 @@ if ( is_readable( $kzsm_composer ) ) {
 }
 
 require_once __DIR__ . '/doubles/woocommerce.php';
+require_once __DIR__ . '/doubles/acf.php';
 
 require_once dirname( __DIR__ ) . '/includes/Autoloader.php';
 

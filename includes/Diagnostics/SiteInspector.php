@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Diagnostics;
 
 use Kanzoo\StoreManager\Capabilities;
 use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Fields\ReservedKeys;
 use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Requirements;
@@ -314,9 +315,17 @@ final class SiteInspector {
 	/**
 	 * ACF field groups bound to products or variations, with their fields.
 	 *
-	 * Read through ACF's own API. Field keys are recorded because ACF must be
-	 * written by key, not by name: writing by name loses ACF's field reference
-	 * meta and breaks the site's frontend rendering of that field.
+	 * Which groups apply is decided by ACF itself, with the same call the
+	 * portal's provider makes, rather than by reading location rules here. ACF
+	 * has a dozen ways to target a product — the post type, a category, a
+	 * product type, a template, a single product by id — and a rule reader that
+	 * knows three of them reports a store's groups as absent while the portal
+	 * shows their fields perfectly well. Asking ACF cannot disagree with asking
+	 * ACF.
+	 *
+	 * Field keys are recorded because ACF must be written by key, not by name:
+	 * writing by name loses ACF's field reference meta and breaks the site's
+	 * own rendering of that field.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -329,43 +338,58 @@ final class SiteInspector {
 		}
 
 		$groups = array();
+		$seen   = array();
 
-		foreach ( (array) acf_get_field_groups() as $group ) {
-			if ( ! is_array( $group ) ) {
-				continue;
-			}
+		$scopes = array(
+			FieldDefinition::SCOPE_PRODUCT   => 'product',
+			FieldDefinition::SCOPE_VARIATION => 'product_variation',
+		);
 
-			$scope = $this->acf_group_scope( $group );
-
-			if ( '' === $scope ) {
-				continue;
-			}
-
-			$fields = array();
-
-			foreach ( (array) acf_get_fields( $group ) as $field ) {
-				if ( ! is_array( $field ) ) {
+		foreach ( $scopes as $scope => $post_type ) {
+			foreach ( (array) acf_get_field_groups( array( 'post_type' => $post_type ) ) as $group ) {
+				if ( ! is_array( $group ) ) {
 					continue;
 				}
 
-				$fields[] = array(
-					'key'         => (string) ( $field['key'] ?? '' ),
-					'name'        => (string) ( $field['name'] ?? '' ),
-					'label'       => (string) ( $field['label'] ?? '' ),
-					'type'        => (string) ( $field['type'] ?? '' ),
-					'required'    => ! empty( $field['required'] ),
-					'hasChoices'  => ! empty( $field['choices'] ),
-					'conditional' => ! empty( $field['conditional_logic'] ),
-					'supported'   => $this->acf_type_is_supported( (string) ( $field['type'] ?? '' ) ),
+				$key = (string) ( $group['key'] ?? '' );
+
+				if ( '' === $key || isset( $seen[ $key ] ) ) {
+					continue;
+				}
+
+				$seen[ $key ] = true;
+				$fields       = array();
+				$offered      = 0;
+
+				foreach ( (array) acf_get_fields( $group ) as $field ) {
+					if ( ! is_array( $field ) ) {
+						continue;
+					}
+
+					$type      = (string) ( $field['type'] ?? '' );
+					$supported = $this->acf_type_is_supported( $type );
+					$offered  += $supported ? 1 : 0;
+
+					$fields[] = array(
+						'key'         => (string) ( $field['key'] ?? '' ),
+						'name'        => (string) ( $field['name'] ?? '' ),
+						'label'       => (string) ( $field['label'] ?? '' ),
+						'type'        => $type,
+						'required'    => ! empty( $field['required'] ),
+						'hasChoices'  => ! empty( $field['choices'] ),
+						'conditional' => ! empty( $field['conditional_logic'] ),
+						'supported'   => $supported,
+					);
+				}
+
+				$groups[] = array(
+					'key'     => $key,
+					'title'   => (string) ( $group['title'] ?? '' ),
+					'scope'   => $scope,
+					'fields'  => $fields,
+					'offered' => $offered,
 				);
 			}
-
-			$groups[] = array(
-				'key'    => (string) ( $group['key'] ?? '' ),
-				'title'  => (string) ( $group['title'] ?? '' ),
-				'scope'  => $scope,
-				'fields' => $fields,
-			);
 		}
 
 		return array(
@@ -375,72 +399,19 @@ final class SiteInspector {
 	}
 
 	/**
-	 * Whether an ACF group targets products, variations, or neither.
-	 *
-	 * @param array<string, mixed> $group ACF field group.
-	 */
-	private function acf_group_scope( array $group ): string {
-		$location = $group['location'] ?? array();
-
-		if ( ! is_array( $location ) ) {
-			return '';
-		}
-
-		$scope = '';
-
-		foreach ( $location as $rule_group ) {
-			foreach ( (array) $rule_group as $rule ) {
-				if ( ! is_array( $rule ) ) {
-					continue;
-				}
-
-				$param = (string) ( $rule['param'] ?? '' );
-				$value = (string) ( $rule['value'] ?? '' );
-
-				if ( 'post_type' === $param && 'product' === $value ) {
-					$scope = FieldDefinition::SCOPE_PRODUCT;
-				}
-
-				if ( 'post_type' === $param && 'product_variation' === $value ) {
-					return FieldDefinition::SCOPE_VARIATION;
-				}
-
-				if ( 'product_cat' === $param || 'product_type' === $param ) {
-					$scope = FieldDefinition::SCOPE_PRODUCT;
-				}
-			}
-		}
-
-		return $scope;
-	}
-
-	/**
 	 * Whether the portal's editor can render an ACF field type today.
+	 *
+	 * Asks the provider rather than keeping a list. This screen exists to tell
+	 * whoever configures the portal which of their ACF fields will appear in
+	 * it, and it used to answer from its own copy of that list. The two drifted:
+	 * a button group was editable in the portal while this screen reported it as
+	 * unsupported. A diagnostic that disagrees with the code is worse than no
+	 * diagnostic, because somebody believes it and stops looking.
 	 *
 	 * @param string $type ACF field type.
 	 */
 	private function acf_type_is_supported( string $type ): bool {
-		$map = array(
-			'text',
-			'textarea',
-			'number',
-			'email',
-			'url',
-			'select',
-			'checkbox',
-			'radio',
-			'true_false',
-			'date_picker',
-			'date_time_picker',
-			'image',
-			'gallery',
-			'file',
-			'wysiwyg',
-			'range',
-			'password',
-		);
-
-		return in_array( $type, $map, true );
+		return AcfFieldProvider::supports_acf_type( $type );
 	}
 
 	/**

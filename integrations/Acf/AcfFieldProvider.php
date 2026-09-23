@@ -56,10 +56,51 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 		'true_false'       => 'toggle',
 		'date_picker'      => 'date',
 		'date_time_picker' => 'datetime',
+		'time_picker'      => 'text',
+		'color_picker'     => 'text',
+		'oembed'           => 'url',
 		'image'            => 'image',
 		'gallery'          => 'gallery',
 		'file'             => 'file',
 	);
+
+	/**
+	 * ACF types whose value is a list, whatever the control usually is.
+	 *
+	 * ACF turns a single-value control into a multi-value one with a setting
+	 * rather than a different type, and stores the result as an array. The
+	 * portal has to follow, or it renders a single control over a list and the
+	 * first save writes one value over all of them.
+	 *
+	 * @var array<string, string>
+	 */
+	private const MULTIPLE_MAP = array(
+		'select' => 'multiselect',
+	);
+
+	/**
+	 * Every ACF field type this provider can offer.
+	 *
+	 * Public because the administrator settings screen tells whoever configures
+	 * the portal which of their ACF fields will appear in it, and that answer
+	 * has to come from here. It used to be a second hand-maintained list, and
+	 * the two drifted: a button group worked in the portal while the screen
+	 * said it did not.
+	 *
+	 * @return array<int, string>
+	 */
+	public static function supported_acf_types(): array {
+		return array_keys( self::TYPE_MAP );
+	}
+
+	/**
+	 * Whether the portal's editor can offer an ACF field type today.
+	 *
+	 * @param string $type ACF field type.
+	 */
+	public static function supports_acf_type( string $type ): bool {
+		return isset( self::TYPE_MAP[ $type ] );
+	}
 
 	/**
 	 * {@inheritDoc}
@@ -223,6 +264,15 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 			return null;
 		}
 
+		/*
+		 * `multiple` turns a select into a list without changing its type, and
+		 * ACF then stores an array. Reading that setting is the difference
+		 * between showing every choice the store made and overwriting all of
+		 * them with one the first time somebody presses Save.
+		 */
+		$is_multiple = ! empty( $acf_field['multiple'] ) && isset( self::MULTIPLE_MAP[ $acf_type ] );
+		$type        = $is_multiple ? self::MULTIPLE_MAP[ $acf_type ] : self::TYPE_MAP[ $acf_type ];
+
 		$name = (string) ( $acf_field['name'] ?? '' );
 		$key  = (string) ( $acf_field['key'] ?? '' );
 
@@ -235,7 +285,7 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 				'key'         => $name,
 				'provider'    => $this->id(),
 				'label'       => (string) ( $acf_field['label'] ?? $name ),
-				'type'        => self::TYPE_MAP[ $acf_type ],
+				'type'        => $type,
 				'section'     => 'acf_' . $group_key,
 				'scope'       => $scope,
 				'description' => (string) ( $acf_field['instructions'] ?? '' ),
@@ -248,9 +298,10 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 				'validation'  => $this->rules( $acf_field, $acf_type ),
 				// Written back through ACF by its own key, never by name.
 				'storage'     => array(
-					'key'   => $key,
-					'group' => $group_key,
-					'title' => $group_title,
+					'key'     => $key,
+					'group'   => $group_key,
+					'title'   => $group_title,
+					'acfType' => $acf_type,
 				),
 			)
 		);
