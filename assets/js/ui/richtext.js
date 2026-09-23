@@ -43,6 +43,32 @@ const KEEPABLE_ATTRIBUTES = {
 };
 
 /**
+ * Link addresses a description may carry into the editor.
+ *
+ * Anything with a scheme outside these — `javascript:`, `data:`, `vbscript:` —
+ * keeps the content out of the visual editor, and cannot be added through it.
+ */
+const SAFE_HREF = /^(?:https?:|mailto:|tel:|#|\/|\.|[^:]*$)/i;
+
+/**
+ * Parse markup without letting any of it do anything.
+ *
+ * Markup given to an element in the live page starts working at once, even
+ * before the element is shown: an image begins to load, and an `onerror` on it
+ * runs. A description written in wp-admin, by an importer or through the
+ * WooCommerce API has not been through the portal's own filtering, so it is
+ * never parsed that way. A document from DOMParser has no browsing context:
+ * nothing in it loads and nothing in it runs.
+ *
+ * @param {string} html Markup.
+ *
+ * @return {HTMLElement} The parsed body, in an inert document.
+ */
+function parseInert( html ) {
+	return new DOMParser().parseFromString( `<!DOCTYPE html><body>${ html }</body>`, 'text/html' ).body;
+}
+
+/**
  * Whether this content can survive a round trip through the visual editor.
  *
  * Conservative on purpose. A false negative costs somebody a formatting bar; a
@@ -63,12 +89,14 @@ export function canEditVisually( html ) {
 		return false;
 	}
 
-	const holder = document.createElement( 'div' );
-
-	holder.innerHTML = html;
+	const holder = parseInert( html );
 
 	return Array.from( holder.querySelectorAll( '*' ) ).every( ( node ) => {
 		if ( ! KEEPABLE.has( node.tagName ) ) {
+			return false;
+		}
+
+		if ( node.tagName === 'A' && node.hasAttribute( 'href' ) && ! SAFE_HREF.test( node.getAttribute( 'href' ).trim() ) ) {
 			return false;
 		}
 
@@ -110,9 +138,7 @@ export function toEditable( html ) {
 		return text;
 	}
 
-	const holder = document.createElement( 'div' );
-
-	holder.innerHTML = text;
+	const holder = parseInert( text );
 
 	// Markup that already says where its paragraphs are is left alone.
 	if ( holder.querySelector( BLOCKS ) ) {
@@ -218,7 +244,8 @@ export function richText( options = {} ) {
 			if ( entry.command === 'createLink' ) {
 				const href = window.prompt( strings.richTextLinkPrompt, 'https://' );
 
-				if ( ! href ) {
+				// A link has to lead somewhere a customer can go.
+				if ( ! href || ! SAFE_HREF.test( href.trim() ) ) {
 					return;
 				}
 
@@ -265,6 +292,9 @@ export function richText( options = {} ) {
 
 	const body = el( 'div', {}, surface );
 
+	// Said when HTML typed into the HTML view cannot go back to formatting.
+	const sourceNote = el( 'p', { class: 'kzsm-help', hidden: true }, strings.richTextKeepHtml );
+
 	const sourceToggle = el(
 		'button',
 		{ type: 'button', class: 'kzsm-richtext__source', 'aria-pressed': 'false' },
@@ -278,6 +308,20 @@ export function richText( options = {} ) {
 			plain.value = surface.innerHTML;
 			replaceChildren( body, plain );
 		} else {
+			/*
+			 * Whatever was typed into the HTML view is checked the same way the
+			 * stored description was before it is handed to the live editor.
+			 * Markup the editor cannot hold stays in the HTML view, where it is
+			 * text and does nothing.
+			 */
+			if ( ! canEditVisually( plain.value ) ) {
+				showingSource = true;
+				sourceNote.hidden = false;
+
+				return;
+			}
+
+			sourceNote.hidden = true;
 			surface.innerHTML = plain.value;
 			replaceChildren( body, surface );
 		}
@@ -299,7 +343,7 @@ export function richText( options = {} ) {
 	);
 
 	return {
-		element: el( 'div', { class: 'kzsm-richtext' }, toolbar, body ),
+		element: el( 'div', { class: 'kzsm-richtext' }, toolbar, body, sourceNote ),
 		control: surface,
 	};
 }

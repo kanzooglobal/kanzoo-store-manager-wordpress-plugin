@@ -552,6 +552,7 @@ final class Strings {
 			'richTextShowHtml'            => __( 'Edit the code', 'kanzoo-store-manager' ),
 			'richTextShowFormatting'      => __( 'Back to formatting', 'kanzoo-store-manager' ),
 			'richTextNotAvailable'        => __( 'This description was built with something else — a page builder, or code the formatting buttons cannot rebuild exactly. It is shown here as it is stored so that editing it cannot damage it.', 'kanzoo-store-manager' ),
+			'richTextKeepHtml'            => __( 'This HTML has parts the formatting editor cannot hold, so it stays in the HTML view.', 'kanzoo-store-manager' ),
 			'regularPrice'                => __( 'Regular price', 'kanzoo-store-manager' ),
 			'salePrice'                   => __( 'Sale price', 'kanzoo-store-manager' ),
 			'salePriceHelp'               => __( 'Leave this empty if the product is not on sale.', 'kanzoo-store-manager' ),
