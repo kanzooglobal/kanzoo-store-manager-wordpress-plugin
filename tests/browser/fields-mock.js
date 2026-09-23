@@ -115,19 +115,61 @@ function problem(definition, value) {
   return '';
 }
 
+// Mirrors FieldConditions::matches, which reads each operator as ACF does.
+function ruleHolds(rule, raw) {
+  const value = typeof raw === 'boolean' || Array.isArray(raw) ? raw : String(raw ?? '');
+  const list = Array.isArray(value) ? value.map(String) : null;
+  const text = typeof value === 'boolean' ? (value ? '1' : '0') : (list ? list.join(',') : value);
+  const expected = String(rule.value ?? '');
+  const blank = typeof value === 'boolean' ? !value : (list ? !list.length : value === '');
+  const numeric = !list && typeof value !== 'boolean' && value.trim() !== '' && !Number.isNaN(Number(value));
+
+  switch (rule.operator) {
+    case '==': return list ? list.includes(expected) : text === expected;
+    case '!=': return list ? !list.includes(expected) : text !== expected;
+    case '==empty': return blank;
+    case '!=empty': return !blank;
+    case '==contains': return list ? list.includes(expected) : text.includes(expected);
+    case '!=contains': return list ? !list.includes(expected) : !text.includes(expected);
+    case '==pattern': return new RegExp(expected, 'i').test(text);
+    case '<': return list ? list.length < Number(expected) : numeric && Number(value) < Number(expected);
+    case '>': return list ? list.length > Number(expected) : numeric && Number(value) > Number(expected);
+    default: return false;
+  }
+}
+
+function shows(definition, valueOf) {
+  const conditional = definition.conditional || [];
+  return !conditional.length || conditional.some((group) => group.every((rule) => ruleHolds(rule, valueOf(rule.field))));
+}
+
 /**
- * Save submitted custom fields for a product or a variation.
+ * Check submitted custom fields, writing nothing.
  *
- * @return {Object} `{ errors }` when anything is wrong, and nothing written.
+ * For a new product every required field that is showing must have been
+ * sent, as FieldValues::validate asks.
+ *
+ * @return {Object} `{ errors, writes }`.
  */
-function save(id, scope, submitted) {
+function check(id, scope, submitted, isNew = false) {
   const errors = {};
   const writes = {};
+  const defs = definitions(scope);
+  const stored = storedValues(id, scope);
 
-  definitions(scope).forEach((definition) => {
+  // Mirrors FieldValues::hidden: worked out from what the save would leave.
+  const leaves = { ...stored };
+  defs.forEach((definition) => {
+    if (definition.key in (submitted || {}) && definition.editable !== false) leaves[definition.key] = submitted[definition.key];
+  });
+  const hidden = new Set(defs.filter((definition) => !shows(definition, (key) => leaves[key])).map((definition) => definition.key));
+
+  defs.forEach((definition) => {
     if (!(definition.key in (submitted || {}))) return;
     // A read-only field is never written, whatever the browser sent.
     if (definition.editable === false) return;
+    // Nor is a hidden one: it is not required, and what it holds is kept.
+    if (hidden.has(definition.key)) return;
 
     const value = submitted[definition.key];
     const message = problem(definition, value);
@@ -138,6 +180,25 @@ function save(id, scope, submitted) {
       writes[definition.key] = value;
     }
   });
+
+  if (isNew) {
+    defs.forEach((definition) => {
+      if (definition.required && definition.editable !== false && !hidden.has(definition.key) && !(definition.key in (submitted || {}))) {
+        errors[definition.key] = 'Please fill this in.';
+      }
+    });
+  }
+
+  return { errors, writes };
+}
+
+/**
+ * Save submitted custom fields for a product or a variation.
+ *
+ * @return {Object} `{ errors }`; when there are any, nothing was written.
+ */
+function save(id, scope, submitted, isNew = false) {
+  const { errors, writes } = check(id, scope, submitted, isNew);
 
   if (Object.keys(errors).length) return { errors };
 
@@ -152,4 +213,4 @@ function handle(method, path, query, body) {
   return null;
 }
 
-module.exports = { handle, reset, active, recordFields, save };
+module.exports = { handle, reset, active, recordFields, check, save };

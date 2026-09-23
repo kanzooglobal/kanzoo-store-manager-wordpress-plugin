@@ -291,6 +291,104 @@ final class FieldValuesTest extends TestCase {
 	}
 
 	/**
+	 * A switch, and a required number shown only when the switch is on.
+	 */
+	private function with_warranty_fields(): void {
+		$this->with_field(
+			array(
+				'key'   => 'has_warranty',
+				'label' => 'Has warranty',
+				'type'  => 'toggle',
+			)
+		);
+		$this->with_field(
+			array(
+				'key'         => 'warranty_years',
+				'label'       => 'Warranty years',
+				'type'        => 'number',
+				'required'    => true,
+				'conditional' => array(
+					array(
+						array(
+							'field'    => 'has_warranty',
+							'operator' => '==',
+							'value'    => '1',
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * A required field its conditions hide is not required.
+	 *
+	 * Nobody can fill in a field they cannot see, so asking for it would
+	 * make the product impossible to create.
+	 */
+	public function test_a_hidden_required_field_is_not_required(): void {
+		$this->with_warranty_fields();
+
+		$this->assertArrayNotHasKey( 'warranty_years', $this->values->validate( 0, array( 'has_warranty' => false ) ) );
+		$this->assertArrayNotHasKey( 'warranty_years', $this->values->validate( 0, array() ), 'With nothing sent the switch is off.' );
+
+		$this->assertSame(
+			'Please fill this in.',
+			$this->values->validate( 0, array( 'has_warranty' => true ) )['warranty_years'] ?? '',
+			'Once the switch is on, the field is shown and required.'
+		);
+	}
+
+	/**
+	 * Whether a field is hidden is worked out from what the save will leave.
+	 *
+	 * The switch being turned on in this same save shows the number, so an
+	 * empty number is refused; the switch already stored on does the same.
+	 */
+	public function test_visibility_follows_the_values_the_save_leaves(): void {
+		$this->with_warranty_fields();
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'warranty_years' => 3 );
+
+		$errors = $this->values->save(
+			self::PRODUCT_ID,
+			array(
+				'has_warranty'   => true,
+				'warranty_years' => '',
+			)
+		);
+
+		$this->assertSame( 'Please fill this in.', $errors['warranty_years'] ?? '' );
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array(
+			'has_warranty'   => 1,
+			'warranty_years' => 3,
+		);
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '5' ) ) );
+		$this->assertSame( '5', WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+	}
+
+	/**
+	 * A hidden field keeps its value, whatever the request says.
+	 *
+	 * The editor never sends a hidden field. A request that does anyway — an
+	 * old screen, a script — must not be able to empty it, which would delete
+	 * what it holds; ACF leaves a hidden field alone on save too.
+	 */
+	public function test_a_hidden_field_is_never_written(): void {
+		$this->with_warranty_fields();
+
+		WC_Test_State::$meta[ self::PRODUCT_ID ] = array( 'warranty_years' => 3 );
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '' ) ) );
+		$this->assertSame( 3, WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+
+		$this->assertSame( array(), $this->values->save( self::PRODUCT_ID, array( 'warranty_years' => '9' ) ) );
+		$this->assertSame( 3, WC_Test_State::$meta[ self::PRODUCT_ID ]['warranty_years'] );
+	}
+
+	/**
 	 * The payload the editor gets carries only approved fields, with their
 	 * values, and no storage detail.
 	 */

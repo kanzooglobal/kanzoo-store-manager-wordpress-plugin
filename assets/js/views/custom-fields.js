@@ -24,6 +24,74 @@ import {
 import { pickImages } from '../ui/media-picker.js';
 
 /**
+ * Whether one "show this field when…" rule holds for a value.
+ *
+ * Read the way ACF reads each operator, and the way the server reads them
+ * again when a save arrives (FieldConditions): the two have to agree, or a
+ * person could be asked for a field they cannot see. A yes-or-no field's value
+ * compares as "1" or "0" and counts as empty when off; a list holds a value
+ * when any of its entries is that value.
+ *
+ * @param {Object} rule `operator` and `value`.
+ * @param {*}      raw  The other field's current value.
+ *
+ * @return {boolean} Whether the rule holds.
+ */
+function ruleHolds( rule, raw ) {
+	const value = typeof raw === 'boolean' || Array.isArray( raw ) ? raw : String( raw ?? '' );
+	const list = Array.isArray( value ) ? value.map( String ) : null;
+	const text = typeof value === 'boolean' ? ( value ? '1' : '0' ) : ( list ? list.join( ',' ) : value );
+	const expected = String( rule.value ?? '' );
+	const blank = typeof value === 'boolean' ? ! value : ( list ? list.length === 0 : value === '' );
+	const numeric = ! list && typeof value !== 'boolean' && value.trim() !== '' && ! Number.isNaN( Number( value ) );
+
+	switch ( rule.operator ) {
+		case '==':
+			return list ? list.includes( expected ) : text === expected;
+		case '!=':
+			return list ? ! list.includes( expected ) : text !== expected;
+		case '==empty':
+			return blank;
+		case '!=empty':
+			return ! blank;
+		case '==contains':
+			return list ? list.includes( expected ) : text.includes( expected );
+		case '!=contains':
+			return list ? ! list.includes( expected ) : ! text.includes( expected );
+		case '==pattern':
+			try {
+				return new RegExp( expected, 'i' ).test( text );
+			} catch ( error ) {
+				// A pattern this browser cannot read shows the field.
+				return true;
+			}
+		case '<':
+			return list ? list.length < parseFloat( expected ) : numeric && Number( value ) < parseFloat( expected );
+		case '>':
+			return list ? list.length > parseFloat( expected ) : numeric && Number( value ) > parseFloat( expected );
+	}
+
+	// The server only sends operators it can follow; anything else shows.
+	return true;
+}
+
+/**
+ * Whether a field with these rules is shown: any group whose rules all hold.
+ *
+ * @param {Array}    conditional Groups of rules; empty means always shown.
+ * @param {Function} valueOf     Returns a field's current value by key.
+ *
+ * @return {boolean} Whether the field is shown.
+ */
+function isShown( conditional, valueOf ) {
+	if ( ! Array.isArray( conditional ) || conditional.length === 0 ) {
+		return true;
+	}
+
+	return conditional.some( ( group ) => Array.isArray( group ) && group.every( ( rule ) => ruleHolds( rule, valueOf( rule.field ) ) ) );
+}
+
+/**
  * Build the custom field sections for a product.
  *
  * `idPrefix` starts the id of every control, label and field this draws. A
@@ -38,7 +106,13 @@ import { pickImages } from '../ui/media-picker.js';
  * @param {Function} onChange Called with (key, value) whenever a field changes.
  * @param {Object}   options  `idPrefix`, defaulting to `kzsm-cf-`.
  *
- * @return {{sections: Array, controls: Object, values: Object}} Rendered state.
+ * A field whose conditions hide it — "show Warranty years only when Has
+ * warranty is on" — is hidden as soon as the value it depends on changes, and
+ * `isHidden()` says so, because a hidden field's value must not be sent: it
+ * could not be seen, so any change to it was not one the person meant to save,
+ * and an empty value would delete what it holds.
+ *
+ * @return {{sections: Array, controls: Object, values: Object, isHidden: Function}} Rendered state.
  */
 export function buildCustomFields( context, record, onChange, options = {} ) {
 	const { strings } = context;
@@ -48,14 +122,51 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	const media = record.customFieldMedia || {};
 	const values = { ...( record.customFieldValues || {} ) };
 	const controls = {};
+	const nodes = {};
+	const sectionNodes = [];
+	const hidden = new Set();
+	const isHidden = ( key ) => hidden.has( key );
 
 	if ( definitions.length === 0 ) {
-		return { sections: [], controls, values };
+		return { sections: [], controls, values, isHidden };
 	}
+
+	/**
+	 * Show and hide fields to match their conditions, and a section with it
+	 * when nothing in it is left to show.
+	 */
+	const refreshVisibility = () => {
+		definitions.forEach( ( definition ) => {
+			const shown = isShown( definition.conditional, ( key ) => values[ key ] );
+
+			if ( shown ) {
+				hidden.delete( definition.key );
+			} else {
+				hidden.add( definition.key );
+			}
+
+			if ( nodes[ definition.key ] ) {
+				nodes[ definition.key ].hidden = ! shown;
+			}
+		} );
+
+		sectionNodes.forEach( ( { node, keys } ) => {
+			node.hidden = keys.every( ( key ) => hidden.has( key ) );
+		} );
+	};
 
 	const set = ( key, value ) => {
 		values[ key ] = value;
+		refreshVisibility();
 		onChange( key, value );
+	};
+
+	const draw = ( definition ) => {
+		const node = renderField( context, definition, values, media, set, controls, strings, idPrefix );
+
+		nodes[ definition.key ] = node;
+
+		return node;
 	};
 
 	const drawn = new Set();
@@ -70,14 +181,14 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 		inGroup.forEach( ( definition ) => drawn.add( definition.key ) );
 
 		const body = card( {
-			body: el(
-				'div',
-				{ class: 'kzsm-fieldset' },
-				inGroup.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings, idPrefix ) )
-			),
+			body: el( 'div', { class: 'kzsm-fieldset' }, inGroup.map( draw ) ),
 		} );
 
-		return section( { title: label, body } );
+		const node = section( { title: label, body } );
+
+		sectionNodes.push( { node, keys: inGroup.map( ( definition ) => definition.key ) } );
+
+		return node;
 	};
 
 	const sections = groups.map( ( group ) => sectionFor( group.id, group.label ) ).filter( Boolean );
@@ -89,21 +200,20 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	const orphans = definitions.filter( ( definition ) => ! drawn.has( definition.key ) );
 
 	if ( orphans.length > 0 ) {
-		sections.push(
-			section( {
-				title: strings.sectionMoreDetails,
-				body: card( {
-					body: el(
-						'div',
-						{ class: 'kzsm-fieldset' },
-						orphans.map( ( definition ) => renderField( context, definition, values, media, set, controls, strings, idPrefix ) )
-					),
-				} ),
-			} )
-		);
+		const node = section( {
+			title: strings.sectionMoreDetails,
+			body: card( {
+				body: el( 'div', { class: 'kzsm-fieldset' }, orphans.map( draw ) ),
+			} ),
+		} );
+
+		sectionNodes.push( { node, keys: orphans.map( ( definition ) => definition.key ) } );
+		sections.push( node );
 	}
 
-	return { sections, controls, values };
+	refreshVisibility();
+
+	return { sections, controls, values, isHidden };
 }
 
 /**

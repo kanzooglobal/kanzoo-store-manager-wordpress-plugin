@@ -848,7 +848,8 @@ function handle(method, path, query, body) {
       attributeVocabulary: VOCABULARY,
       stockStatuses: STOCK_STATUSES, backorders: BACKORDERS,
       // Mirrors get_options: a new product starts with its custom fields.
-      blank: { ...BLANK, customFields: CUSTOM_FIELDS, customFieldSections: CUSTOM_SECTIONS, customFieldValues: { ...customValuesFor({}), material: '', certified: '' }, customFieldMedia: {} },
+      blank: { ...BLANK, customFields: CUSTOM_FIELDS, customFieldSections: CUSTOM_SECTIONS, customFieldValues: { ...customValuesFor({}), material: '', certified: '' }, customFieldMedia: {},
+        ...(fieldsMock.active() ? fieldsMock.recordFields(0, 'product') : {}) },
       creatableTypes: CREATABLE_TYPES, typeParts: TYPE_PARTS,
     } } };
   }
@@ -997,7 +998,7 @@ function handle(method, path, query, body) {
     });
     if (!String(body.name || '').trim()) errors.name = 'Please give this product a name.';
     createdLog.push(body);
-    const bad = customFieldErrors(body.customFields, true);
+    const bad = fieldsMock.active() ? fieldsMock.check(0, 'product', body.customFields, true).errors : customFieldErrors(body.customFields, true);
     if (Object.keys(errors).length || Object.keys(bad).length) {
       return { status: 422, payload: { code: 'kzsm_invalid_product', message: 'Please check the highlighted fields and try again.', data: { status: 422, fields: errors, customFields: bad } } };
     }
@@ -1017,6 +1018,7 @@ function handle(method, path, query, body) {
     };
     created.statusLabel = (STATUSES.find(s => s.value === created.status) || {}).label;
     if (submittedCustom) created.customFieldValues = { ...customValuesFor({}), ...submittedCustom };
+    if (fieldsMock.active()) fieldsMock.save(created.id, 'product', submittedCustom || {}, true);
     products.unshift(created);
     attributes[created.id] = [];
     variations[created.id] = [];

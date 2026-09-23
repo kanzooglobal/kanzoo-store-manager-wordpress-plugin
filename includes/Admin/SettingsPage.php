@@ -896,8 +896,15 @@ final class SettingsPage {
 			$notes[] = esc_html__( 'Required in ACF', 'kanzoo-store-manager' );
 		}
 
-		if ( ! empty( $field['conditional'] ) ) {
-			$notes[] = esc_html__( 'Shown only when another field has a certain value', 'kanzoo-store-manager' );
+		/*
+		 * Whether the portal can follow the field's ACF conditions decides
+		 * what the team will see, so the table says which it is: a field the
+		 * portal cannot follow them for is shown all the time.
+		 */
+		if ( 'followed' === ( $field['conditional'] ?? '' ) ) {
+			$notes[] = esc_html__( 'Shown only when another field has a certain value, in the portal as in ACF', 'kanzoo-store-manager' );
+		} elseif ( ! empty( $field['conditional'] ) ) {
+			$notes[] = esc_html__( 'Has conditions in ACF that the portal cannot follow, so the portal always shows it', 'kanzoo-store-manager' );
 		}
 
 		$description = sprintf(

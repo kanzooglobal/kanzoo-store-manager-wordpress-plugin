@@ -184,8 +184,10 @@ final class FieldValues {
 		 * make every one of them impossible to create.
 		 */
 		if ( $object_id <= 0 && FieldDefinition::SCOPE_PRODUCT === $scope ) {
+			$hidden = $this->hidden( 0, $submitted, $scope );
+
 			foreach ( $this->registry->definitions( 0, $scope ) as $definition ) {
-				if ( $definition->is_required() && $definition->is_editable_by_current_user() && ! array_key_exists( $definition->key(), $submitted ) && ! isset( $errors[ $definition->key() ] ) ) {
+				if ( $definition->is_required() && $definition->is_editable_by_current_user() && ! isset( $hidden[ $definition->key() ] ) && ! array_key_exists( $definition->key(), $submitted ) && ! isset( $errors[ $definition->key() ] ) ) {
 					$errors[ $definition->key() ] = __( 'Please fill this in.', 'kanzoo-store-manager' );
 				}
 			}
@@ -198,8 +200,9 @@ final class FieldValues {
 	 * The submitted fields this person may actually write, with their values.
 	 *
 	 * A key with no approved definition behind it never appears here, nor does
-	 * one whose provider is gone, one the definition marks read-only, or one
-	 * whose declared capabilities the person does not hold.
+	 * one whose provider is gone, one the definition marks read-only, one
+	 * whose declared capabilities the person does not hold, or one its
+	 * conditions hide.
 	 *
 	 * @param int                  $object_id Product or variation id.
 	 * @param array<string, mixed> $submitted Raw submitted custom fields.
@@ -209,6 +212,7 @@ final class FieldValues {
 	 */
 	private function writable( int $object_id, array $submitted, string $scope ): array {
 		$providers = $this->registry->available_providers();
+		$hidden    = $this->hidden( $object_id, $submitted, $scope );
 		$writable  = array();
 
 		foreach ( $this->registry->definitions( $object_id, $scope ) as $definition ) {
@@ -224,10 +228,81 @@ final class FieldValues {
 				continue;
 			}
 
+			/*
+			 * A field its conditions hide is one nobody could see or fill in,
+			 * so it is neither required nor written — not even an empty value
+			 * for it, which would delete what it holds. This mirrors ACF, which
+			 * leaves a hidden field's value alone when a post is saved.
+			 */
+			if ( isset( $hidden[ $key ] ) ) {
+				continue;
+			}
+
 			$writable[] = array( $provider, $definition, $submitted[ $key ] );
 		}
 
 		return $writable;
+	}
+
+	/**
+	 * The fields their conditions hide, given what this save would leave.
+	 *
+	 * The editor hides these as the person works and never sends them, but it
+	 * is not the authority: the same rules are worked out again here from the
+	 * values the save would leave behind — what was sent, where it will be
+	 * written, and what is stored for everything else.
+	 *
+	 * @param int                  $object_id Product or variation id, or 0 for a new one.
+	 * @param array<string, mixed> $submitted Raw submitted custom fields.
+	 * @param string               $scope     Field scope.
+	 *
+	 * @return array<string, bool> Hidden field keys.
+	 */
+	private function hidden( int $object_id, array $submitted, string $scope ): array {
+		$definitions = array();
+		$conditional = array();
+
+		foreach ( $this->registry->definitions( $object_id, $scope ) as $definition ) {
+			$definitions[ $definition->key() ] = $definition;
+
+			if ( array() !== (array) $definition->get( 'conditional', array() ) ) {
+				$conditional[] = $definition;
+			}
+		}
+
+		if ( array() === $conditional ) {
+			return array();
+		}
+
+		$providers = $this->registry->available_providers();
+		$known     = array();
+
+		$value_of = function ( string $key ) use ( $definitions, $providers, $submitted, $object_id, &$known ) {
+			if ( ! array_key_exists( $key, $known ) ) {
+				$definition = $definitions[ $key ] ?? null;
+				$provider   = null === $definition ? null : ( $providers[ $definition->provider() ] ?? null );
+
+				if ( null === $definition || null === $provider ) {
+					$known[ $key ] = '';
+				} elseif ( array_key_exists( $key, $submitted ) && $definition->is_editable_by_current_user() ) {
+					$known[ $key ] = $this->present( $definition, $this->sanitizer->sanitize( $definition, $submitted[ $key ] ) );
+				} else {
+					$known[ $key ] = $this->present( $definition, $object_id > 0 ? $provider->get_value( $object_id, $definition ) : $definition->get( 'default', '' ) );
+				}
+			}
+
+			return $known[ $key ];
+		};
+
+		$hidden = array();
+
+		foreach ( $conditional as $definition ) {
+			if ( ! FieldConditions::shows( (array) $definition->get( 'conditional', array() ), $value_of ) ) {
+				$hidden[ $definition->key() ] = true;
+			}
+		}
+
+		return $hidden;
 	}
 
 	/**

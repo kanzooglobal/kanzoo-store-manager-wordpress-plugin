@@ -386,6 +386,194 @@ final class AcfFieldProviderTest extends TestCase {
 	}
 
 	/**
+	 * A warranty group: a switch, and a number shown only when it is on.
+	 *
+	 * @param array<int, array<int, array<string, string>>> $logic Conditions on the number.
+	 */
+	private function warranty_group( array $logic ): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array( 'label' => 'Has warranty' ), 'has_warranty' ),
+				$this->field(
+					'number',
+					array(
+						'label'             => 'Warranty years',
+						'conditional_logic' => $logic,
+					),
+					'warranty_years'
+				),
+			)
+		);
+	}
+
+	/**
+	 * One ACF rule about the warranty switch.
+	 *
+	 * @param string $operator ACF operator.
+	 * @param string $value    Rule value.
+	 * @param string $field    ACF key of the field the rule is about.
+	 */
+	private function rule( string $operator = '==', string $value = '1', string $field = 'field_has_warranty' ): array {
+		return array(
+			'field'    => $field,
+			'operator' => $operator,
+			'value'    => $value,
+		);
+	}
+
+	/**
+	 * The number field, by name, from what the provider offers.
+	 *
+	 * @param int $object_id Product id.
+	 */
+	private function years( int $object_id = 2219 ): ?FieldDefinition {
+		foreach ( ( new AcfFieldProvider() )->get_fields( $object_id ) as $field ) {
+			if ( 'warranty_years' === $field->key() ) {
+				return $field;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * ACF's conditions reach the editor, naming fields the way it knows them.
+	 *
+	 * ACF names the field a rule depends on by its ACF key, which never
+	 * reaches the browser. Without rewriting, every conditional field was
+	 * shown all the time, whatever ACF would have done.
+	 */
+	public function test_conditions_reach_the_editor_by_field_name(): void {
+		$this->warranty_group( array( array( $this->rule() ), array( $this->rule( '!=empty', '', 'field_warranty_years' ) ) ) );
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		$this->assertSame(
+			array(
+				array(
+					array(
+						'field'    => 'has_warranty',
+						'operator' => '==',
+						'value'    => '1',
+					),
+				),
+				array(
+					array(
+						'field'    => 'warranty_years',
+						'operator' => '!=empty',
+						'value'    => '',
+					),
+				),
+			),
+			$this->years()->get( 'conditional' )
+		);
+	}
+
+	/**
+	 * Conditions the portal cannot follow leave the field always shown.
+	 *
+	 * An operator it does not know, or a rule about a field this product does
+	 * not have: following half a set of rules could hide a field exactly when
+	 * the half it skipped would have shown it.
+	 */
+	public function test_conditions_the_portal_cannot_follow_leave_the_field_shown(): void {
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		foreach ( array( $this->rule( '===' ), $this->rule( '==', '1', 'field_somewhere_else' ) ) as $unreadable ) {
+			$this->warranty_group( array( array( $this->rule(), $unreadable ) ) );
+
+			$this->assertSame( array(), $this->years()->get( 'conditional' ) );
+		}
+	}
+
+	/**
+	 * A rule about a field the portal does not show is decided on the server.
+	 *
+	 * Its value is looked up here and only the outcome is kept, so a value
+	 * nobody approved for the portal never reaches the browser — and nobody
+	 * can change it in the portal, so the outcome holds while the product is
+	 * open.
+	 */
+	public function test_a_rule_about_a_field_not_shown_is_decided_on_the_server(): void {
+		$this->warranty_group( array( array( $this->rule() ) ) );
+		acf_test_approve( array( 'field_warranty_years' ) );
+
+		\ACF_Test_State::$values['2219:field_has_warranty'] = '1';
+
+		$years = $this->years();
+
+		$this->assertNotNull( $years, 'The switch is on, so the number shows.' );
+		$this->assertSame( array(), $years->get( 'conditional' ) );
+		$this->assertStringNotContainsString( 'has_warranty', (string) wp_json_encode( $years->to_array() ), 'Nothing about the unapproved field is sent.' );
+
+		\ACF_Test_State::$values['2219:field_has_warranty'] = '0';
+
+		$this->assertNull( $this->years(), 'The switch is off, so the number is never shown.' );
+
+		// A product being created has nothing stored, so the switch is off.
+		$this->assertNull( $this->years( 0 ) );
+	}
+
+	/**
+	 * Rules decided on the server combine with the ones the editor follows.
+	 */
+	public function test_decided_and_followed_rules_combine(): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array(), 'has_warranty' ),
+				$this->field( 'text', array(), 'internal_code' ),
+				$this->field(
+					'number',
+					array(
+						'conditional_logic' => array(
+							// Can never hold here: the code is not "B".
+							array( $this->rule( '==', 'B', 'field_internal_code' ), $this->rule() ),
+							// Holds for the code, so only the switch is left.
+							array( $this->rule( '==contains', 'A', 'field_internal_code' ), $this->rule( '!=', '1' ) ),
+						),
+					),
+					'warranty_years'
+				),
+			)
+		);
+		acf_test_approve( array( 'field_has_warranty', 'field_warranty_years' ) );
+
+		\ACF_Test_State::$values['2219:field_internal_code'] = 'A-17';
+
+		$this->assertSame(
+			array(
+				array(
+					array(
+						'field'    => 'has_warranty',
+						'operator' => '!=',
+						'value'    => '1',
+					),
+				),
+			),
+			$this->years()->get( 'conditional' )
+		);
+	}
+
+	/**
+	 * The settings screen says whether a field's conditions are followed.
+	 */
+	public function test_the_settings_screen_is_told_whether_conditions_are_followed(): void {
+		$this->group_of(
+			array(
+				$this->field( 'true_false', array(), 'has_warranty' ),
+				$this->field( 'number', array( 'conditional_logic' => array( array( $this->rule() ) ) ), 'followed' ),
+				$this->field( 'number', array( 'conditional_logic' => array( array( $this->rule( '===' ) ) ) ), 'not_followed' ),
+				$this->field( 'number', array( 'conditional_logic' => 0 ), 'plain' ),
+			)
+		);
+
+		$listed = array_column( ( new AcfFieldProvider() )->discover()[0]['fields'], 'conditional', 'name' );
+
+		$this->assertSame( 'followed', $listed['followed'] );
+		$this->assertSame( 'always', $listed['not_followed'] );
+		$this->assertSame( '', $listed['plain'] );
+	}
+
+	/**
 	 * An empty multi-value field reads as an empty list, not an empty string.
 	 *
 	 * The editor renders a list control from it; a string would make it render

@@ -193,7 +193,7 @@ export default {
 			 */
 			const isDirty = () =>
 				EDITABLE.some( ( key ) => ! same( draft[ key ], baseline[ key ] ) )
-				|| Object.keys( custom.values ).some( ( key ) => ! same( custom.values[ key ], customBaseline[ key ] ) );
+				|| Object.keys( custom.values ).some( ( key ) => ! custom.isHidden( key ) && ! same( custom.values[ key ], customBaseline[ key ] ) );
 
 			/**
 			 * Reflect the row's state in its save bar.
@@ -368,7 +368,8 @@ export default {
 				const customChanges = {};
 
 				Object.keys( custom.values ).forEach( ( key ) => {
-					if ( ! same( custom.values[ key ], customBaseline[ key ] ) ) {
+					// A field its conditions hide is never sent.
+					if ( ! custom.isHidden( key ) && ! same( custom.values[ key ], customBaseline[ key ] ) ) {
 						customChanges[ key ] = custom.values[ key ];
 					}
 				} );
