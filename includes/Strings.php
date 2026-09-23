@@ -366,6 +366,8 @@ final class Strings {
 			'stockPartlySavedTitle'       => __( 'Some lines were not saved', 'kanzoo-store-manager' ),
 			/* translators: 1: how many lines saved, 2: how many could not. */
 			'stockPartlySavedText'        => __( '%1$s saved. %2$s could not be, and each one says why. Your typing on those lines has been kept.', 'kanzoo-store-manager' ),
+			/* translators: %s: the quantity in stock, or the availability, that the store holds now. */
+			'stockHeldNow'                => __( 'In the store now: %s. Save again to replace it with what you entered.', 'kanzoo-store-manager' ),
 			'discardChanges'              => __( 'Discard', 'kanzoo-store-manager' ),
 			'stockLivesOnVariations'      => __( 'Stock is kept on each variation below.', 'kanzoo-store-manager' ),
 			'stockNoVariations'           => __( 'This product has no variations yet, so there is no stock to count.', 'kanzoo-store-manager' ),

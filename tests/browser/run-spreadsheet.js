@@ -167,8 +167,8 @@ const fail = (m) => results.push(['FAIL', m]);
   // WS-0100 does not count stock in the fixtures, so a quantity for it is a
   // change that would change nothing. Reporting it as done would be worse than
   // refusing it: somebody would believe the shelf had been counted.
-  const stockFile = path.join('/tmp', 'kzsm-stock-take.csv');
-  fs.writeFileSync(stockFile, 'sku,stockQuantity\nWS-0100,40\n');
+  const stockFile = path.join('/tmp', `kzsm-stock-take-count-${process.env.KZSM_PORT || 8765}.csv`);
+  fs.writeFileSync(stockFile, 'sku,regularPrice,stockQuantity\nWS-0100,9.50,40\nWS-0103,40.00,12\n');
 
   await page.setInputFiles('#kzsm-import-file', stockFile);
   await page.waitForTimeout(1200);
@@ -177,6 +177,17 @@ const fail = (m) => results.push(['FAIL', m]);
   stockPreview.includes('not counting stock')
     ? pass('a quantity for a product that does not count stock is refused, with the reason')
     : fail('the preview said ' + JSON.stringify(stockPreview.slice(0, 160)));
+
+  // WS-0103 has variations and does not count stock, so the row loses both its
+  // price and its quantity. The price's reason used to replace the quantity's,
+  // and the count dropped from the row went unmentioned.
+  const bothNote = await page.evaluate(() => {
+    const row = Array.from(document.querySelectorAll('.kzsm-modal tr')).find(tr => tr.textContent.includes('WS-0103'));
+    return row ? row.textContent : '';
+  });
+  bothNote.includes('not counting stock') && bothNote.includes('set on each of its variations')
+    ? pass('a row that loses its quantity and its price says both were left out')
+    : fail('the row said ' + JSON.stringify(bothNote.slice(0, 240)));
 
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.waitForTimeout(400);

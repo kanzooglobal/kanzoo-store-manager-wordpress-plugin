@@ -60,6 +60,14 @@ window.addEventListener( 'beforeunload', ( event ) => {
 } );
 
 /**
+ * The most lines one save request carries. The server refuses a larger batch
+ * outright, and a stock take whose counts are kept from one search to the
+ * next passes a hundred lines easily, so a save is sent in requests of this
+ * size one after another.
+ */
+const BATCH_LIMIT = 100;
+
+/**
  * Screen state, kept in module scope so returning from a product comes back to
  * the same filter and page rather than to the top of the list.
  */
@@ -442,7 +450,7 @@ function buildRow( context, options, row, refresh, pending, lines, savebar ) {
 				)
 			),
 			variation.holdsStock
-				? stockControls( context, options, variation, pending, lines, savebar )
+				? stockControls( context, options, variation, pending, lines, savebar, row )
 				: el( 'p', { class: 'kzsm-help' }, strings.stockCountedOnProduct )
 		)
 	);
@@ -480,16 +488,17 @@ function stockNote( strings, note ) {
  * so a line's job here is to say what it would like changed and to have
  * somewhere to show what happened to it.
  *
- * @param {Object} context View context.
- * @param {Object} options Stock vocabulary.
- * @param {Object} record  Product or variation stock row.
- * @param {Map}    pending Edited-but-unsaved lines.
- * @param {Map}    lines   Every line holding stock, by id.
- * @param {Object} savebar The save bar, told whenever this line changes.
+ * @param {Object}      context View context.
+ * @param {Object}      options Stock vocabulary.
+ * @param {Object}      record  Product or variation stock row.
+ * @param {Map}         pending Edited-but-unsaved lines.
+ * @param {Map}         lines   Every line holding stock, by id.
+ * @param {Object}      savebar The save bar, told whenever this line changes.
+ * @param {Object|null} owner   The product, when the line is one of its variations.
  *
  * @return {Node} Controls.
  */
-function stockControls( context, options, record, pending, lines, savebar ) {
+function stockControls( context, options, record, pending, lines, savebar, owner = null ) {
 	const { strings } = context;
 	const draft = { ...record.stock };
 	const errorSlot = el( 'div' );
@@ -523,10 +532,43 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 	const waiting = pending.get( record.id );
 	const waitingKey = counted ? 'stockQuantity' : 'stockStatus';
 
-	if ( waiting && record.canEdit && waitingKey in waiting ) {
+	if ( waiting && ( ! record.canEdit || ! ( waitingKey in waiting ) || String( waiting[ waitingKey ] ) === original ) ) {
+		/*
+		 * What was typed no longer applies to the line as the store now has
+		 * it: it may not be changed from here, it has switched between
+		 * counting and not counting, or it already holds the typed value.
+		 * Sending it again would only be refused, or change nothing, on every
+		 * save, so the line shows what the store holds and stops waiting.
+		 */
+		pending.delete( record.id );
+		savebar.sync();
+	} else if ( waiting ) {
 		field.value = String( waiting[ waitingKey ] );
 		field.classList.add( 'is-dirty' );
 		waiting.errorSlot = errorSlot;
+
+		if ( waiting.failure ) {
+			/*
+			 * A refused line says why wherever it is drawn, not only in the
+			 * render it had when the answer came. One refused because the
+			 * stock changed after it was typed has just been drawn from what
+			 * the store holds now, so it says what that is, and its next save
+			 * is made against it. Otherwise it would be refused on every save,
+			 * with nothing on the screen able to bring it up to date.
+			 */
+			const conflict = waiting.failure.code === 'kzsm_stock_conflict';
+			const held = counted ? draft.quantity : draft.statusLabel || draft.status;
+
+			if ( conflict ) {
+				waiting.version = record.version;
+			}
+
+			replaceChildren(
+				errorSlot,
+				refusalNotice( strings, waiting.failure ),
+				conflict ? el( 'p', { class: 'kzsm-help' }, sprintf( strings.stockHeldNow, String( held ) || '—' ) ) : null
+			);
+		}
 	}
 
 	/**
@@ -550,7 +592,10 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 			pending.set( record.id, {
 				id: record.id,
 				version: ( pending.get( record.id ) || record ).version,
-				name: record.name || '',
+				// Variations go after products when a save is split, and a
+				// refused one is named with its product.
+				parentId: owner ? owner.id : 0,
+				name: owner ? `${ owner.name } – ${ record.name || strings.anyCombination }` : record.name || '',
 				errorSlot,
 				...( draft.managed ? { stockQuantity: field.value } : { stockStatus: field.value } ),
 			} );
@@ -586,9 +631,19 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 			record.version = fresh.version;
 			Object.assign( draft, fresh.stock );
 			original = counted ? String( draft.quantity ) : String( draft.status );
+			drawBadge();
+
+			// Typed into again while its own save was on its way: what was
+			// typed since stays, and is compared with what the store now
+			// holds rather than with the number it replaced.
+			if ( pending.has( record.id ) ) {
+				markDirty();
+
+				return;
+			}
+
 			field.value = original;
 			field.classList.remove( 'is-dirty' );
-			drawBadge();
 		},
 	} );
 
@@ -616,12 +671,25 @@ function stockControls( context, options, record, pending, lines, savebar ) {
 }
 
 /**
+ * Why a line was not saved, shown on that line.
+ *
+ * @param {Object} strings Translated text.
+ * @param {Object} failure The server's answer for the line: `code` and `message`.
+ *
+ * @return {Node} Notice.
+ */
+function refusalNotice( strings, failure ) {
+	return alert( { tone: 'warning', title: strings.couldNotSave, text: failure.message } );
+}
+
+/**
  * The bar that saves the screen.
  *
  * Stays out of the way until something has been edited, then says how many
- * lines are waiting and saves all of them in one request. Discarding reloads
- * the rows rather than restoring the typed values, because the point of
- * discarding is to see what the shop actually holds.
+ * lines are waiting and saves all of them with one press, a hundred lines to
+ * a request. Discarding reloads the rows rather than restoring the typed
+ * values, because the point of discarding is to see what the shop actually
+ * holds.
  *
  * @param {Object}   context View context.
  * @param {Map}      pending Edited-but-unsaved lines.
@@ -680,7 +748,7 @@ function buildSaveBar( context, pending, lines, refresh ) {
 	};
 
 	/**
-	 * Send every edited line together.
+	 * Send every edited line.
 	 */
 	const commit = async () => {
 		const sent = Array.from( pending.values() );
@@ -692,97 +760,145 @@ function buildSaveBar( context, pending, lines, refresh ) {
 		setBusy( save, true );
 		replaceChildren( problems );
 
+		/*
+		 * Every product line goes before any variation line, across requests
+		 * as the server orders them within one. Saving a variation saves its
+		 * product too, which moves the product's version on, so a product
+		 * counting its own stock sent in a later request than one of its
+		 * variations would be refused as changed by somebody else.
+		 */
+		const ordered = sent.filter( ( line ) => ! line.parentId ).concat( sent.filter( ( line ) => line.parentId ) );
+
+		const saved = [];
+		const failed = [];
+		const rows = [];
+		let stopped = null;
+
+		for ( let start = 0; start < ordered.length; start += BATCH_LIMIT ) {
+			try {
+				const result = await api.post( 'inventory/batch', {
+					items: ordered.slice( start, start + BATCH_LIMIT ).map( ( line ) => {
+						const item = { id: line.id, version: line.version };
+
+						if ( 'stockQuantity' in line ) {
+							item.stockQuantity = line.stockQuantity;
+						} else {
+							item.stockStatus = line.stockStatus;
+						}
+
+						return item;
+					} ),
+				} );
+
+				saved.push( ...( result.saved || [] ) );
+				failed.push( ...( result.failed || [] ) );
+				rows.push( ...( result.rows || [] ) );
+			} catch ( error ) {
+				// What the earlier requests saved stays saved and is taken off
+				// the list below; the lines not yet sent keep waiting.
+				stopped = error;
+				break;
+			}
+		}
+
 		try {
-			const result = await api.post( 'inventory/batch', {
-				items: sent.map( ( line ) => {
-					const item = { id: line.id, version: line.version };
+			const savedIds = new Set( saved );
+			const refused = new Map( failed.map( ( failure ) => [ failure.id, failure ] ) );
+			const names = new Map( sent.map( ( line ) => [ line.id, line.name ] ) );
 
-					if ( 'stockQuantity' in line ) {
-						item.stockQuantity = line.stockQuantity;
-					} else {
-						item.stockStatus = line.stockStatus;
-					}
+			// What the server said about each line, the latest answer winning:
+			// a product comes back again after a later request saves one of
+			// its variations.
+			const latest = new Map();
 
-					return item;
-				} ),
+			rows.forEach( ( row ) => {
+				[ row, ...( row.variations || [] ) ].forEach( ( fresh ) => latest.set( fresh.id, fresh ) );
 			} );
 
-			const failed = result.failed || [];
-			const saved = ( result.saved || [] ).length;
+			// The lines that saved are no longer waiting. A line typed into
+			// again while the save was on its way keeps waiting with what was
+			// typed since, on the version the store now holds: the change
+			// since it was typed is this save's own, not somebody else's.
+			savedIds.forEach( ( id ) => {
+				const waiting = pending.get( id );
 
-			// Say what happened to each line that did not save, on that line,
-			// before the rows are rebuilt and the chance is gone.
-			failed.forEach( ( failure ) => {
-				const line = pending.get( failure.id );
+				if ( ! waiting ) {
+					return;
+				}
 
-				if ( line && line.errorSlot ) {
-					replaceChildren(
-						line.errorSlot,
-						alert( { tone: 'warning', title: strings.couldNotSave, text: failure.message } )
-					);
+				if ( sent.includes( waiting ) ) {
+					pending.delete( id );
+				} else if ( latest.has( id ) ) {
+					waiting.version = latest.get( id ).version;
 				}
 			} );
 
-			if ( failed.length === 0 ) {
-				// Everything sent is saved. A line typed into again while the
-				// save was on its way keeps waiting with what was typed since.
-				sent.forEach( ( line ) => {
-					if ( pending.get( line.id ) === line ) {
-						pending.delete( line.id );
-					}
-				} );
+			// The ones that did not save keep their typed value and remember
+			// why, so the line says so wherever it is next drawn: most of a
+			// stock take is off screen by the time it is saved.
+			refused.forEach( ( failure, id ) => {
+				const waiting = pending.get( id );
 
-				toasts.success( saved === 1 ? strings.stockSaved : sprintf( strings.stockLinesSaved, String( saved ) ) );
+				if ( ! waiting ) {
+					return;
+				}
+
+				waiting.failure = failure;
+
+				if ( waiting.errorSlot ) {
+					replaceChildren( waiting.errorSlot, refusalNotice( strings, failure ) );
+				}
+			} );
+
+			const savedText = saved.length === 1 ? strings.stockSaved : sprintf( strings.stockLinesSaved, String( saved.length ) );
+
+			if ( ! stopped && failed.length === 0 ) {
+				toasts.success( savedText );
 				await refresh();
 
 				return;
 			}
 
+			// Stopped part way with nothing refused: what did save is said
+			// here, because the message below is about the rest.
+			if ( stopped && failed.length === 0 && saved.length > 0 ) {
+				toasts.success( savedText );
+			}
+
 			replaceChildren(
 				problems,
-				alert( {
-					tone: 'warning',
-					title: strings.stockPartlySavedTitle,
-					text: sprintf( strings.stockPartlySavedText, String( saved ), String( failed.length ) ),
-				} )
+				failed.length > 0
+					? alert( {
+						tone: 'warning',
+						title: strings.stockPartlySavedTitle,
+						text: sprintf( strings.stockPartlySavedText, String( saved.length ), String( failed.length ) ),
+						// Named, because the refused lines are often not the
+						// ones on screen.
+						list: failed.map( ( failure ) => `${ names.get( failure.id ) || failure.id }: ${ failure.message }` ),
+					} )
+					: null,
+				stopped
+					? alert( {
+						tone: 'danger',
+						title: strings.couldNotSave,
+						text: stopped.message || strings.genericError,
+					} )
+					: null
 			);
-
-			// The lines that saved are no longer waiting; the ones that did not
-			// keep their typed value so it is not lost along with the message.
-			// A line typed into again while the save was on its way keeps
-			// waiting with what was typed since.
-			const refused = new Set( failed.map( ( failure ) => failure.id ) );
-
-			( result.saved || [] ).forEach( ( id ) => {
-				if ( sent.includes( pending.get( id ) ) ) {
-					pending.delete( id );
-				}
-			} );
 
 			// Every line the server sent back takes on what it now holds, apart
 			// from the refused ones, which keep their old version so saving
-			// them again still asks the person to look first, and any still
-			// waiting with something typed.
-			( result.rows || [] ).forEach( ( row ) => {
-				[ row, ...( row.variations || [] ) ].forEach( ( fresh ) => {
-					const line = lines.get( fresh.id );
+			// them again still asks the person to look first, and any waiting
+			// with something typed that was not part of this save.
+			latest.forEach( ( fresh, id ) => {
+				const line = lines.get( id );
 
-					if ( line && ! refused.has( fresh.id ) && ! pending.has( fresh.id ) ) {
-						line.adopt( fresh );
-					}
-				} );
+				if ( line && ! refused.has( id ) && ( savedIds.has( id ) || ! pending.has( id ) ) ) {
+					line.adopt( fresh );
+				}
 			} );
 
 			sync();
-		} catch ( error ) {
-			replaceChildren(
-				problems,
-				alert( {
-					tone: 'danger',
-					title: strings.couldNotSave,
-					text: ( error && error.message ) || strings.genericError,
-				} )
-			);
 		} finally {
 			setBusy( save, false );
 		}
