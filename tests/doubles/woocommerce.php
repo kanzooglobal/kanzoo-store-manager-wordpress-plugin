@@ -1826,6 +1826,30 @@ if ( ! function_exists( 'wc_test_order_matches' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_test_order_created_within' ) ) {
+	/**
+	 * Whether an order was placed within a `date_created` query value.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param string   $range `>=from`, `<=to` or `from...to`, as timestamps.
+	 *
+	 * @throws \LogicException When the value is in a notation the double does not read.
+	 */
+	function wc_test_order_created_within( WC_Order $order, string $range ): bool {
+		$stamp = $order->get_date_created()->getTimestamp();
+
+		if ( 1 === preg_match( '/^(\d+)\.\.\.(\d+)$/', $range, $bounds ) ) {
+			return $stamp >= (int) $bounds[1] && $stamp <= (int) $bounds[2];
+		}
+
+		if ( 1 === preg_match( '/^(>=|<=)(\d+)$/', $range, $bound ) ) {
+			return '>=' === $bound[1] ? $stamp >= (int) $bound[2] : $stamp <= (int) $bound[2];
+		}
+
+		throw new \LogicException( 'The wc_get_orders() double reads date_created only as timestamps.' );
+	}
+}
+
 if ( ! function_exists( 'wc_get_orders' ) ) {
 	/**
 	 * Query orders, as WC_Order_Query does on either engine.
@@ -1835,6 +1859,10 @@ if ( ! function_exists( 'wc_get_orders' ) ) {
 	 * `posts_per_page` — ten on a new site — unless a limit is given. That
 	 * last one is the default that matters: a query that does not ask for more
 	 * than ten gets ten.
+	 *
+	 * `date_created` is read in the notation the portal writes, timestamps
+	 * with `>=`, `<=` or `...` between two, and anything else is refused
+	 * rather than ignored.
 	 *
 	 * @param array<string, mixed> $args Query arguments.
 	 *
@@ -1878,6 +1906,10 @@ if ( ! function_exists( 'wc_get_orders' ) ) {
 			}
 
 			if ( isset( $args['s'] ) && ! wc_test_order_matches( $order, (string) $args['s'], true ) ) {
+				continue;
+			}
+
+			if ( isset( $args['date_created'] ) && ! wc_test_order_created_within( $order, (string) $args['date_created'] ) ) {
 				continue;
 			}
 

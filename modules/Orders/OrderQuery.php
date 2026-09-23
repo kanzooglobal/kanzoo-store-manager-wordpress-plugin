@@ -33,10 +33,10 @@ defined( 'ABSPATH' ) || exit;
  * `WC_Order_Data_Store_Interface`. On the order tables `search_orders()` is
  * only `wc_get_orders()` with a search term and no limit, so it quietly stops
  * at WooCommerce's default page of ten; there the same query is made with the
- * limit this class needs. Either way the result is ids and nothing else, so
- * the filtering, ordering and paging that a query would normally do has to
- * happen here. That is why searching is capped: the alternative is loading
- * every order that matched a common word.
+ * limit, statuses and dates this class needs. Either way the result is ids and
+ * nothing else, so the filtering, ordering and paging that a query would
+ * normally do has to happen here. That is why searching is capped: the
+ * alternative is loading every order that matched a common word.
  */
 final class OrderQuery {
 
@@ -50,11 +50,11 @@ final class OrderQuery {
 	/**
 	 * Most orders a search will consider.
 	 *
-	 * A search returns ids with no ordering and no filtering, so everything
-	 * past this point would have to be loaded to be sorted or counted. A
-	 * shopkeeper looking up an order does not page through five hundred
-	 * matches; they search again for something narrower, and the screen says
-	 * so rather than pretending the list is complete.
+	 * A search returns only ids, so everything past this point would have to
+	 * be loaded to be sorted or counted. A shopkeeper looking up an order does
+	 * not page through five hundred matches; they search again for something
+	 * narrower, and the screen says so rather than pretending the list is
+	 * complete.
 	 */
 	public const MAX_SEARCH_RESULTS = 500;
 
@@ -175,7 +175,7 @@ final class OrderQuery {
 	 * @return array{items: array<int, array<string, mixed>>, total: int, truncated: bool}
 	 */
 	private function by_search( string $search, array $args, int $page, int $per_page ): array {
-		$ids = $this->search_ids( $search );
+		$ids = $this->search_ids( $search, $args );
 
 		$truncated = count( $ids ) > self::MAX_SEARCH_RESULTS;
 		$ids       = array_slice( array_values( array_unique( array_map( 'intval', $ids ) ) ), 0, self::MAX_SEARCH_RESULTS );
@@ -230,33 +230,55 @@ final class OrderQuery {
 	}
 
 	/**
-	 * The ids of the orders a search matches, newest first where the engine
-	 * allows it.
+	 * The ids of the orders a search matches, newest first.
 	 *
-	 * @param string $search Search term.
+	 * @param string               $search Search term.
+	 * @param array<string, mixed> $args   Request arguments.
 	 *
 	 * @return array<int, mixed>
 	 */
-	private function search_ids( string $search ): array {
+	private function search_ids( string $search, array $args ): array {
 		if ( ! self::order_tables_in_use() ) {
-			return (array) \WC_Data_Store::load( 'order' )->search_orders( $search );
+			$ids = array_map( 'intval', (array) \WC_Data_Store::load( 'order' )->search_orders( $search ) );
+
+			/*
+			 * The posts engine's search has no order of its own: it returns
+			 * ids in whatever order its queries found them, which for a
+			 * broad search tends to be oldest first, so the cap would keep
+			 * old orders and drop last week's. Post ids only ever grow, so
+			 * the highest are the orders placed most recently.
+			 */
+			rsort( $ids, SORT_NUMERIC );
+
+			return $ids;
 		}
 
 		/*
 		 * One more than the cap, so the screen can tell a search that found
 		 * exactly the cap from one that found more, and newest first, so what
-		 * falls past the cap is the oldest.
+		 * falls past the cap is the oldest. The statuses and dates asked for
+		 * go into the query too, so the cap counts only orders the list could
+		 * show: a search for a common word narrowed to on-hold orders then
+		 * finds the on-hold ones, however many others match the word.
 		 */
-		$ids = wc_get_orders(
-			array(
-				's'       => $search,
-				'type'    => 'shop_order',
-				'return'  => 'ids',
-				'limit'   => self::MAX_SEARCH_RESULTS + 1,
-				'orderby' => 'date',
-				'order'   => 'DESC',
-			)
+		$query_args = array(
+			's'       => $search,
+			'type'    => 'shop_order',
+			'return'  => 'ids',
+			'limit'   => self::MAX_SEARCH_RESULTS + 1,
+			'orderby' => 'date',
+			'order'   => 'DESC',
 		);
+
+		$statuses = $this->statuses( $args );
+
+		if ( array() !== $statuses ) {
+			$query_args['status'] = $statuses;
+		}
+
+		$this->apply_dates( $query_args, $args );
+
+		$ids = wc_get_orders( $query_args );
 
 		/**
 		 * WooCommerce's own filter on an order-table search, applied here as
