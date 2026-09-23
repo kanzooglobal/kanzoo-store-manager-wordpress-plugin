@@ -94,7 +94,7 @@ final class WithoutMbstringTest extends TestCase {
 	 */
 	public function test_text_is_handled_the_same_without_mbstring_or_ctype(): void {
 		$result = $this->run_without_extensions(
-			array_merge( self::SAMPLES, array( "broken \xC3 byte", "\x80\x80 stray", "cut \xE6\x97" ) )
+			array_merge( self::SAMPLES, array( "broken \xC3 byte", "\x80\x80 stray", "cut \xE6\x97", str_repeat( "\x80", 50 ) ) )
 		);
 
 		$this->assertSame(
@@ -115,8 +115,11 @@ final class WithoutMbstringTest extends TestCase {
 			}
 		}
 
-		// Bytes that are not text are kept, never grown and never lost from the front.
-		foreach ( array( "broken \xC3 byte", "\x80\x80 stray", "cut \xE6\x97" ) as $offset => $broken ) {
+		// Bytes that are not text are never counted as fewer than mbstring
+		// counts them, so a limit holds, and a cut keeps the start of them.
+		foreach ( array( "broken \xC3 byte", "\x80\x80 stray", "cut \xE6\x97", str_repeat( "\x80", 50 ) ) as $offset => $broken ) {
+			$this->assertGreaterThanOrEqual( mb_strlen( $broken, 'UTF-8' ), $result['text'][ count( self::SAMPLES ) + $offset ]['length'], 'Broken text was counted as shorter than it is.' );
+
 			foreach ( $result['text'][ count( self::SAMPLES ) + $offset ]['cuts'] as $encoded ) {
 				$kept = base64_decode( $encoded ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 

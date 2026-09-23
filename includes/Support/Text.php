@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Counts and trims text by character rather than by byte.
  *
  * A length limit on text somebody typed has to count what they see: "Crème
- * brûlée" is thirteen characters and fifteen bytes, and a limit that counted
+ * brûlée" is twelve characters and fifteen bytes, and a limit that counted
  * bytes would refuse text that is visibly inside it. Trimming by byte is worse,
  * because it can cut a character in half and store bytes that are not text.
  *
@@ -30,8 +30,9 @@ defined( 'ABSPATH' ) || exit;
  * UTF-8 reading that needs nothing beyond PHP itself.
  *
  * The text is taken to be UTF-8, which is what WordPress stores and what the
- * portal sends. Text that is not valid UTF-8 is never refused or emptied here:
- * it is counted and cut as closely as its bytes allow.
+ * portal sends. Without mbstring, text that is not valid UTF-8 is counted and
+ * cut by its bytes: that can only count it as longer than it is, never
+ * shorter, so a length limit still holds.
  */
 final class Text {
 
@@ -45,11 +46,13 @@ final class Text {
 			return mb_strlen( $text, 'UTF-8' );
 		}
 
+		if ( ! self::is_utf8( $text ) ) {
+			return strlen( $text );
+		}
+
 		/*
 		 * Every UTF-8 character starts with exactly one byte that is not a
 		 * continuation byte (10xxxxxx), so counting those counts characters.
-		 * The pattern works on bytes, not characters, so it cannot fail on
-		 * text that is not valid UTF-8 the way a `/u` pattern would.
 		 */
 		return (int) preg_match_all( '/[\x00-\x7F\xC0-\xFF]/', $text );
 	}
@@ -75,6 +78,10 @@ final class Text {
 			return mb_substr( $text, 0, $length, 'UTF-8' );
 		}
 
+		if ( ! self::is_utf8( $text ) ) {
+			return substr( $text, 0, $length );
+		}
+
 		/*
 		 * Cut immediately before the character after the last one kept, so a
 		 * character's continuation bytes always stay with it. The walk stops
@@ -96,5 +103,14 @@ final class Text {
 		}
 
 		return $text;
+	}
+
+	/**
+	 * Whether some text is valid UTF-8, asked of PCRE, which PHP always has.
+	 *
+	 * @param string $text Text.
+	 */
+	private static function is_utf8( string $text ): bool {
+		return 1 === preg_match( '//u', $text );
 	}
 }
