@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const BASE = 'http://localhost:8765';
+const BASE = 'http://localhost:' + (process.env.KZSM_PORT || 8765);
 const AXE = fs.readFileSync(path.join(__dirname, 'node_modules/axe-core/axe.min.js'), 'utf8');
 
 const results = [];

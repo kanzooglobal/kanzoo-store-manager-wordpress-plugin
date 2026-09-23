@@ -34,10 +34,13 @@ const profile = {
   data: { id: 7, username: 'sarah', firstName: 'Sarah', lastName: 'Hale', displayName: 'Sarah Hale', email: 'sarah@example.com', avatar: '', roleLabel: 'Store Manager', isAdmin: false }
 };
 
+// Several copies of the harness can run side by side on different ports.
+const PORT = Number(process.env.KZSM_PORT || 8765);
+
 const API_PREFIX = '/wp-json/kanzoo-store-manager/v1/';
 
 http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost:8765');
+  const url = new URL(req.url, `http://localhost:${PORT}`);
   const p = url.pathname;
 
   if (p.startsWith(API_PREFIX) && p !== API_PREFIX + 'dashboard' && !p.startsWith(API_PREFIX + 'profile')) {
@@ -100,4 +103,4 @@ http.createServer(async (req, res) => {
   }
   res.writeHead(404, {'Content-Type':'text/html'});
   res.end('<h1>not the portal</h1>');
-}).listen(8765, () => console.log('listening on 8765'));
+}).listen(PORT, () => console.log(`listening on ${PORT}`));

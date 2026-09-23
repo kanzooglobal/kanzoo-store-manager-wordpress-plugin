@@ -1,7 +1,7 @@
 // Browser checks for the coupon screens. Throwaway harness, not plugin code.
 const { chromium } = require('playwright');
 
-const BASE = 'http://localhost:8765';
+const BASE = 'http://localhost:' + (process.env.KZSM_PORT || 8765);
 const results = [];
 const pass = (m) => results.push(['ok  ', m]);
 const fail = (m) => results.push(['FAIL', m]);

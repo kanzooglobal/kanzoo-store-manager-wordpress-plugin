@@ -200,7 +200,7 @@ function buildProducts() {
       imageId: index % 3 === 0 ? 900 + (index % 8) : 0,
       galleryIds: index % 3 === 0 ? [900 + ((index + 1) % 8), 900 + ((index + 2) % 8)] : [],
       image: null,
-      permalink: `http://localhost:8765/product/${id}/`,
+      permalink: `http://localhost:${process.env.KZSM_PORT || 8765}/product/${id}/`,
       version: String(1700000000 + index) + ':' + (managed ? String(quantity) : 'n'),
       priceOutOfDate: index === 1,
       updatedAt: `2026-09-${String(1 + (index % 22)).padStart(2, '0')}T10:00:00+00:00`,
@@ -998,7 +998,7 @@ function handle(method, path, query, body) {
       supports: typeSupports(type),
       notice: type === 'variable' ? 'hasOptions' : '',
       capabilities: { canEdit: true, canDelete: true, canDuplicate: type === 'simple' },
-      version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: 'http://localhost:8765/product/new/',
+      version: '1700000999', updatedAt: '2026-09-22T12:00:00+00:00', permalink: `http://localhost:${process.env.KZSM_PORT || 8765}/product/new/`,
     };
     created.statusLabel = (STATUSES.find(s => s.value === created.status) || {}).label;
     if (submittedCustom) created.customFieldValues = { ...customValuesFor({}), ...submittedCustom };

@@ -2,7 +2,7 @@
 // Throwaway harness, not plugin code.
 const { chromium } = require('playwright');
 
-const BASE = 'http://localhost:8765';
+const BASE = 'http://localhost:' + (process.env.KZSM_PORT || 8765);
 const API = BASE + '/wp-json/kanzoo-store-manager/v1/';
 const FAILING = '__cannot_store__';
 const results = [];

@@ -73,10 +73,11 @@ function set_transient( $k, $v, $ttl = 0 ) { return true; }
 function delete_transient( $k ) { return true; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['options'][ $k ] = $v; return true; }
 function get_bloginfo( $k, $f = '' ) { return 'name' === $k ? $GLOBALS['options']['blogname'] : '6.6'; }
-function home_url( $p = '/' ) { $b = 'http://localhost:8765'; return ( '' === $p ) ? $b : $b . '/' . ltrim( (string) $p, '/' ); }
-function admin_url( $p = '' ) { return 'http://localhost:8765/wp-admin/' . $p; }
-function rest_url( $p = '' ) { return 'http://localhost:8765/wp-json/' . $p; }
-function wp_logout_url( $r = '' ) { return 'http://localhost:8765/wp-login.php?action=logout'; }
+function kzsm_shim_base() { return 'http://localhost:' . ( getenv( 'KZSM_PORT' ) ?: '8765' ); }
+function home_url( $p = '/' ) { $b = kzsm_shim_base(); return ( '' === $p ) ? $b : $b . '/' . ltrim( (string) $p, '/' ); }
+function admin_url( $p = '' ) { return kzsm_shim_base() . '/wp-admin/' . $p; }
+function rest_url( $p = '' ) { return kzsm_shim_base() . '/wp-json/' . $p; }
+function wp_logout_url( $r = '' ) { return kzsm_shim_base() . '/wp-login.php?action=logout'; }
 function wp_create_nonce( $a ) { return 'test-nonce'; }
 function wp_json_encode( $d, $f = 0 ) { return json_encode( $d, $f ); }
 function language_attributes() { echo 'lang="en-GB"'; }

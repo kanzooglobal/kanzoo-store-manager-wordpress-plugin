@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const BASE = 'http://localhost:8765';
+const BASE = 'http://localhost:' + (process.env.KZSM_PORT || 8765);
 const results = [];
 const pass = (m) => results.push(['ok  ', m]);
 const fail = (m) => results.push(['FAIL', m]);

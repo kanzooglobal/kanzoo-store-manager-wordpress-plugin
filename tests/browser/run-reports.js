@@ -1,7 +1,7 @@
 // Browser checks for the reports screen. Throwaway harness, not plugin code.
 const { chromium } = require('playwright');
 
-const BASE = 'http://localhost:8765';
+const BASE = 'http://localhost:' + (process.env.KZSM_PORT || 8765);
 const API = BASE + '/wp-json/kanzoo-store-manager/v1/';
 const results = [];
 const pass = (m) => results.push(['ok  ', m]);
