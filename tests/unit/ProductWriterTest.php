@@ -413,6 +413,29 @@ final class ProductWriterTest extends TestCase {
 	}
 
 	/**
+	 * The version a save hands back lets the same screen save again.
+	 *
+	 * The data store writes a save's modified time to the database and not
+	 * to the object it saved, so the product is read back before its version
+	 * is taken. Taken from the object that was saved, it would describe the
+	 * product as it was loaded, and a second stock count from the same screen
+	 * would be refused as somebody else's change.
+	 */
+	public function test_the_version_a_save_hands_back_lets_the_next_stock_save_through(): void {
+		$product = $this->existing_product();
+		$saved   = $this->writer->update( $product, array( 'stockQuantity' => '10' ), ProductPresenter::version_token( $product ) );
+
+		$this->assertInstanceOf( WC_Product::class, $saved );
+
+		// Taken as the reply is built, before anything reads the product again.
+		$version = ProductPresenter::version_token( $saved );
+		$next    = $this->writer->update( wc_get_product( 42 ), array( 'stockQuantity' => '14' ), $version );
+
+		$this->assertInstanceOf( WC_Product::class, $next, 'Nobody else changed the product between the two saves.' );
+		$this->assertSame( 14, $next->get( 'stock_quantity' ) );
+	}
+
+	/**
 	 * A token from a screen opened before tokens carried their third part is
 	 * compared as it was then.
 	 */
@@ -462,6 +485,62 @@ final class ProductWriterTest extends TestCase {
 
 		$this->assertContains( 21, $ids, 'An existing tag keeps its id.' );
 		$this->assertCount( 2, $ids );
+	}
+
+	/**
+	 * Undoing a create removes the tags that create made, and no others:
+	 * not the ones that were already there, and not the ones another create
+	 * made for a product that stays.
+	 */
+	public function test_undoing_a_create_removes_only_the_tags_it_made(): void {
+		$kept    = $this->writer->create(
+			array(
+				'name' => 'Linen apron',
+				'tags' => array( 'aprons' ),
+			)
+		);
+		$undone  = $this->writer->create(
+			array(
+				'name' => 'Linen cloth',
+				'tags' => array( 'linen', 'cloths' ),
+			)
+		);
+		$removed = $this->writer->discard_created( $undone );
+
+		$this->assertInstanceOf( WC_Product::class, $kept );
+		$this->assertTrue( $removed );
+		$this->assertFalse( get_term_by( 'name', 'cloths', 'product_tag' ), 'The tag the undone create made is gone.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'linen', 'product_tag' ), 'A tag that was already there stays.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'aprons', 'product_tag' ), 'The tag of a product that stays, stays.' );
+	}
+
+	/**
+	 * A create that cannot be undone keeps its tags, because the draft it
+	 * leaves behind still uses them.
+	 */
+	public function test_a_create_that_cannot_be_undone_keeps_its_tags(): void {
+		$created = $this->writer->create(
+			array(
+				'name' => 'Linen cloth',
+				'tags' => array( 'cloths' ),
+			)
+		);
+
+		$this->assertInstanceOf( WC_Product::class, $created );
+
+		$stuck = new class( $created->get_id() ) extends \WC_Product_Simple {
+			/**
+			 * A delete WooCommerce refused.
+			 *
+			 * @param bool $force Whether to delete permanently.
+			 */
+			public function delete( bool $force = false ): bool {
+				return false;
+			}
+		};
+
+		$this->assertFalse( $this->writer->discard_created( $stuck ) );
+		$this->assertInstanceOf( \WP_Term::class, get_term_by( 'name', 'cloths', 'product_tag' ) );
 	}
 
 	/**

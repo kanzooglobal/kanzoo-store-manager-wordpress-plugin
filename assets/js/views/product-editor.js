@@ -554,8 +554,37 @@ export default {
 
 		let offersStockStatus = supports.stockStatus !== false;
 
-		trackedGroup.hidden = ! draft.manageStock;
-		untrackedGroup.hidden = Boolean( draft.manageStock ) || ! offersStockStatus;
+		/**
+		 * Show the stock controls that go with whether stock is counted.
+		 */
+		const showStockGroups = () => {
+			trackedGroup.hidden = ! draft.manageStock;
+			untrackedGroup.hidden = Boolean( draft.manageStock ) || ! offersStockStatus;
+		};
+
+		showStockGroups();
+
+		const manageStockSwitch = toggle( {
+			id: 'kzsm-manageStock',
+			label: strings.manageStock,
+			description: strings.manageStockHelp,
+			checked: Boolean( draft.manageStock ),
+			onChange: ( on ) => {
+				change( 'manageStock', on );
+				showStockGroups();
+			},
+		} );
+
+		const soldIndividuallySwitch = toggle( {
+			id: 'kzsm-soldIndividually',
+			label: strings.soldIndividually,
+			description: strings.soldIndividuallyHelp,
+			checked: Boolean( draft.soldIndividually ),
+			onChange: ( on ) => change( 'soldIndividually', on ),
+		} );
+
+		controls.manageStock = manageStockSwitch.querySelector( 'input' );
+		controls.soldIndividually = soldIndividuallySwitch.querySelector( 'input' );
 
 		/*
 		 * Stock counting, as its own block: a product sold on another website
@@ -565,17 +594,7 @@ export default {
 		const stockBlock = ! isNew && supports.stock === false ? null : el(
 			'div',
 			{ class: 'kzsm-fieldset' },
-			toggle( {
-				id: 'kzsm-manageStock',
-				label: strings.manageStock,
-				description: strings.manageStockHelp,
-				checked: Boolean( draft.manageStock ),
-				onChange: ( on ) => {
-					trackedGroup.hidden = ! on;
-					untrackedGroup.hidden = on || ! offersStockStatus;
-					change( 'manageStock', on );
-				},
-			} ),
+			manageStockSwitch,
 			trackedGroup,
 			untrackedGroup
 		);
@@ -593,13 +612,7 @@ export default {
 					optionalLabel: strings.optionalLabel,
 				} ),
 				stockBlock,
-				toggle( {
-					id: 'kzsm-soldIndividually',
-					label: strings.soldIndividually,
-					description: strings.soldIndividuallyHelp,
-					checked: Boolean( draft.soldIndividually ),
-					onChange: ( on ) => change( 'soldIndividually', on ),
-				} )
+				soldIndividuallySwitch
 			),
 		} );
 
@@ -619,6 +632,7 @@ export default {
 						{ class: category.depth > 0 ? 'kzsm-checkbox-list__item--child' : '' },
 						checkbox( {
 							id: `kzsm-category-${ category.value }`,
+							value: String( category.value ),
 							label: category.label,
 							checked: draft.categories.includes( Number( category.value ) ),
 							onChange: ( on ) => {
@@ -1276,6 +1290,45 @@ export default {
 			}
 		};
 
+		/**
+		 * Show a field as the draft now holds it.
+		 *
+		 * Called for a field a save's answer has just set to something other
+		 * than what was sent. The draft and the version used to move on while
+		 * the screen kept what it loaded: after a sale the stock box still
+		 * said 12, the draft and the version said 11, and a delivery of five
+		 * typed in as 17 was saved over the sale. The descriptions are left
+		 * alone, because their editor keeps a copy of its own and the store
+		 * only takes out of them markup it will not keep.
+		 *
+		 * @param {string} key Field key.
+		 */
+		const showStored = ( key ) => {
+			const value = draft[ key ];
+			const control = controls[ key ];
+
+			if ( 'tags' === key ) {
+				renderTags();
+			} else if ( 'categories' === key ) {
+				categoryList.querySelectorAll( 'input[type="checkbox"]' ).forEach( ( box ) => {
+					box.checked = ( value || [] ).map( Number ).includes( Number( box.value ) );
+				} );
+			} else if ( 'manageStock' === key || 'soldIndividually' === key ) {
+				control.checked = Boolean( value );
+
+				if ( 'manageStock' === key ) {
+					showStockGroups();
+				}
+			} else if ( control && control.matches( 'select' ) ) {
+				// A value the list does not offer would blank the list.
+				if ( Array.from( control.options ).some( ( option ) => option.value === String( value ?? '' ) ) ) {
+					control.value = String( value ?? '' );
+				}
+			} else if ( control && control.matches( 'input' ) ) {
+				control.value = String( value ?? '' );
+			}
+		};
+
 		/*
 		 * `save` and `trash` are function declarations so the buttons above can
 		 * reference them; hoisting is deliberate, not accidental.
@@ -1411,11 +1464,33 @@ export default {
 				EDITABLE.forEach( ( key ) => {
 					if ( same( draft[ key ], sent[ key ], key ) ) {
 						draft[ key ] = copy( saved[ key ] );
+
+						// On screen as sent, so redrawn only where the store kept something else.
+						if ( ! same( saved[ key ], sent[ key ], key ) ) {
+							showStored( key );
+						}
 					}
 				} );
 
+				const storedCustom = saved.customFieldValues || {};
+
 				Object.keys( customValues ).forEach( ( key ) => {
-					const stored = ( saved.customFieldValues || {} )[ key ];
+					/*
+					 * A field the answer does not carry could not be read
+					 * back. What it holds is still known: what this save
+					 * sent, or what it held before. Taking "nothing" as its
+					 * value made every filled-in field look changed, and the
+					 * next save of anything sent them all.
+					 */
+					if ( saved.customFieldsUnavailable || ! Object.prototype.hasOwnProperty.call( storedCustom, key ) ) {
+						if ( Object.prototype.hasOwnProperty.call( customChanges, key ) ) {
+							customBaseline[ key ] = copy( customChanges[ key ] );
+						}
+
+						return;
+					}
+
+					const stored = storedCustom[ key ];
 
 					customBaseline[ key ] = copy( stored );
 
@@ -1423,6 +1498,10 @@ export default {
 						customValues[ key ] = copy( stored );
 					}
 				} );
+
+				if ( saved.customFieldsUnavailable && showing ) {
+					replaceChildren( conflictSlot, alert( { tone: 'warning', text: strings.customFieldsNotReadBack } ) );
+				}
 
 				refreshState();
 				toasts.success( strings.productUpdated );

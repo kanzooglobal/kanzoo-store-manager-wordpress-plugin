@@ -637,6 +637,98 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * A row saved twice keeps saving.
+	 *
+	 * The data store writes a save's modified time to the database, not to
+	 * the object it saved. The version handed back used to be built from that
+	 * object, so it carried the time the variation was loaded with, and the
+	 * row's next stock or custom-field save was refused as somebody else's
+	 * change although nobody else had touched it.
+	 *
+	 * @dataProvider provide_saves_in_a_row
+	 *
+	 * @param array<string, mixed> $first  The first save.
+	 * @param array<string, mixed> $second The save made next, on the version the first handed back.
+	 */
+	public function test_the_version_a_save_hands_back_lets_the_next_save_through( array $first, array $second ): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$variation->seed( 'manage_stock', true );
+		$variation->seed( 'stock_quantity', 5 );
+		$variation->seed( 'regular_price', '10.00' );
+
+		$saved = $this->writer->update( $product, $variation, $first, VariationPresenter::version_token( $variation ) );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $saved );
+
+		// Taken as the reply is built, before anything reads the variation again.
+		$version = VariationPresenter::version_token( $saved );
+
+		// The next request loads the variation afresh, as the endpoint does.
+		$next = $this->writer->update( $product, wc_get_product( 101 ), $second, $version );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $next, 'Nobody else changed the variation between the two saves.' );
+	}
+
+	/**
+	 * Two saves of one row, one after the other.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: array<string, mixed>}>
+	 */
+	public function provide_saves_in_a_row(): array {
+		return array(
+			'a stock count, then another'  => array( array( 'stockQuantity' => '10' ), array( 'stockQuantity' => '12' ) ),
+			'a price, then a custom field' => array( array( 'regularPrice' => '12.00' ), array( 'customFields' => array( 'origin' => 'Spain' ) ) ),
+		);
+	}
+
+	/**
+	 * A variation just created can have its stock counted on the version its
+	 * create handed back. That version used to carry no time at all.
+	 */
+	public function test_the_version_a_create_hands_back_lets_a_stock_save_through(): void {
+		$product = $this->variable_product();
+		$created = $this->writer->create(
+			$product,
+			array(
+				'attributes'    => array( 'pa_colour' => 'indigo' ),
+				'manageStock'   => true,
+				'stockQuantity' => '4',
+			)
+		);
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $created );
+
+		$version = VariationPresenter::version_token( $created );
+		$next    = $this->writer->update( $product, wc_get_product( $created->get_id() ), array( 'stockQuantity' => '6' ), $version );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $next );
+		$this->assertSame( 6, $next->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A save of a variation's custom fields alone moves its version, so a
+	 * second screen still holding the old one cannot save its own custom
+	 * fields over them.
+	 */
+	public function test_a_custom_field_only_save_moves_the_version(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$loaded    = VariationPresenter::version_token( $variation );
+
+		$first = $this->writer->update( $product, $variation, array( 'customFields' => array( 'origin' => 'Spain' ) ), $loaded );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $first );
+		$this->assertNotSame( $loaded, VariationPresenter::version_token( $first ), 'The save moved the version.' );
+
+		$second = $this->writer->update( $product, wc_get_product( 101 ), array( 'customFields' => array( 'origin' => 'France' ) ), $loaded );
+
+		$this->assertInstanceOf( \WP_Error::class, $second );
+		$this->assertSame( 'kzsm_variation_conflict', $second->get_error_code() );
+	}
+
+	/**
 	 * A variation is deleted outright rather than trashed.
 	 *
 	 * A trashed variation still belongs to its parent and still occupies its

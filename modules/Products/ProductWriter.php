@@ -108,6 +108,14 @@ final class ProductWriter {
 	private array $created_tags = array();
 
 	/**
+	 * Tags each create made, by the id of the product it made, so a create
+	 * undone afterwards can take them away with the product.
+	 *
+	 * @var array<int, array<int, int>>
+	 */
+	private array $tags_created_for = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param MediaLibrary|null $media Image library.
@@ -157,7 +165,55 @@ final class ProductWriter {
 			$product->set_status( 'draft' );
 		}
 
-		return $this->persist( $product, $validator );
+		$tags   = $this->created_tags;
+		$result = $this->persist( $product, $validator );
+
+		if ( ! is_wp_error( $result ) && array() !== $tags ) {
+			$this->tags_created_for[ $result->get_id() ] = $tags;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Undo a create: delete the product it made, and the tags it made.
+	 *
+	 * The product alone used to be deleted. WordPress takes a deleted
+	 * product's tags off it but keeps every tag, even one nothing uses any
+	 * more, so a tag typed for a product that was never finished stayed in
+	 * the store and was offered as a suggestion from then on. If the product
+	 * cannot be deleted it stays as a draft, and so do its tags, because the
+	 * draft still uses them.
+	 *
+	 * @param \WC_Product $product A product made by create() on this writer.
+	 *
+	 * @return bool Whether the product was deleted.
+	 */
+	public function discard_created( \WC_Product $product ): bool {
+		$id   = $product->get_id();
+		$tags = $this->tags_created_for[ $id ] ?? array();
+
+		unset( $this->tags_created_for[ $id ] );
+
+		if ( ! $product->delete( true ) ) {
+			return false;
+		}
+
+		// The product is gone whatever happens to its tags, and the answer
+		// has to say so, or the person is sent looking for a draft.
+		try {
+			$this->remove_tags( $tags );
+		} catch ( \Throwable $exception ) {
+			Logger::error(
+				'Removing the tags of an undone product failed',
+				array(
+					'product_id' => $id,
+					'exception'  => get_class( $exception ),
+				)
+			);
+		}
+
+		return true;
 	}
 
 	/**
@@ -282,8 +338,17 @@ final class ProductWriter {
 			return $conflict;
 		}
 
+		/*
+		 * A save of custom fields alone still saves the product. They are
+		 * stored as post meta, which leaves the modified time where it was,
+		 * so the version did not move: a second screen still holding the old
+		 * one compared as unchanged and wrote its own values straight over
+		 * these. Saving the product records the change as any other save
+		 * does, and persist() reads it back, so the version handed back is
+		 * the new one.
+		 */
 		if ( array() === $fields ) {
-			return $product;
+			return empty( $submitted['customFields'] ) ? $product : $this->persist( $product, new Validator() );
 		}
 
 		$validator = new Validator();

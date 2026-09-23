@@ -320,6 +320,47 @@ const fail = (m) => results.push(['FAIL', m]);
   refusal.includes('That could not be saved') && !refusal.includes('Someone else changed')
     ? pass('a refusal that is not a conflict is not titled as somebody else\'s change') : fail('the alert said ' + JSON.stringify(refusal));
 
+  // ---- A variation whose extra details could not be read back ----
+  await page.request.post(API + '__reset');
+  await page.request.post(API + '__fixture/custom-fields', { data: {
+    fields: [
+      { key: 'finish_note', label: 'Finish note', type: 'text', scope: 'variation' },
+      { key: 'kiln', label: 'Kiln', type: 'text', scope: 'variation' },
+    ],
+    values: { 9001: { finish_note: 'Satin', kiln: 'North' }, 9002: { finish_note: 'Gloss', kiln: 'South' } },
+  } });
+  await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-v9001-cf-finish_note', { timeout: 6000 });
+  const unreadable = async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    Object.assign(payload.data, { customFields: [], customFieldSections: [], customFieldValues: {}, customFieldMedia: {}, customFieldsUnavailable: true });
+    await route.fulfill({ response, json: payload });
+  };
+  await page.route('**/v1/products/103/variations/*', unreadable);
+  await page.fill('#kzsm-v9001-cf-finish_note', 'Matte');
+  await cardOf(9001).locator('.kzsm-savebar .kzsm-button--primary').click();
+  await page.waitForTimeout(700);
+
+  (await rowState(9001)) === 'All changes saved'
+    ? pass('a variation whose extra details could not be read back is left saved') : fail('the row said ' + JSON.stringify(await rowState(9001)));
+  ((await cardOf(9001).textContent()) || '').includes('could not be read back')
+    ? pass('and the row says its extra details may not be what is stored') : fail('no warning on the row');
+
+  let unreadBody = null;
+  await page.unroute('**/v1/products/103/variations/*');
+  await page.route('**/v1/products/103/variations/*', async (route) => {
+    if (route.request().method() === 'PATCH') unreadBody = JSON.parse(route.request().postData() || '{}');
+    await unreadable(route);
+  });
+  await page.fill('#kzsm-v9001-regularPrice', '25');
+  await cardOf(9001).locator('.kzsm-savebar .kzsm-button--primary').click();
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/103/variations/*');
+  unreadBody && unreadBody.regularPrice === '25' && !('customFields' in unreadBody)
+    ? pass('and its next save sends only what was changed') : fail('the next save sent ' + JSON.stringify(unreadBody));
+
   return finish();
 
   async function finish() {

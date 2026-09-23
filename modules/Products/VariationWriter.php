@@ -146,8 +146,10 @@ final class VariationWriter {
 			return $conflict;
 		}
 
+		// A save of custom fields alone still saves the variation, so its
+		// version moves; ProductWriter::update() explains why.
 		if ( array() === $fields ) {
-			return $variation;
+			return empty( $submitted['customFields'] ) ? $variation : $this->persist( $product, $variation );
 		}
 
 		return $this->apply_and_save( $product, $variation, $fields );
@@ -363,6 +365,18 @@ final class VariationWriter {
 			);
 		}
 
+		return $this->persist( $product, $variation );
+	}
+
+	/**
+	 * Save the variation, bring its product up to date, and read it back.
+	 *
+	 * @param \WC_Product_Variable  $product   Parent product.
+	 * @param \WC_Product_Variation $variation Variation.
+	 *
+	 * @return \WC_Product_Variation|\WP_Error
+	 */
+	private function persist( \WC_Product_Variable $product, \WC_Product_Variation $variation ) {
 		try {
 			$variation->save();
 		} catch ( \Throwable $exception ) {
@@ -380,7 +394,16 @@ final class VariationWriter {
 
 		$this->resync( $product );
 
-		return $variation;
+		/*
+		 * Read back, as the product writer does. The data store writes the
+		 * new modified time to the database but not to the object it saved,
+		 * so a version built from that object still carried the time it was
+		 * loaded with, and the row's next stock or custom-field save was
+		 * refused as somebody else's change.
+		 */
+		$saved = wc_get_product( $variation->get_id() );
+
+		return $saved instanceof \WC_Product_Variation ? $saved : $variation;
 	}
 
 	/**
