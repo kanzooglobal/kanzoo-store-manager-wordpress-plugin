@@ -15,9 +15,11 @@
  * own, so a line somebody else changed in the meantime is refused by itself and
  * the rest of the shelf still saves.
  *
- * A variable product's stock lives on its variations, so its line opens to show
- * them. Showing only products would show nothing useful for exactly the
- * products whose stock is hardest to keep track of.
+ * A variable product's stock usually lives on its variations, so its line opens
+ * to show them. Showing only products would show nothing useful for exactly the
+ * products whose stock is hardest to keep track of. Which line holds a number is
+ * the server's answer, not this screen's: a product with variations can count
+ * its stock itself, and then its own line holds the number.
  */
 
 import { el, replaceChildren } from '../core/dom.js';
@@ -85,7 +87,14 @@ export default {
 		 */
 		const pending = new Map();
 
-		const savebar = buildSaveBar( context, pending, () => refresh() );
+		/**
+		 * Every line on screen that holds stock, keyed by the same id, so a
+		 * save can hand each one what the server now holds for it. Rebuilt
+		 * with the rows, for the same reason as `pending`.
+		 */
+		const lines = new Map();
+
+		const savebar = buildSaveBar( context, pending, lines, () => refresh() );
 		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region, savebar.element );
 
 		// The newest request wins, as on the products list and for the same
@@ -123,6 +132,7 @@ export default {
 			}
 
 			pending.clear();
+			lines.clear();
 			savebar.sync();
 
 			region.setAttribute( 'aria-busy', 'true' );
@@ -154,7 +164,7 @@ export default {
 
 				replaceChildren(
 					region,
-					buildRows( context, options, data, refresh, pending, savebar ),
+					buildRows( context, options, data, refresh, pending, lines, savebar ),
 					pagination( {
 						page: paging.page,
 						perPage: paging.perPage,
@@ -270,11 +280,12 @@ function buildToolbar( context, options, refresh ) {
  * @param {Array}    rows     Stock rows.
  * @param {Function} refresh  Reloads the rows.
  * @param {Map}      pending  Edited-but-unsaved lines.
+ * @param {Map}      lines    Every line holding stock, by id.
  * @param {Object}   savebar  The save bar, told whenever a line changes.
  *
  * @return {Node} Rows.
  */
-function buildRows( context, options, rows, refresh, pending, savebar ) {
+function buildRows( context, options, rows, refresh, pending, lines, savebar ) {
 	const { strings } = context;
 
 	if ( rows.length === 0 ) {
@@ -304,7 +315,7 @@ function buildRows( context, options, rows, refresh, pending, savebar ) {
 	return el(
 		'div',
 		{ class: 'kzsm-stack' },
-		rows.map( ( row ) => buildRow( context, options, row, refresh, pending, savebar ) )
+		rows.map( ( row ) => buildRow( context, options, row, refresh, pending, lines, savebar ) )
 	);
 }
 
@@ -316,11 +327,12 @@ function buildRows( context, options, rows, refresh, pending, savebar ) {
  * @param {Object}   row      Stock row.
  * @param {Function} refresh  Reloads the rows.
  * @param {Map}      pending  Edited-but-unsaved lines.
+ * @param {Map}      lines    Every line holding stock, by id.
  * @param {Object}   savebar  The save bar, told whenever a line changes.
  *
  * @return {Node} Card.
  */
-function buildRow( context, options, row, refresh, pending, savebar ) {
+function buildRow( context, options, row, refresh, pending, lines, savebar ) {
 	const { strings, router } = context;
 
 	const body = el(
@@ -350,8 +362,8 @@ function buildRow( context, options, row, refresh, pending, savebar ) {
 			)
 		),
 		row.holdsStock
-			? stockControls( context, options, row, pending, savebar )
-			: el( 'p', { class: 'kzsm-help' }, strings.stockLivesOnVariations )
+			? stockControls( context, options, row, pending, lines, savebar )
+			: el( 'p', { class: 'kzsm-help' }, stockNote( strings, row.stockNote ) )
 	);
 
 	const variations = ( row.variations || [] ).map( ( variation ) =>
@@ -378,12 +390,35 @@ function buildRow( context, options, row, refresh, pending, savebar ) {
 				)
 			),
 			variation.holdsStock
-				? stockControls( context, options, variation, pending, savebar )
+				? stockControls( context, options, variation, pending, lines, savebar )
 				: el( 'p', { class: 'kzsm-help' }, strings.stockCountedOnProduct )
 		)
 	);
 
 	return card( { body: el( 'div', {}, body, variations ) } );
+}
+
+/**
+ * Where a product line without controls keeps its stock, in words.
+ *
+ * @param {Object} strings Translated text.
+ * @param {string} note    The reason the server gave.
+ *
+ * @return {string} Text.
+ */
+function stockNote( strings, note ) {
+	switch ( note ) {
+		case 'variations':
+			return strings.stockLivesOnVariations;
+		case 'noVariations':
+			return strings.stockNoVariations;
+		case 'external':
+			return strings.stockSoldElsewhere;
+		case 'grouped':
+			return strings.stockOnGroupedProducts;
+		default:
+			return strings.stockNotKept;
+	}
 }
 
 /**
@@ -397,14 +432,16 @@ function buildRow( context, options, row, refresh, pending, savebar ) {
  * @param {Object} options Stock vocabulary.
  * @param {Object} record  Product or variation stock row.
  * @param {Map}    pending Edited-but-unsaved lines.
+ * @param {Map}    lines   Every line holding stock, by id.
  * @param {Object} savebar The save bar, told whenever this line changes.
  *
  * @return {Node} Controls.
  */
-function stockControls( context, options, record, pending, savebar ) {
+function stockControls( context, options, record, pending, lines, savebar ) {
 	const { strings } = context;
 	const draft = { ...record.stock };
 	const errorSlot = el( 'div' );
+	const badgeSlot = el( 'span' );
 
 	const quantity = input( {
 		id: `kzsm-stock-${ record.id }`,
@@ -422,8 +459,16 @@ function stockControls( context, options, record, pending, savebar ) {
 		disabled: ! record.canEdit,
 	} );
 
-	const field = draft.managed ? quantity : status;
-	const original = draft.managed ? String( draft.quantity ) : String( draft.status );
+	const counted = draft.managed;
+	const field = counted ? quantity : status;
+	let original = counted ? String( draft.quantity ) : String( draft.status );
+
+	/**
+	 * Show the low-stock badge when the line is running low.
+	 */
+	const drawBadge = () => {
+		replaceChildren( badgeSlot, draft.isLow ? badge( strings.statLowStock, 'warning', true ) : null );
+	};
 
 	/**
 	 * Remember, or forget, what this line wants changed.
@@ -452,10 +497,41 @@ function stockControls( context, options, record, pending, savebar ) {
 	quantity.addEventListener( 'input', markDirty );
 	status.addEventListener( 'change', markDirty );
 
+	lines.set( record.id, {
+		/**
+		 * Take on what the server now holds for this line.
+		 *
+		 * A save moves a line's version on, and saving a variation moves its
+		 * product's too. A line left holding the version it was drawn with is
+		 * refused as changed by somebody else the next time it is saved, and
+		 * one left comparing against its old number drops a change that types
+		 * that number back.
+		 *
+		 * @param {Object} fresh The line as the server now presents it.
+		 */
+		adopt( fresh ) {
+			// A line that has since changed between counting and not counting
+			// cannot be brought up to date in place, and keeps its old version
+			// so that saving it asks the person to reload.
+			if ( ! fresh || ! fresh.stock || fresh.stock.managed !== counted ) {
+				return;
+			}
+
+			record.version = fresh.version;
+			Object.assign( draft, fresh.stock );
+			original = counted ? String( draft.quantity ) : String( draft.status );
+			field.value = original;
+			field.classList.remove( 'is-dirty' );
+			drawBadge();
+		},
+	} );
+
+	drawBadge();
+
 	return el(
 		'div',
 		{ class: 'kzsm-stock__controls' },
-		draft.isLow ? badge( strings.statLowStock, 'warning', true ) : null,
+		badgeSlot,
 		draft.managed
 			? el(
 				'div',
@@ -483,11 +559,12 @@ function stockControls( context, options, record, pending, savebar ) {
  *
  * @param {Object}   context View context.
  * @param {Map}      pending Edited-but-unsaved lines.
+ * @param {Map}      lines   Every line holding stock, by id.
  * @param {Function} refresh Reloads the rows.
  *
  * @return {{element: Node, sync: Function}} The bar and the way to update it.
  */
-function buildSaveBar( context, pending, refresh ) {
+function buildSaveBar( context, pending, lines, refresh ) {
 	const { api, strings, toasts } = context;
 
 	const count = el( 'p', { class: 'kzsm-savebar__state' } );
@@ -537,9 +614,9 @@ function buildSaveBar( context, pending, refresh ) {
 	 * Send every edited line together.
 	 */
 	const commit = async () => {
-		const lines = Array.from( pending.values() );
+		const sent = Array.from( pending.values() );
 
-		if ( lines.length === 0 ) {
+		if ( sent.length === 0 ) {
 			return;
 		}
 
@@ -548,7 +625,7 @@ function buildSaveBar( context, pending, refresh ) {
 
 		try {
 			const result = await api.post( 'inventory/batch', {
-				items: lines.map( ( line ) => {
+				items: sent.map( ( line ) => {
 					const item = { id: line.id, version: line.version };
 
 					if ( 'stockQuantity' in line ) {
@@ -595,7 +672,30 @@ function buildSaveBar( context, pending, refresh ) {
 
 			// The lines that saved are no longer waiting; the ones that did not
 			// keep their typed value so it is not lost along with the message.
-			( result.saved || [] ).forEach( ( id ) => pending.delete( id ) );
+			// A line typed into again while the save was on its way keeps
+			// waiting with what was typed since.
+			const refused = new Set( failed.map( ( failure ) => failure.id ) );
+
+			( result.saved || [] ).forEach( ( id ) => {
+				if ( sent.includes( pending.get( id ) ) ) {
+					pending.delete( id );
+				}
+			} );
+
+			// Every line the server sent back takes on what it now holds, apart
+			// from the refused ones, which keep their old version so saving
+			// them again still asks the person to look first, and any still
+			// waiting with something typed.
+			( result.rows || [] ).forEach( ( row ) => {
+				[ row, ...( row.variations || [] ) ].forEach( ( fresh ) => {
+					const line = lines.get( fresh.id );
+
+					if ( line && ! refused.has( fresh.id ) && ! pending.has( fresh.id ) ) {
+						line.adopt( fresh );
+					}
+				} );
+			} );
+
 			sync();
 		} catch ( error ) {
 			replaceChildren(

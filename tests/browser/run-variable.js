@@ -194,6 +194,72 @@ const fail = (m) => results.push(['FAIL', m]);
   (await page.$('[id^="kzsm-variation-"]')) === null
     ? pass('a simple product is not offered "used for variations", which would do nothing') : fail('the variations switch was offered on a simple product');
 
+  // ---- A variation drawing on the product's stock ----
+  // Oak salad servers count stock on the product. Small draws on that number;
+  // Large counts its own. The editor used to show the product's number on
+  // Small with "count stock" on, and a save wrote it where nothing reads it.
+  await page.request.post(API + '__reset');
+  await page.goto(BASE + '/manage/products/114/variations/', { waitUntil: 'networkidle' });
+  await settle();
+
+  const cardOf = (id) => page.locator('.kzsm-card', { has: page.locator(`#kzsm-v${id}-manageStock`) });
+  const smallText = (await cardOf(9011).textContent()) || '';
+
+  smallText.includes('Stock is counted on the product')
+    ? pass('a variation drawing on the product says where its stock is kept') : fail('no notice on the drawing variation');
+  (await page.$('#kzsm-v9011-stockQuantity')) === null && (await page.$('#kzsm-v9011-stockStatus')) === null
+    ? pass('it offers no quantity and no availability of its own') : fail('the drawing variation offered stock controls');
+  (await page.isChecked('#kzsm-v9011-manageStock')) === false
+    ? pass('its "count stock" switch is off, because it counts nothing itself') : fail('the switch showed counting on');
+
+  (await page.inputValue('#kzsm-v9012-stockQuantity')) === '4' && (await page.isChecked('#kzsm-v9012-manageStock'))
+    ? pass('a variation counting its own stock shows its own number') : fail('the counting variation did not show its number');
+  ((await cardOf(9012).textContent()) || '').includes('Stock is counted on the product')
+    ? fail('the counting variation carried the notice') : pass('and carries no notice');
+
+  // Giving Small a count of its own.
+  let variationBody = null;
+  await page.route('**/v1/products/114/variations/*', async (route) => {
+    if (route.request().method() === 'PATCH') variationBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+
+  await page.click('label[for="kzsm-v9011-manageStock"]');
+  await page.waitForTimeout(150);
+  (await page.$('#kzsm-v9011-stockQuantity')) && !((await cardOf(9011).textContent()) || '').includes('Stock is counted on the product')
+    ? pass('switching counting on offers a number of its own') : fail('no quantity after switching counting on');
+
+  await page.fill('#kzsm-v9011-stockQuantity', '6');
+  await cardOf(9011).locator('.kzsm-savebar .kzsm-button--primary').click();
+  await settle();
+
+  variationBody && variationBody.manageStock === true && variationBody.stockQuantity === '6'
+    ? pass('the save turns counting on and sends the number together') : fail('body was ' + JSON.stringify(variationBody));
+
+  // Large stops counting its own: it then draws on the product, so none of
+  // its own stock fields are sent — not even a number typed just before the
+  // switch was turned off, which WooCommerce would store where nothing reads.
+  variationBody = null;
+  await page.fill('#kzsm-v9012-stockQuantity', '9');
+  await page.click('label[for="kzsm-v9012-manageStock"]');
+  await page.waitForTimeout(150);
+
+  ((await cardOf(9012).textContent()) || '').includes('Stock is counted on the product') && (await page.$('#kzsm-v9012-stockStatus')) === null
+    ? pass('switching counting off shows where the stock will be kept, with no availability to set')
+    : fail('switching counting off did not show the notice');
+
+  await cardOf(9012).locator('.kzsm-savebar .kzsm-button--primary').click();
+  await settle();
+
+  variationBody && variationBody.manageStock === false
+    && !['stockQuantity', 'backorders', 'stockStatus', 'lowStockAmount'].some((key) => key in variationBody)
+    ? pass('switching counting off sends no stock of its own') : fail('body was ' + JSON.stringify(variationBody));
+
+  const alerts = await page.$$eval('.kzsm-alert--danger, .kzsm-alert--warning', (n) => n.map((x) => x.textContent));
+  alerts.length === 0 ? pass('both saves went through') : fail('alerts: ' + JSON.stringify(alerts));
+
+  await page.unroute('**/v1/products/114/variations/*');
+
   return finish();
 
   async function finish() {

@@ -229,6 +229,17 @@ if ( ! function_exists( 'esc_url_raw' ) ) {
 	}
 }
 
+if ( ! function_exists( 'absint' ) ) {
+	/**
+	 * A non-negative whole number, as WordPress makes one.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	function absint( $value ): int {
+		return abs( (int) $value );
+	}
+}
+
 if ( ! function_exists( 'number_format_i18n' ) ) {
 	/**
 	 * Format a number for display.

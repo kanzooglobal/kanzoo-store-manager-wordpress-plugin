@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Products;
 
 use Kanzoo\StoreManager\Media\MediaPresenter;
+use Kanzoo\StoreManager\Support\Validator;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -52,7 +53,17 @@ final class VariationPresenter {
 	 * @return array<string, mixed>
 	 */
 	public function detail( \WC_Product_Variation $variation ): array {
-		$low = $variation->get_low_stock_amount();
+		/*
+		 * The stock fields are read in edit context: the variation's own
+		 * values. In view context WooCommerce answers with the product's
+		 * quantity and backorder setting while the variation draws on the
+		 * product's stock, and reports counting as 'parent', which reads as
+		 * true — so the editor used to show the product's numbers with
+		 * "count stock" switched on, and a save wrote them back onto the
+		 * variation where WooCommerce never looks.
+		 */
+		$quantity = $variation->get_stock_quantity( 'edit' );
+		$low      = $variation->get_low_stock_amount( 'edit' );
 
 		$detail = array(
 			'id'              => $variation->get_id(),
@@ -65,10 +76,10 @@ final class VariationPresenter {
 			'salePrice'       => (string) $variation->get_sale_price(),
 			'saleFrom'        => self::date_only( $variation->get_date_on_sale_from() ),
 			'saleTo'          => self::date_only( $variation->get_date_on_sale_to() ),
-			'manageStock'     => (bool) $variation->get_manage_stock(),
-			'stockQuantity'   => null === $variation->get_stock_quantity() ? '' : (string) (int) $variation->get_stock_quantity(),
+			'manageStock'     => true === $variation->get_manage_stock( 'edit' ),
+			'stockQuantity'   => null === $quantity || '' === $quantity ? '' : (string) (int) $quantity,
 			'stockStatus'     => (string) $variation->get_stock_status(),
-			'backorders'      => (string) $variation->get_backorders(),
+			'backorders'      => (string) $variation->get_backorders( 'edit' ),
 			'lowStockAmount'  => '' === (string) $low ? '' : (string) (int) $low,
 			'description'     => (string) $variation->get_description(),
 			'imageId'         => (int) $variation->get_image_id(),
@@ -83,11 +94,12 @@ final class VariationPresenter {
 			'version'         => self::version_token( $variation ),
 
 			/*
-			 * Stock counted on the parent instead of here: WooCommerce then
-			 * ignores this variation's own quantity entirely, so the editor
-			 * says so rather than showing a number that does nothing.
+			 * The product counts stock itself, so this variation draws on the
+			 * product's number whenever it does not count its own. The editor
+			 * then shows only where the stock is kept, and keeps the switch
+			 * that gives the variation a count of its own.
 			 */
-			'stockFromParent' => 'parent' === $variation->get_manage_stock(),
+			'stockFromParent' => self::product_counts_stock( $variation ),
 		);
 
 		/**
@@ -150,8 +162,45 @@ final class VariationPresenter {
 			'isOnSale'        => false,
 			'activePrice'     => null,
 			'version'         => '',
-			'stockFromParent' => false,
+			'stockFromParent' => self::product_counts_stock( $parent_id ),
 		);
+	}
+
+	/**
+	 * Whether a variation's product counts stock itself.
+	 *
+	 * When it does, WooCommerce takes the quantity, backorder setting and
+	 * availability of every variation that does not count its own from the
+	 * product, and ignores whatever the variation holds.
+	 *
+	 * Read from the product's settings WooCommerce loaded with the variation
+	 * where it can, rather than by loading the product again for every
+	 * variation on the screen.
+	 *
+	 * @param \WC_Product_Variation|int $variation A variation, or the id of the product a new one would belong to.
+	 */
+	public static function product_counts_stock( $variation ): bool {
+		if ( $variation instanceof \WC_Product_Variation ) {
+			// 'parent' is WooCommerce's own answer while the variation counts nothing.
+			if ( 'parent' === $variation->get_manage_stock() ) {
+				return true;
+			}
+
+			// Filled in when the variation is read, so a new one has none yet.
+			$parent_data = $variation->get_id() > 0 && method_exists( $variation, 'get_parent_data' )
+				? (array) $variation->get_parent_data()
+				: array();
+
+			if ( array_key_exists( 'manage_stock', $parent_data ) ) {
+				return Validator::to_bool( $parent_data['manage_stock'] );
+			}
+
+			$variation = (int) $variation->get_parent_id();
+		}
+
+		$product = $variation > 0 ? wc_get_product( $variation ) : null;
+
+		return $product instanceof \WC_Product && true === $product->get_manage_stock();
 	}
 
 	/**

@@ -402,6 +402,16 @@ final class VariationWriter {
 			$validator->add_error( 'saleTo', __( 'The sale cannot end before it starts.', 'kanzoo-store-manager' ) );
 		}
 
+		/*
+		 * Stock sent to a variation that is not counting any would be cleared
+		 * by WooCommerce on save; sent to one drawing on its product's stock,
+		 * it would be stored where WooCommerce never reads it. Either way the
+		 * save would be reported as done, so it is refused with the reason.
+		 */
+		foreach ( ProductTypes::stock_refusals( $variation, $fields ) as $key => $refusal ) {
+			$validator->add_error( $key, $refusal );
+		}
+
 		if ( array_key_exists( 'stockQuantity', $fields ) ) {
 			$quantity = trim( (string) $fields['stockQuantity'] );
 

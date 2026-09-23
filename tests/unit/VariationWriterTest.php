@@ -307,6 +307,126 @@ final class VariationWriterTest extends TestCase {
 	}
 
 	/**
+	 * A variation drawing on its product's stock takes no stock of its own.
+	 *
+	 * WooCommerce reports its counting as 'parent', which reads as counting, so
+	 * a quantity or backorder setting sent to it used to be stored on the
+	 * variation — where WooCommerce never reads it — and reported as saved.
+	 */
+	public function test_a_variation_drawing_on_its_product_takes_no_stock_of_its_own(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 30 );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$result = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'stockQuantity' => '9',
+				'backorders'    => 'yes',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+
+		foreach ( array( 'stockQuantity', 'backorders' ) as $field ) {
+			$this->assertSame(
+				'This item\'s stock is counted on the product. Change it there.',
+				$result->get_error_data()['fields'][ $field ] ?? '',
+				$field
+			);
+		}
+
+		$this->assertSame( array(), $variation->get_changes() );
+	}
+
+	/**
+	 * A new variation of a product counting stock draws on it too.
+	 *
+	 * WooCommerce only learns a variation's product settings when it reads the
+	 * variation from the store, so a new one cannot say it draws on the
+	 * product; the product has to be asked.
+	 */
+	public function test_a_new_variation_of_a_counting_product_takes_no_stock_of_its_own(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$result = $this->writer->create(
+			$product,
+			array(
+				'attributes'    => array( 'pa_colour' => 'indigo' ),
+				'stockQuantity' => '9',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame(
+			'This item\'s stock is counted on the product. Change it there.',
+			$result->get_error_data()['fields']['stockQuantity'] ?? ''
+		);
+		$this->assertSame( array(), $product->get_children() );
+	}
+
+	/**
+	 * Its own threshold is still its own: WooCommerce reads a variation's
+	 * threshold first even while it draws on the product's stock.
+	 */
+	public function test_a_variation_drawing_on_its_product_keeps_its_own_threshold(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$result    = $this->writer->update( $product, $variation, array( 'lowStockAmount' => '2' ), '' );
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame( 2, $variation->get( 'low_stock_amount' ) );
+	}
+
+	/**
+	 * Giving the variation a count of its own in the same save lets its
+	 * number through.
+	 */
+	public function test_turning_counting_on_lets_the_number_through(): void {
+		$product = $this->variable_product();
+
+		$product->seed( 'manage_stock', true );
+
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+		$result    = $this->writer->update(
+			$product,
+			$variation,
+			array(
+				'manageStock'   => true,
+				'stockQuantity' => '9',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Product_Variation::class, $result );
+		$this->assertSame( 9, $variation->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A variation counting nothing, of a product counting nothing, is told to
+	 * start counting before it is given a number.
+	 */
+	public function test_a_quantity_for_a_variation_counting_nothing_is_refused(): void {
+		$product   = $this->variable_product();
+		$variation = $this->variation( 101, $product, array( 'pa_colour' => 'indigo' ) );
+
+		$result = $this->writer->update( $product, $variation, array( 'stockQuantity' => '9' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'Turn on stock counting for this item first.', $result->get_error_data()['fields']['stockQuantity'] ?? '' );
+	}
+
+	/**
 	 * A variation is deleted outright rather than trashed.
 	 *
 	 * A trashed variation still belongs to its parent and still occupies its

@@ -149,6 +149,103 @@ const fail = (m) => results.push(['FAIL', m]);
 
   await savebar.isHidden() ? pass('discarding clears the waiting lines') : fail('the bar stayed after discarding');
 
+  // ---- Stock shown where WooCommerce keeps it ----
+  // Oak salad servers count stock on the product itself: its line holds the
+  // number, the variation drawing on it says so, and the one counting its own
+  // keeps its own number. The screen used to show no number anywhere for such
+  // a product, and two messages that contradicted each other.
+  await page.fill('#kzsm-inventory-search', 'Oak salad');
+  await settle();
+
+  const oakText = (await page.textContent('.kzsm-card')) || '';
+  (await page.$('#kzsm-stock-114')) && !oakText.includes('Stock is kept on each variation')
+    ? pass('a product counting its own stock shows its number on its own line')
+    : fail('the product line was ' + JSON.stringify(oakText.slice(0, 160)));
+  (await page.$('#kzsm-stock-9011')) === null && oakText.includes('Counted on the product')
+    ? pass('its variation drawing on that number says so, with no control') : fail('the drawing variation offered a control');
+  (await page.$('#kzsm-stock-9012')) ? pass('its variation counting its own keeps its own number') : fail('the counting variation lost its control');
+
+  // A grouped product keeps no stock of its own; it says where the stock is.
+  await page.fill('#kzsm-inventory-search', 'Woven storage');
+  await settle();
+  const groupedText = (await page.textContent('.kzsm-card')) || '';
+  groupedText.includes('Stock is kept on each product in this group')
+    && (await page.$('#kzsm-stock-105')) === null && (await page.$('#kzsm-status-105')) === null
+    ? pass('a grouped product offers no control, and says why') : fail('the grouped line was ' + JSON.stringify(groupedText.slice(0, 160)));
+
+  // External products and products with no variations yet, as the server
+  // describes them: neither is offered a control WooCommerce would refuse or
+  // overwrite.
+  await page.route('**/v1/inventory?*', async (route) => {
+    const blank = { managed: false, quantity: '', status: 'instock', statusLabel: 'In stock', backorders: 'no', lowStockAmount: '', isLow: false };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [
+        { id: 801, name: 'Pottery course voucher', sku: '', type: 'external', typeLabel: 'External/Affiliate product', status: 'publish', image: null,
+          holdsStock: false, stockNote: 'external', stock: blank, version: '1:n', canEdit: true, variations: [] },
+        { id: 802, name: 'Linen shirt', sku: '', type: 'variable', typeLabel: 'Variable product', status: 'draft', image: null,
+          holdsStock: false, stockNote: 'noVariations', stock: { ...blank, status: 'outofstock' }, version: '1:n', canEdit: true, variations: [] },
+      ], meta: { pagination: { page: 1, perPage: 20, total: 2 } } }),
+    });
+  });
+  await page.fill('#kzsm-inventory-search', 'described');
+  await settle();
+  const described = (await page.textContent('.kzsm-page')) || '';
+  described.includes('Sold on another website') && described.includes('no variations yet')
+    && (await page.$('#kzsm-status-801')) === null && (await page.$('#kzsm-status-802')) === null
+    ? pass('an external product and one with no variations say why they have no control')
+    : fail('the page said ' + JSON.stringify(described.slice(0, 200)));
+  await page.unroute('**/v1/inventory?*');
+
+  // ---- After a partial save, the saved lines carry on from what was saved ----
+  // The saved lines used to keep the version they were drawn with, so the next
+  // change to one of them was refused as somebody else's, and typing one back
+  // to its old number was not seen as a change at all.
+  await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+  await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
+  await settle();
+
+  // Somebody else changes the picture hooks while the screen is open.
+  await page.request.patch(BASE + '/wp-json/kanzoo-store-manager/v1/inventory/111', { data: { stockQuantity: '9' } });
+
+  await page.fill('#kzsm-stock-111', '40');
+  await page.fill('#kzsm-stock-9012', '7');
+  await page.waitForTimeout(150);
+  await saveAll.click();
+  await page.waitForTimeout(800);
+
+  (await savebar.textContent() || '').includes('1 line to save')
+    ? pass('the stale line is refused and the variation beside it saves') : fail('after the save the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  await page.fill('#kzsm-stock-9012', '4');
+  await page.waitForTimeout(150);
+  (await savebar.textContent() || '').includes('2 lines to save')
+    ? pass('typing a saved line back to its old number counts as a change') : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
+
+  // The variation's save moved its product's version on too. The product's
+  // line was not edited, and must still save.
+  await page.fill('#kzsm-stock-9012', '8');
+  await page.fill('#kzsm-stock-114', '5');
+  await page.waitForTimeout(150);
+
+  let secondResult = null;
+  page.on('response', async (response) => {
+    if (response.url().includes('/v1/inventory/batch') && response.request().method() === 'POST') {
+      secondResult = (await response.json().catch(() => ({}))).data || null;
+    }
+  });
+  await saveAll.click();
+  await page.waitForTimeout(800);
+
+  secondResult && JSON.stringify(secondResult.failed.map((f) => f.id)) === '[111]'
+    && secondResult.saved.includes(114) && secondResult.saved.includes(9012)
+    ? pass('the saved variation and its product save again; only the stale line is still refused')
+    : fail('the second save gave ' + JSON.stringify(secondResult && { saved: secondResult.saved, failed: secondResult.failed }));
+
+  await savebar.locator('.kzsm-button--secondary').click();
+  await settle();
+
   // ---- Filters ----
   await page.goto(BASE + '/manage/inventory/', { waitUntil: 'networkidle' });
   await settle();

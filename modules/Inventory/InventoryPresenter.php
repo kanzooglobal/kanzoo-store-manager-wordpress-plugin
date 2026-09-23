@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Inventory;
 
 use Kanzoo\StoreManager\Modules\Products\ProductPresenter;
+use Kanzoo\StoreManager\Modules\Products\ProductTypes;
 use Kanzoo\StoreManager\Modules\Products\VariationPresenter;
 use Kanzoo\StoreManager\Permissions;
 
@@ -18,11 +19,17 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Presents a stock row: a product, and the variations that hold its stock.
  *
- * A variable product has no stock of its own — its availability is worked out
- * from its variations — so a stock screen that showed only products would show
- * nothing useful for exactly the products whose stock is hardest to keep track
- * of. Each row therefore carries its variations with it, and the row for the
- * parent says plainly that the numbers belong to the children.
+ * A variable product usually keeps its stock on its variations — its
+ * availability is worked out from theirs — so a stock screen that showed only
+ * products would show nothing useful for exactly the products whose stock is
+ * hardest to keep track of. Each row therefore carries its variations with it.
+ *
+ * Where the number lives is WooCommerce's decision, and each line shows it
+ * there and nowhere else. A product with variations can count stock itself,
+ * and then its variations draw on that one number unless they count their
+ * own; its line shows the number, and theirs say where it is kept. Kinds of
+ * product that keep no stock of their own say why instead of offering a
+ * control WooCommerce would refuse or recalculate.
  */
 final class InventoryPresenter {
 
@@ -35,6 +42,18 @@ final class InventoryPresenter {
 	 */
 	public function row( \WC_Product $product ): array {
 		$variations = $this->variations( $product );
+		$type       = $product->get_type();
+		$supports   = ProductTypes::supports( $type );
+		$counts     = true === $product->get_manage_stock();
+
+		/*
+		 * A product holds stock here when it counts its own, or when it is a
+		 * kind whose availability is set by hand. A product with variations
+		 * that does not count stock itself has an availability WooCommerce
+		 * works out from its variations on every save — outofstock when it
+		 * has none — so a control for it would be overwritten.
+		 */
+		$holds = $counts ? $supports['stock'] : $supports['stockStatus'];
 
 		return array(
 			'id'         => $product->get_id(),
@@ -45,18 +64,37 @@ final class InventoryPresenter {
 			'status'     => $product->get_status(),
 			'image'      => $this->thumbnail( (int) $product->get_image_id() ),
 
-			/*
-			 * A variable product's own stock controls are hidden rather than
-			 * disabled: WooCommerce derives its availability from the
-			 * variations on every save, so a number set here does nothing and
-			 * showing the control would promise otherwise.
-			 */
-			'holdsStock' => array() === $variations,
+			'holdsStock' => $holds,
+
+			// Why a line holds no stock, so the screen can say where it is.
+			'stockNote'  => $holds ? '' : $this->stock_note( $type, $variations ),
 			'stock'      => $this->stock( $product ),
 			'version'    => ProductPresenter::version_token( $product ),
 			'canEdit'    => Permissions::can( 'products.edit', $product->get_id() ),
 			'variations' => $variations,
 		);
+	}
+
+	/**
+	 * Which explanation a line without stock controls carries.
+	 *
+	 * @param string                           $type       Product type.
+	 * @param array<int, array<string, mixed>> $variations The product's variation rows.
+	 */
+	private function stock_note( string $type, array $variations ): string {
+		switch ( $type ) {
+			case 'variable':
+				return array() === $variations ? 'noVariations' : 'variations';
+
+			case 'external':
+				return 'external';
+
+			case 'grouped':
+				return 'grouped';
+
+			default:
+				return 'none';
+		}
 	}
 
 	/**

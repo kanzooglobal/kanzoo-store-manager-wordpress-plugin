@@ -213,6 +213,186 @@ final class InventoryWriterTest extends TestCase {
 	}
 
 	/**
+	 * A kind of product that does not own a stock field is refused on it,
+	 * with the reason, and nothing is saved.
+	 *
+	 * An external product's availability used to reach WooCommerce's setter,
+	 * which throws for it, and the person was told something had gone wrong on
+	 * the site. A product with variations was given an availability WooCommerce
+	 * overwrote on save.
+	 *
+	 * @dataProvider provide_fields_a_kind_does_not_own
+	 *
+	 * @param WC_Product           $product Product.
+	 * @param array<string, mixed> $body    Submitted body.
+	 * @param string               $field   The field refused.
+	 * @param string               $reason  Part of the reason given.
+	 */
+	public function test_a_field_the_kind_of_product_does_not_own_is_refused( WC_Product $product, array $body, string $field, string $reason ): void {
+		$product->seed( 'manage_stock', false );
+		WC_Test_State::$products[ $product->get_id() ] = $product;
+
+		$result = $this->writer->update( $product, $body, '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 422, $result->get_error_data()['status'] );
+		$this->assertStringContainsString( $reason, $result->get_error_data()['fields'][ $field ] ?? '' );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
+	 * Fields each kind of product does not own.
+	 *
+	 * @return array<string, array{0: WC_Product, 1: array<string, mixed>, 2: string, 3: string}>
+	 */
+	public function provide_fields_a_kind_does_not_own(): array {
+		return array(
+			'availability of a product sold elsewhere' => array( new \WC_Product_External( 42 ), array( 'stockStatus' => 'outofstock' ), 'stockStatus', 'another website' ),
+			'quantity of a product sold elsewhere'     => array( new \WC_Product_External( 42 ), array( 'stockQuantity' => '3' ), 'stockQuantity', 'another website' ),
+			'availability of a group'                  => array( new \WC_Product_Grouped( 42 ), array( 'stockStatus' => 'outofstock' ), 'stockStatus', 'does not keep stock' ),
+			'availability of a product with options'   => array( new \WC_Product_Variable( 42 ), array( 'stockStatus' => 'instock' ), 'stockStatus', 'worked out from its variations' ),
+		);
+	}
+
+	/**
+	 * A product with variations that counts its own stock takes a quantity.
+	 */
+	public function test_a_product_with_variations_counting_its_own_stock_takes_a_quantity(): void {
+		$product = new \WC_Product_Variable( 42 );
+
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 30 );
+		WC_Test_State::$products[42] = $product;
+
+		$result = $this->writer->update( $product, array( 'stockQuantity' => '28' ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( 28, $product->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A quantity for an item that is not counting stock is refused.
+	 *
+	 * WooCommerce clears it on save, and the line used to be reported as saved.
+	 */
+	public function test_a_quantity_for_an_item_not_counting_stock_is_refused(): void {
+		$product = $this->product(
+			array(
+				'manage_stock'   => false,
+				'stock_quantity' => null,
+			)
+		);
+
+		$result = $this->writer->update( $product, array( 'stockQuantity' => '12' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'Turn on stock counting for this item first.', $result->get_error_data()['fields']['stockQuantity'] );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
+	 * Turning counting on in the same request lets the quantity through.
+	 */
+	public function test_a_quantity_sent_with_counting_switched_on_is_kept(): void {
+		$product = $this->product(
+			array(
+				'manage_stock'   => false,
+				'stock_quantity' => null,
+			)
+		);
+
+		$result = $this->writer->update(
+			$product,
+			array(
+				'manageStock'   => true,
+				'stockQuantity' => '12',
+			),
+			''
+		);
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( 12, $product->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A variation drawing on its product's stock takes no quantity or
+	 * availability of its own.
+	 *
+	 * WooCommerce reports its counting as 'parent', which reads as counting, so
+	 * the number used to be stored on the variation — where WooCommerce never
+	 * reads it — and the line was reported as saved.
+	 */
+	public function test_a_variation_drawing_on_its_product_takes_no_stock_of_its_own(): void {
+		$parent = new \WC_Product_Variable( 42 );
+
+		$parent->seed( 'manage_stock', true );
+		$parent->seed( 'stock_quantity', 30 );
+		WC_Test_State::$products[42] = $parent;
+
+		$variation = new \WC_Product_Variation( 101 );
+
+		$variation->seed( 'parent_id', 42 );
+		$variation->seed( 'manage_stock', false );
+		WC_Test_State::$products[101] = $variation;
+
+		foreach ( array(
+			'stockQuantity' => '9',
+			'stockStatus'   => 'outofstock',
+		) as $field => $value ) {
+			$result = $this->writer->update( $variation, array( $field => $value ), '' );
+
+			$this->assertInstanceOf( \WP_Error::class, $result, $field );
+			$this->assertSame(
+				'This item\'s stock is counted on the product. Change it there.',
+				$result->get_error_data()['fields'][ $field ] ?? ''
+			);
+		}
+
+		$this->assertNull( $variation->get( 'stock_quantity' ), 'Nothing hidden was stored on the variation.' );
+		$this->assertSame( 0, $variation->save_count );
+		$this->assertSame( 30, $parent->get( 'stock_quantity' ) );
+	}
+
+	/**
+	 * A setter WooCommerce refuses is reported against its field, not as a
+	 * failure of the site.
+	 *
+	 * Another plugin's kind of product can refuse a value WooCommerce's own
+	 * types accept; the refusal is an answer about what was sent.
+	 */
+	public function test_a_value_woocommerce_refuses_is_reported_against_its_field(): void {
+		$product = new class( 42 ) extends WC_Product_Simple {
+			/**
+			 * A type registered by another plugin.
+			 */
+			public function get_type(): string {
+				return 'booking';
+			}
+
+			/**
+			 * Refuses any availability, as an external product does.
+			 *
+			 * @param string $status Status.
+			 *
+			 * @throws \WC_Data_Exception Always.
+			 */
+			public function set_stock_status( $status ): void {
+				throw new \WC_Data_Exception( 'Bookings cannot be taken out of stock.' );
+			}
+		};
+
+		$product->seed( 'manage_stock', false );
+		WC_Test_State::$products[42] = $product;
+
+		$result = $this->writer->update( $product, array( 'stockStatus' => 'outofstock' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 422, $result->get_error_data()['status'] );
+		$this->assertArrayHasKey( 'stockStatus', $result->get_error_data()['fields'] );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
 	 * A body with nothing this writer manages changes nothing at all.
 	 */
 	public function test_a_body_with_no_stock_fields_does_nothing(): void {
