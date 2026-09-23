@@ -151,20 +151,16 @@ final class InventoryWriter {
 		if ( array_key_exists( 'stockQuantity', $fields ) ) {
 			$quantity = trim( (string) $fields['stockQuantity'] );
 
-			/*
-			 * Negative is allowed and meaningful: WooCommerce lets stock go
-			 * below zero when backorders are on, and a stock take that could
-			 * not record an oversell would be a stock take that lies.
-			 */
-			if ( '' !== $quantity && ! Validator::is_integer_between( $quantity, -1000000, 1000000 ) ) {
-				$validator->add_error( 'stockQuantity', __( 'Please enter a whole number.', 'kanzoo-store-manager' ) );
+			// Negative is allowed and meaningful; Validator::STOCK_MIN says why.
+			if ( '' !== $quantity && ! Validator::is_stock_quantity( $quantity ) ) {
+				$validator->add_error( 'stockQuantity', Validator::stock_quantity_message() );
 			}
 		}
 
 		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
 			$low = trim( (string) $fields['lowStockAmount'] );
 
-			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, 1000000 ) ) {
+			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, Validator::STOCK_MAX ) ) {
 				$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it blank.', 'kanzoo-store-manager' ) );
 			}
 		}

@@ -415,16 +415,35 @@ final class VariationWriter {
 		if ( array_key_exists( 'stockQuantity', $fields ) ) {
 			$quantity = trim( (string) $fields['stockQuantity'] );
 
-			if ( '' !== $quantity && ! Validator::is_integer_between( $quantity, -1000000, 1000000 ) ) {
-				$validator->add_error( 'stockQuantity', __( 'Please enter a whole number.', 'kanzoo-store-manager' ) );
+			if ( '' !== $quantity && ! Validator::is_stock_quantity( $quantity ) ) {
+				$validator->add_error( 'stockQuantity', Validator::stock_quantity_message() );
 			}
 		}
 
 		if ( array_key_exists( 'lowStockAmount', $fields ) ) {
 			$low = trim( (string) $fields['lowStockAmount'] );
 
-			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, 1000000 ) ) {
+			if ( '' !== $low && ! Validator::is_integer_between( $low, 0, Validator::STOCK_MAX ) ) {
 				$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it blank.', 'kanzoo-store-manager' ) );
+			}
+		}
+
+		/*
+		 * Checked against WooCommerce's own lists, as the product editor
+		 * checks them. WooCommerce's setter for the backorder setting takes any
+		 * string, so a value outside the list would be stored and then read as
+		 * "allow" or "do not allow" depending on what compared it.
+		 */
+		foreach ( array(
+			'stockStatus' => 'wc_get_product_stock_status_options',
+			'backorders'  => 'wc_get_product_backorder_options',
+		) as $key => $function_name ) {
+			if ( array_key_exists( $key, $fields ) && function_exists( $function_name ) ) {
+				$allowed = array_map( 'strval', array_keys( (array) call_user_func( $function_name ) ) );
+
+				if ( ! Validator::is_one_of( $fields[ $key ], $allowed ) ) {
+					$validator->add_error( $key, __( 'Please choose one of the listed options.', 'kanzoo-store-manager' ) );
+				}
 			}
 		}
 

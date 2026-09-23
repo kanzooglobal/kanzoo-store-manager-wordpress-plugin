@@ -573,11 +573,11 @@ final class ProductWriter {
 
 		$this->validate_sale( $validator, $fields, $product );
 
-		if ( array_key_exists( 'stockQuantity', $fields ) && '' !== trim( (string) $fields['stockQuantity'] ) && ! Validator::is_integer_between( $fields['stockQuantity'], -100000, 100000000 ) ) {
-			$validator->add_error( 'stockQuantity', __( 'Please enter the quantity as a whole number.', 'kanzoo-store-manager' ) );
+		if ( array_key_exists( 'stockQuantity', $fields ) && '' !== trim( (string) $fields['stockQuantity'] ) && ! Validator::is_stock_quantity( $fields['stockQuantity'] ) ) {
+			$validator->add_error( 'stockQuantity', Validator::stock_quantity_message() );
 		}
 
-		if ( array_key_exists( 'lowStockAmount', $fields ) && '' !== trim( (string) $fields['lowStockAmount'] ) && ! Validator::is_integer_between( $fields['lowStockAmount'], 0, 100000000 ) ) {
+		if ( array_key_exists( 'lowStockAmount', $fields ) && '' !== trim( (string) $fields['lowStockAmount'] ) && ! Validator::is_integer_between( $fields['lowStockAmount'], 0, Validator::STOCK_MAX ) ) {
 			$validator->add_error( 'lowStockAmount', __( 'Please enter a whole number, or leave it empty.', 'kanzoo-store-manager' ) );
 		}
 

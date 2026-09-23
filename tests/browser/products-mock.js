@@ -265,6 +265,14 @@ function presentVariation(v) {
   return { ...v, stockFromParent: Boolean(owner && owner.manageStock) };
 }
 
+// Mirrors Validator::STOCK_MIN and STOCK_MAX, shared by every screen.
+const STOCK_QUANTITY_MESSAGE = 'Please enter a whole number from -1,000,000 to 100,000,000.';
+
+function isStockQuantity(value) {
+  const raw = String(value).trim();
+  return /^-?\d+$/.test(raw) && Number(raw) >= -1000000 && Number(raw) <= 100000000;
+}
+
 // Mirrors ProductTypes::stock_refusals: stock sent to an item that does not
 // count any is refused, with the reason, unless the same request turns
 // counting on.
@@ -1740,8 +1748,8 @@ function filterProducts(query) {
         return;
       }
 
-      if ('stockQuantity' in item && item.stockQuantity !== '' && !/^-?\d+$/.test(String(item.stockQuantity))) {
-        failed.push({ id, code: 'kzsm_invalid_stock', message: 'Please enter a whole number.' });
+      if ('stockQuantity' in item && item.stockQuantity !== '' && !isStockQuantity(item.stockQuantity)) {
+        failed.push({ id, code: 'kzsm_invalid_stock', message: STOCK_QUANTITY_MESSAGE });
         return;
       }
 
@@ -1790,8 +1798,8 @@ function filterProducts(query) {
 
     const refusals = inventoryRefusals(target, owner, body);
 
-    if ('stockQuantity' in body && body.stockQuantity !== '' && !/^-?\d+$/.test(String(body.stockQuantity)) && !refusals.stockQuantity) {
-      refusals.stockQuantity = 'Please enter a whole number.';
+    if ('stockQuantity' in body && body.stockQuantity !== '' && !isStockQuantity(body.stockQuantity) && !refusals.stockQuantity) {
+      refusals.stockQuantity = STOCK_QUANTITY_MESSAGE;
     }
 
     if (Object.keys(refusals).length) {
