@@ -120,6 +120,31 @@ final class SettingsPage {
 		$previous_base = Settings::sanitize_route_base( (string) ( $current['route_base'] ?? 'manage' ) );
 
 		/*
+		 * PHP stops reading a form at max_input_vars without saying so. A
+		 * table cut short would delete every stored row after the cut, and an
+		 * approval cut part way would lose a read-only lock. So each approval
+		 * row, and the extra fields table as a whole, ends with a marker; what
+		 * arrived without its marker is ignored and the stored version kept.
+		 */
+		$complete = ! empty( $input['custom_fields_complete'] );
+
+		unset( $input['custom_fields_complete'] );
+
+		if ( isset( $input['custom_fields'] ) && ! $complete ) {
+			unset( $input['custom_fields'] );
+			self::report_cut_short();
+		}
+
+		if ( isset( $input['field_approvals'] ) && is_array( $input['field_approvals'] ) ) {
+			foreach ( $input['field_approvals'] as $id => $entry ) {
+				if ( ! is_array( $entry ) || empty( $entry['complete'] ) ) {
+					unset( $input['field_approvals'][ $id ] );
+					self::report_cut_short();
+				}
+			}
+		}
+
+		/*
 		 * The extra fields table shows only some of what a field can hold, and
 		 * the rest used to be reset to its default every time the tab was
 		 * saved: a description, a placeholder, a required flag, rules or
@@ -159,6 +184,25 @@ final class SettingsPage {
 		Settings::flush();
 
 		return $merged;
+	}
+
+	/**
+	 * Say, once, that part of the form did not arrive.
+	 */
+	private static function report_cut_short(): void {
+		static $said = false;
+
+		if ( $said || ! function_exists( 'add_settings_error' ) ) {
+			return;
+		}
+
+		$said = true;
+
+		add_settings_error(
+			Settings::OPTION,
+			'kzsm_form_cut_short',
+			__( 'Part of this form did not reach the server, which accepts only so many values at once, so the fields it left out were kept as they were. Ask your host to raise max_input_vars, or change fewer fields at a time.', 'kanzoo-store-manager' )
+		);
 	}
 
 	/**
@@ -783,6 +827,9 @@ final class SettingsPage {
 
 		echo '</tbody></table>';
 
+		// Last input on the tab: its arrival says the table arrived whole. See sanitize().
+		printf( '<input type="hidden" name="%s[custom_fields_complete]" value="1">', esc_attr( Settings::OPTION ) );
+
 		printf(
 			'<p class="description" style="max-width:46em;">%s</p>',
 			esc_html__( 'The storage name is the key the value is saved under. Use lowercase letters, numbers and underscores. Choices apply to the dropdown, radio and checklist kinds: enter one per line as value|Label, or just the label to use it as both.', 'kanzoo-store-manager' )
@@ -917,6 +964,9 @@ final class SettingsPage {
 		 */
 		$limit = (int) ini_get( 'max_input_vars' );
 
+		// The extra fields table below is in the same form: about ten values a row.
+		$inputs += 10 * ( count( (array) ( Settings::stored()['custom_fields'] ?? array() ) ) + 4 );
+
 		if ( $limit > 0 && $inputs + 200 > $limit ) {
 			printf(
 				'<div class="notice notice-warning inline"><p>%s</p></div>',
@@ -1029,7 +1079,7 @@ final class SettingsPage {
 		);
 
 		printf(
-			'<td><label><input type="checkbox" name="%1$s[readonly]" value="1"%2$s> %3$s</label></td>',
+			'<td><label><input type="checkbox" name="%1$s[readonly]" value="1"%2$s> %3$s</label><input type="hidden" name="%1$s[complete]" value="1"></td>',
 			esc_attr( $prefix ),
 			checked( null !== $entry && $entry['readonly'], true, false ),
 			esc_html__( 'View only', 'kanzoo-store-manager' )

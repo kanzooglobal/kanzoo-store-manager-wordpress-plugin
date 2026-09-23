@@ -69,9 +69,69 @@ final class SettingsPageFieldsTest extends TestCase {
 	 * @return array<int, array<string, mixed>> Rows as stored.
 	 */
 	private function save( array $rows ): array {
-		$saved = ( new SettingsPage( Plugin::instance() ) )->sanitize( array( 'custom_fields' => $rows ) );
+		$saved = ( new SettingsPage( Plugin::instance() ) )->sanitize(
+			array(
+				'custom_fields'          => $rows,
+				'custom_fields_complete' => '1',
+			)
+		);
 
 		return $saved['custom_fields'];
+	}
+
+	/**
+	 * A table the server cut short keeps every stored row.
+	 *
+	 * PHP stops reading a form at max_input_vars without saying so. Taken as
+	 * it arrived, the table would delete every row after the cut. It ends
+	 * with a marker, and without the marker nothing in it is changed.
+	 */
+	public function test_a_table_cut_short_changes_nothing(): void {
+		$saved = ( new SettingsPage( Plugin::instance() ) )->sanitize(
+			array(
+				'custom_fields' => array(
+					array(
+						'key'   => 'colour',
+						'label' => 'Colour',
+						'type'  => 'text',
+					),
+				),
+			)
+		);
+
+		$this->assertSame( array( 'batch' ), array_column( $saved['custom_fields'], 'key' ) );
+		$this->assertArrayNotHasKey( 'custom_fields_complete', $saved, 'The marker itself is never stored.' );
+	}
+
+	/**
+	 * An approval cut part way keeps what was stored for that field, so a
+	 * read-only lock is not lost with the half that did not arrive.
+	 */
+	public function test_an_approval_cut_short_keeps_what_was_stored(): void {
+		WC_Test_State::$options[ Settings::OPTION ]['field_approvals'] = array(
+			'acf:field_cost' => array(
+				'enabled'  => true,
+				'readonly' => true,
+				'label'    => 'Cost price',
+			),
+		);
+		Settings::flush();
+
+		$saved = ( new SettingsPage( Plugin::instance() ) )->sanitize(
+			array(
+				'field_approvals' => array(
+					'acf:field_cost'   => array( 'enabled' => '1' ),
+					'acf:field_colour' => array(
+						'enabled'  => '1',
+						'complete' => '1',
+					),
+				),
+			)
+		);
+
+		$this->assertTrue( $saved['field_approvals']['acf:field_cost']['readonly'] );
+		$this->assertSame( 'Cost price', $saved['field_approvals']['acf:field_cost']['label'] );
+		$this->assertTrue( $saved['field_approvals']['acf:field_colour']['enabled'], 'A whole entry is still saved.' );
 	}
 
 	/**
