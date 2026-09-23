@@ -473,6 +473,18 @@ final class InventoryController extends AbstractController {
 			? (int) $product->get_parent_id()
 			: $product->get_id();
 
+		// A trashed product, and its variations, are not on this screen or
+		// any other, and are not changed from here either.
+		$owner = $subject === $product->get_id() ? $product : wc_get_product( $subject );
+
+		if ( 'trash' === $product->get_status() || ( $owner instanceof \WC_Product && 'trash' === $owner->get_status() ) ) {
+			return $this->error(
+				'kzsm_product_not_found',
+				__( 'This item is in the trash, so it cannot be changed here.', 'kanzoo-store-manager' ),
+				404
+			);
+		}
+
 		if ( $subject <= 0 || ! Permissions::can( 'products.edit', $subject ) ) {
 			return $this->error(
 				'kzsm_cannot_edit',

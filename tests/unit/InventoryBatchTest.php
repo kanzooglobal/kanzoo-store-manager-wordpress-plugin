@@ -118,6 +118,44 @@ final class InventoryBatchTest extends TestCase {
 	}
 
 	/**
+	 * A trashed product, and a variation of one, are not changed from the
+	 * Inventory screen, as they are not from the product editor.
+	 */
+	public function test_trashed_items_are_not_changed(): void {
+		$product = new WC_Product_Variable( 42 );
+
+		$product->seed( 'status', 'trash' );
+		$product->seed( 'manage_stock', true );
+		$product->seed( 'stock_quantity', 30 );
+		WC_Test_State::$products[42] = $product;
+
+		$variation = new WC_Product_Variation( 101 );
+
+		$variation->seed( 'parent_id', 42 );
+		$variation->seed( 'manage_stock', true );
+		$variation->seed( 'stock_quantity', 4 );
+		WC_Test_State::$products[101] = $variation;
+
+		$data = $this->batch(
+			array(
+				array(
+					'id'            => 42,
+					'stockQuantity' => '25',
+				),
+				array(
+					'id'            => 101,
+					'stockQuantity' => '6',
+				),
+			)
+		);
+
+		$this->assertSame( array(), $data['saved'] );
+		$this->assertCount( 2, $data['failed'] );
+		$this->assertSame( 30, $product->get( 'stock_quantity' ) );
+		$this->assertSame( 4, $variation->get( 'stock_quantity' ) );
+	}
+
+	/**
 	 * Send a batch and return the response's data.
 	 *
 	 * @param array<int, array<string, mixed>> $items Lines.

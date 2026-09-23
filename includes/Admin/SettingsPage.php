@@ -694,6 +694,10 @@ final class SettingsPage {
 	private function render_modules_tab(): void {
 		$registry = $this->plugin->modules();
 
+		// What is stored, not what a filter makes of it: the form saves what it
+		// shows, and a filtered state saved here would outlive the filter.
+		$stored = (array) ( Settings::stored()['modules'] ?? array() );
+
 		echo '<table class="form-table" role="presentation"><tbody>';
 		printf(
 			'<tr><th scope="row">%s</th><td><fieldset><legend class="screen-reader-text">%s</legend>',
@@ -717,7 +721,7 @@ final class SettingsPage {
 				<label style="display:block;margin-bottom:6px;"><input type="checkbox" name="%1$s[modules][%2$s]" value="1"%3$s> %4$s <span class="description">%5$s</span></label>',
 				esc_attr( Settings::OPTION ),
 				esc_attr( $module->id() ),
-				checked( $registry->is_enabled( $module ), true, false ),
+				checked( ! array_key_exists( $module->id(), $stored ) || (bool) $stored[ $module->id() ], true, false ),
 				esc_html( $module->label() ),
 				esc_html( Router::portal_url( $module->nav_path() ) )
 			);
