@@ -231,7 +231,23 @@ if ( ! function_exists( 'get_field' ) ) {
 	 * @return mixed
 	 */
 	function get_field( string $selector, int $post_id = 0, bool $format = true ) { // phpcs:ignore
-		return ACF_Test_State::$values[ $post_id . ':' . $selector ] ?? null;
+		$stored = ACF_Test_State::$values[ $post_id . ':' . $selector ] ?? null;
+
+		if ( null !== $stored ) {
+			return $stored;
+		}
+
+		// ACF reads a field with nothing stored as its default value
+		// (acf_get_value), whether the value is formatted or not.
+		foreach ( ACF_Test_State::$groups as $group ) {
+			foreach ( (array) ( $group['fields'] ?? array() ) as $field ) {
+				if ( ( $field['key'] ?? '' ) === $selector || ( $field['name'] ?? '' ) === $selector ) {
+					return $field['default_value'] ?? null;
+				}
+			}
+		}
+
+		return null;
 	}
 }
 

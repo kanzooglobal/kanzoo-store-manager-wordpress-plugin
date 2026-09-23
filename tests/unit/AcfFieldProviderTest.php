@@ -509,8 +509,46 @@ final class AcfFieldProviderTest extends TestCase {
 
 		$this->assertNull( $this->years(), 'The switch is off, so the number is never shown.' );
 
-		// A product being created has nothing stored, so the switch is off.
+		// A product being created has nothing stored, and the switch has no
+		// default, so it is off.
 		$this->assertNull( $this->years( 0 ) );
+	}
+
+	/**
+	 * Nothing stored reads as the field's default, as ACF reads it, for a
+	 * product being created and for one that exists alike. Deciding the new
+	 * product's form on an empty value would offer a field the created
+	 * product then does not have, and drop what was typed into it.
+	 */
+	public function test_a_rule_about_a_field_not_shown_uses_its_default(): void {
+		$this->group_of(
+			array(
+				$this->field(
+					'true_false',
+					array(
+						'label'         => 'Use the standard care text',
+						'default_value' => 1,
+					),
+					'has_warranty'
+				),
+				$this->field(
+					'number',
+					array(
+						'label'             => 'Warranty years',
+						'conditional_logic' => array( array( $this->rule( '==', '0' ) ) ),
+					),
+					'warranty_years'
+				),
+			)
+		);
+		acf_test_approve( array( 'field_warranty_years' ) );
+
+		$this->assertNull( $this->years( 0 ), 'On a new product the switch is on by default, so the number is not offered.' );
+		$this->assertNull( $this->years(), 'Nor on a product with nothing stored for the switch.' );
+
+		\ACF_Test_State::$values['2219:field_has_warranty'] = '0';
+
+		$this->assertNotNull( $this->years(), 'Switched off, the number is offered.' );
 	}
 
 	/**

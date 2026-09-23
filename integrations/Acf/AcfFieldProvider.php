@@ -385,8 +385,12 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	/**
 	 * A stored value, in the shape the rules compare, for a field not shown.
 	 *
-	 * A product being created has nothing stored, and the portal never writes
-	 * a field it does not show, so for that product the value is empty.
+	 * Nothing stored reads as the field's default, as ACF reads it: its
+	 * acf_get_value() falls back to default_value. A product being created has
+	 * nothing stored, and neither does it once created, since the portal
+	 * never writes a field it does not show. Deciding the form on an empty
+	 * value while the saved product reads the default would offer a field the
+	 * product then does not have, and drop what was typed into it.
 	 *
 	 * @param array<string, mixed> $acf_field Raw ACF field.
 	 * @param int                  $object_id Product or variation id, or 0.
@@ -394,11 +398,11 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	 * @return mixed
 	 */
 	private function stored_for_rule( array $acf_field, int $object_id ) {
-		if ( $object_id <= 0 ) {
-			return 'true_false' === ( $acf_field['type'] ?? '' ) ? false : '';
-		}
+		$value = $object_id > 0 ? get_field( (string) $acf_field['key'], $object_id, false ) : null;
 
-		$value = get_field( (string) $acf_field['key'], $object_id, false );
+		if ( null === $value ) {
+			$value = $acf_field['default_value'] ?? '';
+		}
 
 		if ( 'true_false' === ( $acf_field['type'] ?? '' ) ) {
 			return ! empty( $value ) && '0' !== $value;
