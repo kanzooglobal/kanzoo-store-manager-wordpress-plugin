@@ -94,7 +94,9 @@ final class OrderWriter {
 			return $conflict;
 		}
 
-		if ( $order->get_status() === $status ) {
+		$before = $order->get_status();
+
+		if ( $before === $status ) {
 			return $order;
 		}
 
@@ -124,24 +126,33 @@ final class OrderWriter {
 			);
 		}
 
+		$fresh  = wc_get_order( $order->get_id() );
+		$stored = $fresh instanceof \WC_Order ? $fresh : $order;
+
 		/*
-		 * update_status() catches an exception from the save itself — thrown by
-		 * a plugin that refuses the change from a save hook, say — and answers
-		 * false, having added a note to the order saying it failed. Nothing
-		 * reaches the catch above, so without this the change would be reported
-		 * as made while the order stays as it was.
+		 * The answer from update_status() cannot be trusted to say whether the
+		 * change was stored. It answers false only when something throws
+		 * outside the save, such as a handler of the manual status-change
+		 * action. An exception from the save itself, from a plugin refusing
+		 * the change in a save hook or from the database, is caught inside
+		 * WooCommerce's save(): it adds a note saying the save failed, fires
+		 * the status-change hooks anyway, and update_status() answers true.
+		 * The copy in hand then carries the new status although nothing was
+		 * stored, so the order is read again and what it holds decides.
+		 *
+		 * Only a status still the same as before counts as refused. One that
+		 * moved on past the one asked for, as a store that completes an
+		 * order the moment it is processing does, was accepted.
 		 */
-		if ( false === $changed ) {
+		if ( false === $changed || $stored->get_status() === $before ) {
 			return new \WP_Error(
 				'kzsm_order_status_refused',
-				__( 'Your store did not accept that change, so the order was left as it was. Reload the order to see the note saying why.', 'kanzoo-store-manager' ),
+				__( 'Your store did not accept that change, so the order kept its status. Reload the order to see the note saying why. Your store may already have adjusted stock or emailed the customer, so check before trying again.', 'kanzoo-store-manager' ),
 				array( 'status' => 422 )
 			);
 		}
 
-		$fresh = wc_get_order( $order->get_id() );
-
-		return $fresh instanceof \WC_Order ? $fresh : $order;
+		return $stored;
 	}
 
 	/**

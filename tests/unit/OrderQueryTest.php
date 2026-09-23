@@ -173,6 +173,97 @@ final class OrderQueryTest extends TestCase {
 	}
 
 	/**
+	 * On the order tables, the status asked for narrows the search before the
+	 * cap, not after it.
+	 *
+	 * Otherwise the newest matches fill the cap first, and a search for a
+	 * common word narrowed to on-hold orders finds none when every on-hold
+	 * match is older than the newest five hundred.
+	 */
+	public function test_an_order_table_search_applies_the_status_before_the_cap(): void {
+		WC_Test_State::$hpos = true;
+
+		for ( $id = 1; $id <= 3; $id++ ) {
+			$this->order( $id, array( 'status' => 'on-hold' ) );
+		}
+
+		for ( $id = 10; $id < 10 + OrderQuery::MAX_SEARCH_RESULTS + 5; $id++ ) {
+			$this->order( $id );
+		}
+
+		$result = $this->run_query(
+			array(
+				'search' => 'smith',
+				'status' => 'on-hold',
+			)
+		);
+
+		$this->assertSame( array( 3, 2, 1 ), $this->ids( $result ) );
+		$this->assertFalse( $result['truncated'] );
+	}
+
+	/**
+	 * On the order tables, the dates asked for narrow the search before the
+	 * cap too.
+	 */
+	public function test_an_order_table_search_applies_the_dates_before_the_cap(): void {
+		WC_Test_State::$hpos = true;
+
+		$this->order( 1, array( 'date_created' => new WC_DateTime( '@' . strtotime( '2023-01-10 09:00:00 UTC' ) ) ) );
+		$this->order( 2, array( 'date_created' => new WC_DateTime( '@' . strtotime( '2023-01-20 09:00:00 UTC' ) ) ) );
+
+		for ( $id = 10; $id < 10 + OrderQuery::MAX_SEARCH_RESULTS + 5; $id++ ) {
+			$this->order( $id );
+		}
+
+		$result = $this->run_query(
+			array(
+				'search' => 'smith',
+				'from'   => '2023-01-01',
+				'to'     => '2023-01-31',
+			)
+		);
+
+		$this->assertSame( array( 2, 1 ), $this->ids( $result ) );
+		$this->assertFalse( $result['truncated'] );
+	}
+
+	/**
+	 * On posts, past the cap the search keeps the newest orders.
+	 *
+	 * The posts engine's search returns ids in whatever order its queries
+	 * found them, oldest first here as it tends to be on a real database, so
+	 * cutting that list at the cap kept the oldest matches and dropped the
+	 * most recent ones.
+	 */
+	public function test_a_posts_search_past_the_cap_keeps_the_newest(): void {
+		for ( $id = 1; $id <= OrderQuery::MAX_SEARCH_RESULTS + 3; $id++ ) {
+			$this->order( $id );
+		}
+
+		$result = $this->run_query(
+			array(
+				'search'   => 'smith',
+				'per_page' => 1,
+				'orderby'  => 'date',
+				'order'    => 'ASC',
+			)
+		);
+
+		$this->assertTrue( $result['truncated'] );
+		$this->assertSame( array( 4 ), $this->ids( $result ), 'The three oldest matches should be the ones left out.' );
+
+		$newest = $this->run_query(
+			array(
+				'search'   => 'smith',
+				'per_page' => 1,
+			)
+		);
+
+		$this->assertSame( array( OrderQuery::MAX_SEARCH_RESULTS + 3 ), $this->ids( $newest ) );
+	}
+
+	/**
 	 * A plugin that adds matches to WooCommerce's order-table search still
 	 * adds them here.
 	 */

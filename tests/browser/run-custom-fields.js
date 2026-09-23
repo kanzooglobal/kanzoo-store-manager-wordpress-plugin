@@ -376,6 +376,17 @@ const fail = (m) => results.push(['FAIL', m]);
     await page.waitForTimeout(600);
     (await fileError()).includes('too large') ? pass('a file too large says it is too large') : fail('error was ' + JSON.stringify(await fileError()));
 
+    // A web server can refuse a large upload before the store sees it, with a
+    // page of its own. That is still a file too large, not "something went wrong".
+    await page.route('**/v1/media', (route) => (route.request().method() === 'POST'
+      ? route.fulfill({ status: 413, contentType: 'text/html', body: '<html><body><h1>413 Request Entity Too Large</h1></body></html>' })
+      : route.continue()));
+    await fileInput.setInputFiles(pdf('scan.pdf'));
+    await page.waitForTimeout(600);
+    await page.unroute('**/v1/media');
+    (await fileError()).includes('too large for this store') && (await fileField.textContent()).includes('care.pdf')
+      ? pass('a file the web server refuses as too large says so, and the file stays') : fail('error was ' + JSON.stringify(await fileError()));
+
     // Replaced, then removed.
     await fileInput.setInputFiles(pdf('care-v2.pdf'));
     await page.waitForTimeout(600);

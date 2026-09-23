@@ -31,6 +31,14 @@ final class WP_Media_Test_State { // phpcs:ignore
 	public static array $details = array();
 
 	/**
+	 * Posts that are neither products nor attachments, such as a page or a
+	 * blog post a file was uploaded to: `type`, `status`, `author`.
+	 *
+	 * @var array<int, array<string, mixed>>
+	 */
+	public static array $posts = array();
+
+	/**
 	 * Types a plugin on the site has added to the allowed list.
 	 *
 	 * @var array<string, string>
@@ -70,6 +78,7 @@ final class WP_Media_Test_State { // phpcs:ignore
 	 */
 	public static function reset(): void {
 		self::$details     = array();
+		self::$posts       = array();
 		self::$extra_mimes = array();
 		self::$real_types  = array();
 		self::$max_upload  = 8388608;
@@ -82,7 +91,9 @@ final class WP_Media_Test_State { // phpcs:ignore
 	 *
 	 * @param int                  $id      Attachment id.
 	 * @param string               $mime    Mime type.
-	 * @param array<string, mixed> $details `title`, `file`, `author`, `size`.
+	 * @param array<string, mixed> $details `title`, `file`, `author`, `size`,
+	 *                                      and `parent`, the post it was
+	 *                                      uploaded to.
 	 */
 	public static function add( int $id, string $mime, array $details = array() ): void {
 		\WC_Test_State::$attachments[ $id ] = $mime;
@@ -191,6 +202,71 @@ if ( ! function_exists( 'get_post_field' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_get_post_parent_id' ) ) {
+	/**
+	 * The post a post belongs to: the one an attachment was uploaded to, or a
+	 * variation's product.
+	 *
+	 * @param int $id Post id.
+	 *
+	 * @return int|false Zero for none, false for a post that does not exist.
+	 */
+	function wp_get_post_parent_id( $id = 0 ) {
+		$id = (int) $id;
+
+		if ( isset( \WC_Test_State::$attachments[ $id ] ) ) {
+			return (int) ( WP_Media_Test_State::$details[ $id ]['parent'] ?? 0 );
+		}
+
+		if ( isset( \WC_Test_State::$products[ $id ] ) ) {
+			return (int) \WC_Test_State::$products[ $id ]->get( 'parent_id' );
+		}
+
+		return isset( WP_Media_Test_State::$posts[ $id ] ) ? 0 : false;
+	}
+}
+
+if ( ! function_exists( 'wp_test_read_post_needs' ) ) {
+	/**
+	 * What WordPress asks of somebody before they may read an attachment,
+	 * when it is more than being signed in.
+	 *
+	 * An attachment has no status of its own: get_post_status() gives it the
+	 * status of the post it was uploaded to, and one uploaded to nothing, or
+	 * to a post that is gone, counts as published. For a status that is not
+	 * public, map_meta_cap() lets the file's own uploader read it, asks
+	 * anybody else for read_private_posts when the post is private, and
+	 * otherwise maps to edit_post on the attachment, which for somebody
+	 * else's upload is edit_others_posts.
+	 *
+	 * @param int $id Post id.
+	 *
+	 * @return string|null The capability needed, or null when the ordinary
+	 *                     allow-list decides: the post is not an attachment,
+	 *                     is public, or is the person's own upload.
+	 */
+	function wp_test_read_post_needs( int $id ): ?string {
+		if ( ! isset( \WC_Test_State::$attachments[ $id ] ) ) {
+			return null;
+		}
+
+		$parent = (int) ( WP_Media_Test_State::$details[ $id ]['parent'] ?? 0 );
+		$status = 'publish';
+
+		if ( isset( WP_Media_Test_State::$posts[ $parent ] ) ) {
+			$status = (string) WP_Media_Test_State::$posts[ $parent ]['status'];
+		} elseif ( isset( \WC_Test_State::$products[ $parent ] ) ) {
+			$status = (string) \WC_Test_State::$products[ $parent ]->get( 'status' );
+		}
+
+		if ( 'publish' === $status || (int) get_post_field( 'post_author', $id ) === get_current_user_id() ) {
+			return null;
+		}
+
+		return 'private' === $status ? 'read_private_posts' : 'edit_others_posts';
+	}
+}
+
 if ( ! function_exists( 'get_current_user_id' ) ) {
 	/**
 	 * The signed-in user's id.
@@ -241,6 +317,28 @@ if ( ! function_exists( 'size_format' ) ) {
 		}
 
 		return false;
+	}
+}
+
+if ( ! function_exists( 'wp_convert_hr_to_bytes' ) ) {
+	/**
+	 * A php.ini size such as "8M" in bytes, as WordPress reads one.
+	 *
+	 * @param string $value Size.
+	 */
+	function wp_convert_hr_to_bytes( $value ): int {
+		$value = strtolower( trim( (string) $value ) );
+		$bytes = (int) $value;
+
+		if ( false !== strpos( $value, 'g' ) ) {
+			$bytes *= 1073741824;
+		} elseif ( false !== strpos( $value, 'm' ) ) {
+			$bytes *= 1048576;
+		} elseif ( false !== strpos( $value, 'k' ) ) {
+			$bytes *= 1024;
+		}
+
+		return min( $bytes, PHP_INT_MAX );
 	}
 }
 

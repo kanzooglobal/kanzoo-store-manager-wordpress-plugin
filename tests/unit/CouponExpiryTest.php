@@ -133,6 +133,50 @@ final class CouponExpiryTest extends TestCase {
 	}
 
 	/**
+	 * Where the clocks go forward at midnight, the last day still reads back
+	 * as typed, and the coupon stops as the next day begins.
+	 *
+	 * That midnight does not exist, and PHP moves it to one o'clock. Adding a
+	 * day to it kept the one o'clock: the coupon worked an hour into the next
+	 * day, and the editor showed that day as its last.
+	 *
+	 * @dataProvider provide_midnight_clock_changes
+	 *
+	 * @param string $timezone Store timezone.
+	 * @param string $day      The last day typed.
+	 * @param string $stops    When the coupon should stop, on the store's clock.
+	 */
+	public function test_a_clock_change_at_midnight_keeps_the_last_day( string $timezone, string $day, string $stops ): void {
+		$GLOBALS['kzsm_test_timezone'] = $timezone;
+
+		$coupon = ( new CouponWriter() )->create(
+			array(
+				'code'      => 'midnight',
+				'amount'    => '10',
+				'expiresOn' => $day,
+			)
+		);
+
+		$this->assertSame( $this->local_time( $stops, $timezone ), $coupon->get( 'date_expires' )->getTimestamp() );
+		$this->assertSame( $day, ( new CouponPresenter() )->detail( $coupon )['expiresOn'] );
+	}
+
+	/**
+	 * Days on and around a change of the clocks at midnight.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public function provide_midnight_clock_changes(): array {
+		return array(
+			'Santiago, the day the clocks go forward' => array( 'America/Santiago', '2026-09-06', '2026-09-07 00:00:00' ),
+			'Santiago, the day before'                => array( 'America/Santiago', '2026-09-05', '2026-09-06 01:00:00' ),
+			'Santiago, the day the clocks go back'    => array( 'America/Santiago', '2026-04-04', '2026-04-05 00:00:00' ),
+			'Beirut, the day the clocks go forward'   => array( 'Asia/Beirut', '2026-03-29', '2026-03-30 00:00:00' ),
+			'Havana, the day the clocks go forward'   => array( 'America/Havana', '2026-03-08', '2026-03-09 00:00:00' ),
+		);
+	}
+
+	/**
 	 * What is saved is what the editor shows again, wherever the store is.
 	 *
 	 * @dataProvider provide_timezones

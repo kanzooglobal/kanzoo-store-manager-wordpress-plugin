@@ -182,8 +182,8 @@ final class OrdersControllerTest extends TestCase {
 	}
 
 	/**
-	 * A trashed order or a checkout draft is answered as not there, and
-	 * nothing is done to it.
+	 * An order in a status the lists never show is answered as not there,
+	 * and nothing is done to it.
 	 *
 	 * @dataProvider provide_hidden_statuses
 	 *
@@ -218,8 +218,11 @@ final class OrdersControllerTest extends TestCase {
 	 */
 	public function provide_hidden_statuses(): array {
 		return array(
-			'trashed'        => array( 'trash' ),
-			'checkout draft' => array( 'checkout-draft' ),
+			'trashed'                       => array( 'trash' ),
+			'checkout draft'                => array( 'checkout-draft' ),
+			'left unfinished in wp-admin'   => array( 'auto-draft' ),
+			'a draft'                       => array( 'draft' ),
+			'a status nobody registers now' => array( 'awaiting-shipment' ),
 		);
 	}
 
@@ -243,6 +246,26 @@ final class OrdersControllerTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $noted );
 		$this->assertSame( 'Packed.', $order->added_notes[0]['note'] ?? '' );
+	}
+
+	/**
+	 * A status a plugin registers is one the lists show, so its orders open.
+	 */
+	public function test_an_order_in_a_status_a_plugin_registers_still_opens(): void {
+		$GLOBALS['kzsm_test_filters']['wc_order_statuses'][] = static function ( array $statuses ): array {
+			$statuses['wc-awaiting-shipment'] = 'Awaiting shipment';
+
+			return $statuses;
+		};
+
+		$order = $this->order( 42, 'awaiting-shipment' );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $this->controller->get_order( $this->request( 42 ) ) );
+
+		$moved = $this->controller->update_order( $this->request( 42, array( 'status' => 'completed' ) ) );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $moved );
+		$this->assertSame( 'completed', $order->transitions[0]['status'] ?? '' );
 	}
 
 	/**

@@ -395,15 +395,19 @@ final class OrdersController extends AbstractController {
 		/*
 		 * A refund is also a WC_Order subclass with its own id, and an id is
 		 * not a secret: without the type check, a request could reach one
-		 * through a screen that only ever shows shop orders. A trashed order
-		 * or a checkout draft is answered the same way, as not there, because
-		 * the lists never show one and a crafted request must not be able to
-		 * move one to processing.
+		 * through a screen that only ever shows shop orders. An order in a
+		 * status the lists never show is answered the same way, as not
+		 * there, and a crafted request must not be able to move one to
+		 * processing. That is the trash and checkout drafts, but also the
+		 * auto-draft wp-admin leaves behind when somebody starts a new order
+		 * and walks away, and an order left in a status whose plugin has
+		 * gone, so the lists' own statuses decide rather than a list of the
+		 * ones known to be missing.
 		 */
 		if (
 			! $order instanceof \WC_Order
 			|| 'shop_order' !== $order->get_type()
-			|| in_array( $order->get_status(), OrderQuery::HIDDEN_STATUSES, true )
+			|| ! in_array( 'wc-' . $order->get_status(), OrderQuery::listed_statuses(), true )
 		) {
 			return $this->error(
 				'kzsm_order_not_found',

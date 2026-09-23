@@ -1400,6 +1400,10 @@ if ( ! function_exists( 'get_post_type' ) ) {
 			return 'attachment';
 		}
 
+		if ( class_exists( 'WP_Media_Test_State' ) && isset( WP_Media_Test_State::$posts[ (int) $id ] ) ) {
+			return (string) WP_Media_Test_State::$posts[ (int) $id ]['type'];
+		}
+
 		$product = WC_Test_State::$products[ (int) $id ] ?? null;
 
 		if ( ! $product ) {
@@ -1589,11 +1593,16 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		private array $props;
 
 		/**
-		 * Whether a status change is refused, as a plugin's save hook can.
+		 * How a status change is refused, if it is.
 		 *
-		 * @var bool
+		 * `save` is a plugin's save hook or the database throwing while the
+		 * order is saved; `edit` is a handler of the manual status-change
+		 * action throwing before the save. WooCommerce answers the two
+		 * differently, and update_status() below follows it.
+		 *
+		 * @var string
 		 */
-		public bool $refuse_status = false;
+		public string $refuse_status = '';
 
 		/**
 		 * Whether showing the order throws, as a plugin's filter can.
@@ -1729,24 +1738,51 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		/**
 		 * Move the order, as WooCommerce's own transition does.
 		 *
+		 * A refusal is answered as WooCommerce answers it. An exception from
+		 * the manual status-change action escapes set_status(), so
+		 * update_status() catches it, adds a note and answers false. An
+		 * exception from the save itself is caught inside save(), which adds
+		 * its own note and returns normally; the transition then fires anyway
+		 * and update_status() answers true. Either way nothing is stored, so
+		 * the order wc_get_order() loads next keeps its old status, while
+		 * this copy carries the new one as WooCommerce's unsaved change.
+		 *
 		 * @param string $status   New status.
 		 * @param string $note     Note recorded with the change.
 		 * @param bool   $manual   Whether a person asked for it.
 		 */
 		public function update_status( $status, $note = '', $manual = false ): bool {
-			/*
-			 * WooCommerce catches an exception thrown while saving the change —
-			 * a plugin refusing it from a save hook, say — logs it, adds a note
-			 * and returns false with the status unchanged.
-			 */
-			if ( $this->refuse_status ) {
-				$this->added_notes[] = array(
-					'note'     => 'Update status event failed.',
-					'customer' => 0,
-					'manual'   => false,
-				);
+			if ( '' !== $this->refuse_status ) {
+				$stored = clone $this;
 
-				return false;
+				$this->props['status'] = (string) $status;
+
+				if ( 'edit' === $this->refuse_status ) {
+					$this->added_notes[] = array(
+						'note'     => 'Update status event failed.',
+						'customer' => 0,
+						'manual'   => false,
+					);
+				} else {
+					$this->added_notes[] = array(
+						'note'     => 'Error saving order ID ' . $this->id . '.',
+						'customer' => 0,
+						'manual'   => false,
+					);
+					$this->transitions[] = array(
+						'status' => $status,
+						'note'   => $note,
+						'manual' => $manual,
+					);
+				}
+
+				$stored->added_notes = $this->added_notes;
+
+				if ( isset( WC_Test_State::$orders[ $this->id ] ) ) {
+					WC_Test_State::$orders[ $this->id ] = $stored;
+				}
+
+				return 'edit' !== $this->refuse_status;
 			}
 
 			$this->transitions[]           = array(
@@ -1832,6 +1868,30 @@ if ( ! function_exists( 'wc_test_order_matches' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_test_order_created_within' ) ) {
+	/**
+	 * Whether an order was placed within a `date_created` query value.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param string   $range `>=from`, `<=to` or `from...to`, as timestamps.
+	 *
+	 * @throws \LogicException When the value is in a notation the double does not read.
+	 */
+	function wc_test_order_created_within( WC_Order $order, string $range ): bool {
+		$stamp = $order->get_date_created()->getTimestamp();
+
+		if ( 1 === preg_match( '/^(\d+)\.\.\.(\d+)$/', $range, $bounds ) ) {
+			return $stamp >= (int) $bounds[1] && $stamp <= (int) $bounds[2];
+		}
+
+		if ( 1 === preg_match( '/^(>=|<=)(\d+)$/', $range, $bound ) ) {
+			return '>=' === $bound[1] ? $stamp >= (int) $bound[2] : $stamp <= (int) $bound[2];
+		}
+
+		throw new \LogicException( 'The wc_get_orders() double reads date_created only as timestamps.' );
+	}
+}
+
 if ( ! function_exists( 'wc_get_orders' ) ) {
 	/**
 	 * Query orders, as WC_Order_Query does on either engine.
@@ -1841,6 +1901,10 @@ if ( ! function_exists( 'wc_get_orders' ) ) {
 	 * `posts_per_page` — ten on a new site — unless a limit is given. That
 	 * last one is the default that matters: a query that does not ask for more
 	 * than ten gets ten.
+	 *
+	 * `date_created` is read in the notation the portal writes, timestamps
+	 * with `>=`, `<=` or `...` between two, and anything else is refused
+	 * rather than ignored.
 	 *
 	 * @param array<string, mixed> $args Query arguments.
 	 *
@@ -1884,6 +1948,10 @@ if ( ! function_exists( 'wc_get_orders' ) ) {
 			}
 
 			if ( isset( $args['s'] ) && ! wc_test_order_matches( $order, (string) $args['s'], true ) ) {
+				continue;
+			}
+
+			if ( isset( $args['date_created'] ) && ! wc_test_order_created_within( $order, (string) $args['date_created'] ) ) {
 				continue;
 			}
 

@@ -339,6 +339,38 @@ final class FileFieldsTest extends TestCase {
 	}
 
 	/**
+	 * An upload PHP threw away for being too large is called too large.
+	 *
+	 * Above post_max_size PHP keeps neither the file nor any other part of
+	 * the form, so the request looks as if nothing was chosen. Answered "No
+	 * file was received", the person chose the same file again and got the
+	 * same answer, never a word about its size.
+	 */
+	public function test_an_upload_php_threw_away_is_called_too_large(): void {
+		$limit = wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) );
+
+		if ( $limit <= 0 ) {
+			$this->markTestSkipped( 'This PHP sets no post_max_size, so it throws no upload away.' );
+		}
+
+		$presenter  = new MediaPresenter();
+		$controller = new MediaController( new MediaLibrary( $presenter ), new MediaUploader( $presenter ) );
+		$request    = new \WP_REST_Request( 'POST' );
+
+		$request->set_header( 'Content-Length', (string) ( $limit + 1 ) );
+
+		$refused = $controller->upload_media( $request );
+
+		$this->assertSame( 'kzsm_upload_too_large', $refused->get_error_code() );
+		$this->assertSame( 'That file is too large. The most this store accepts is 8 MB.', $refused->get_error_message() );
+
+		// A request that really carried no file is still told so.
+		$request->set_header( 'Content-Length', '180' );
+
+		$this->assertSame( 'kzsm_no_file', $controller->upload_media( $request )->get_error_code() );
+	}
+
+	/**
 	 * A failure WordPress reports is told apart, not called the wrong type.
 	 */
 	public function test_a_failure_in_wordpress_is_not_called_the_wrong_type(): void {
@@ -395,7 +427,49 @@ final class FileFieldsTest extends TestCase {
 
 		$this->assertContains( 401, $ids );
 		$this->assertNotContains( 402, $ids );
-		$this->assertNotContains( 403, $ids, 'Photos have their own picker.' );
+		$this->assertNotContains( 403, $ids, 'The field takes PDFs only.' );
 		$this->assertNotContains( 404, $ids, 'The field takes PDFs only.' );
+	}
+
+	/**
+	 * A file field that takes pictures lists the pictures it takes.
+	 *
+	 * A field for a logo or a size chart accepts a JPEG, from an upload and
+	 * on the save, and a file field has no photo picker. Leaving images out
+	 * of the file picker made such a field's own upload impossible to choose
+	 * again, and the picker said there were no files yet straight after it.
+	 */
+	public function test_a_file_field_lists_the_pictures_it_takes(): void {
+		$GLOBALS['kzsm_test_caps'][] = 'edit_others_products';
+
+		$library = new MediaLibrary( new MediaPresenter() );
+
+		$pictures = array_column(
+			$library->run(
+				array(
+					'kind'  => MediaLibrary::KIND_FILE,
+					'types' => array( 'jpg', 'png' ),
+				)
+			)['items'],
+			'id'
+		);
+
+		$this->assertSame( array( 403 ), $pictures );
+		$this->assertTrue( $library->validate_file_ids( $pictures, MediaLibrary::allowed_types( MediaLibrary::KIND_FILE, array( 'jpg', 'png' ) ) ), 'What is listed is what the save accepts.' );
+
+		$anything = array_column( $library->run( array( 'kind' => MediaLibrary::KIND_FILE ) )['items'], 'id' );
+
+		sort( $anything );
+
+		$this->assertSame( array( 401, 403, 404 ), $anything, 'A field that takes any file lists pictures too, and never a web page.' );
+
+		$refused = $library->run(
+			array(
+				'kind'  => MediaLibrary::KIND_FILE,
+				'types' => array( 'php' ),
+			)
+		);
+
+		$this->assertSame( array(), $refused['items'], 'A field whose only type the site refuses lists nothing, not everything.' );
 	}
 }

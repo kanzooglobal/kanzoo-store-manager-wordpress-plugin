@@ -763,6 +763,39 @@ final class ProductWriterTest extends TestCase {
 	}
 
 	/**
+	 * A draft's gallery can be saved with the photos already on it.
+	 *
+	 * An administrator made the draft in wp-admin and uploaded photos to it,
+	 * so WordPress treats those photos as private as the draft. A Store
+	 * Manager who adds one photo of their own sends the whole gallery, and
+	 * refusing the administrator's photos made the draft impossible to finish.
+	 */
+	public function test_a_drafts_gallery_keeps_the_photos_uploaded_to_it(): void {
+		$product = $this->existing_product( array( 'status' => 'draft' ) );
+
+		foreach ( array( 501, 502, 503 ) as $id ) {
+			\WP_Media_Test_State::add(
+				$id,
+				'image/jpeg',
+				array(
+					'author' => 9,
+					'parent' => 42,
+				)
+			);
+		}
+
+		\WP_Media_Test_State::add( 504, 'image/jpeg', array( 'author' => 1 ) );
+
+		$GLOBALS['kzsm_test_caps'][]                       = 'edit_others_products';
+		$GLOBALS['kzsm_test_object_caps']['edit_post'][42] = true;
+
+		$result = $this->writer->update( $product, array( 'galleryIds' => array( 501, 502, 503, 504 ) ), '' );
+
+		$this->assertInstanceOf( WC_Product::class, $result );
+		$this->assertSame( array( 501, 502, 503, 504 ), $product->get( 'gallery_image_ids' ) );
+	}
+
+	/**
 	 * A save that does not mention the images leaves them alone. This is the
 	 * same promise every other unsent field gets, and the one that matters
 	 * most here: a gallery is not visible from the screen that could clear it.

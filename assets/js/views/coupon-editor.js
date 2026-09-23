@@ -530,6 +530,21 @@ export default {
 				refreshState();
 				toasts.success( strings.couponSaved );
 			} catch ( error ) {
+				/*
+				 * The coupon was stored, and only reading it back to show it
+				 * failed. Left on this form, a new coupon would be sent again
+				 * and an edited one would still say it was unsaved, so the
+				 * person is taken to what was stored: the list for a new
+				 * coupon, whose id the answer does not carry, or the coupon
+				 * itself, read afresh.
+				 */
+				if ( error instanceof ApiError && error.code === 'kzsm_saved_not_shown' ) {
+					toasts.success( isNew ? strings.couponCreated : strings.couponSaved );
+					router.navigate( isNew ? '/coupons' : `/coupons/${ baseline.id }`, { replace: true, force: true } );
+
+					return;
+				}
+
 				if ( error instanceof ApiError && error.status === 409 ) {
 					replaceChildren(
 						conflictSlot,

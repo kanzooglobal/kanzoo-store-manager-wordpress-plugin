@@ -45,6 +45,21 @@ function orderIdFrom( path ) {
 	return match ? Number( match[ 1 ] ) : 0;
 }
 
+/**
+ * Whether a failed request made its change all the same.
+ *
+ * The store answers this way when the change was stored and only reading the
+ * order back to show it failed. Taken as a failure, it would invite the same
+ * change again, and a note sent to the customer would reach them twice.
+ *
+ * @param {*} error What the request threw.
+ *
+ * @return {boolean} True when the change was saved.
+ */
+function savedNotShown( error ) {
+	return error instanceof ApiError && error.code === 'kzsm_saved_not_shown';
+}
+
 export default {
 	/**
 	 * The page title.
@@ -86,6 +101,24 @@ export default {
 			shell.setTitle( sprintf( strings.orderNumber, order.number ) );
 			drawStatus();
 			drawNotes();
+		};
+
+		/**
+		 * Show the order as it now is, after a change that was saved but could
+		 * not be shown. When the order still cannot be read, the store's own
+		 * words stay on the page: the change was saved, and reloading is the
+		 * way to see it.
+		 *
+		 * @param {ApiError} error   The saved-but-not-shown answer.
+		 * @param {string}   success What to say once the order is shown.
+		 */
+		const showSavedChange = async ( error, success ) => {
+			try {
+				adopt( await api.get( `orders/${ orderId }`, {}, { signal } ) );
+				toasts.success( success );
+			} catch ( reloadError ) {
+				replaceChildren( noticeSlot, alert( { tone: 'info', text: error.message } ) );
+			}
 		};
 
 		/**
@@ -203,6 +236,12 @@ export default {
 				adopt( await api.patch( `orders/${ orderId }`, { status: chosen.value, version: order.version } ) );
 				toasts.success( strings.orderUpdated );
 			} catch ( error ) {
+				if ( savedNotShown( error ) ) {
+					await showSavedChange( error, strings.orderUpdated );
+
+					return;
+				}
+
 				replaceChildren(
 					noticeSlot,
 					alert( {
@@ -246,6 +285,16 @@ export default {
 						} ) );
 						toasts.success( strings.noteAdded );
 					} catch ( error ) {
+						if ( savedNotShown( error ) ) {
+							// The note is on the order, and may already have been
+							// emailed, so nothing is left here to send again.
+							noteBox.value = '';
+							forCustomer.querySelector( 'input' ).checked = false;
+							await showSavedChange( error, strings.noteAdded );
+
+							return;
+						}
+
 						toasts.error( error.message || strings.genericError );
 					} finally {
 						setBusy( addButton, false );

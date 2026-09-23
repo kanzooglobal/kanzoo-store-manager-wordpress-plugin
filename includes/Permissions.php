@@ -147,7 +147,8 @@ final class Permissions {
 			 * The order routes still pass the id here, so the
 			 * kanzoo_store_manager_can filter can restrict orders one by one,
 			 * and the controller refuses an order that does not load, is not a
-			 * shop order, or sits in the trash or as a checkout draft.
+			 * shop order, or is in a status the lists never show, such as the
+			 * trash or a checkout draft.
 			 */
 			case 'orders.read':
 			case 'orders.edit':

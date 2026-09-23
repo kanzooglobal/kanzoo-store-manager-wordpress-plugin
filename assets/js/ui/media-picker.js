@@ -6,17 +6,39 @@
  * product needs to find a picture, add a new one and say what is in it, and
  * everything else that modal offers is a distraction on the way.
  *
- * The photo picker lists only images and the file picker only documents of a
- * kind the field accepts, and the endpoint enforces both — the library is
- * shared with the rest of the site and may hold files that have nothing to do
- * with the shop.
+ * The photo picker lists only images and the file picker only files of a kind
+ * the field accepts, and the endpoint enforces both — the library is shared
+ * with the rest of the site and may hold files that have nothing to do with
+ * the shop.
  */
 
 import { el, replaceChildren } from '../core/dom.js';
+import { ApiError } from '../core/api.js';
 import { button, emptyState, searchInput, skeleton, alert, pagination, input, field } from './components.js';
 import { dialog } from './modal.js';
 
 const PER_PAGE = 24;
+
+/**
+ * Why an upload failed, in words the person can act on.
+ *
+ * A web server can refuse a large upload before the store ever sees it. It
+ * answers 413 with a page of its own rather than anything the portal wrote,
+ * which would otherwise read as "something went wrong" and invite the same
+ * file again. The file was too large, so that is what is said.
+ *
+ * @param {Error}  error   What the upload threw.
+ * @param {Object} strings Translated text.
+ *
+ * @return {Error} The error to show.
+ */
+function uploadError( error, strings ) {
+	if ( error instanceof ApiError && error.status === 413 ) {
+		return new ApiError( strings.uploadTooLarge, { code: 'kzsm_upload_too_large', status: 413 } );
+	}
+
+	return error;
+}
 
 /**
  * Open the image picker.
@@ -236,7 +258,7 @@ export function pickImages( context, options = {} ) {
 				} catch ( error ) {
 					replaceChildren(
 						notice,
-						alert( { tone: 'danger', title: strings.uploadFailed, text: error.message || strings.genericError } )
+						alert( { tone: 'danger', title: strings.uploadFailed, text: uploadError( error, strings ).message || strings.genericError } )
 					);
 				} finally {
 					uploadButton.disabled = false;
@@ -295,14 +317,16 @@ export function uploadFile( context, file, options = {} ) {
 		body.append( 'maxSize', String( options.maxSize ) );
 	}
 
-	return context.api.request( 'media', { method: 'POST', body } );
+	return context.api.request( 'media', { method: 'POST', body } ).catch( ( error ) => {
+		throw uploadError( error, context.strings );
+	} );
 }
 
 /**
  * Choose a file already in the library.
  *
- * Lists documents, not photos — those have their own picker — and only ones
- * the person may see and the field accepts; the server decides both.
+ * Lists only files the person may see and the field accepts, pictures
+ * included when the field takes them; the server decides both.
  *
  * @param {Object} context View context.
  * @param {Object} options `types`, the extensions the field accepts.
