@@ -172,6 +172,30 @@ final class ProductTypesTest extends TestCase {
 	}
 
 	/**
+	 * A type another plugin builds on products with variations follows their
+	 * rules: its price lives on its variations too, so none is stored on it.
+	 */
+	public function test_a_type_built_on_products_with_variations_follows_their_rules(): void {
+		$this->assertSame( 'variable', ProductTypes::base_type( 'variable-subscription' ) );
+		$this->assertSame( ProductTypes::supports( 'variable' ), ProductTypes::supports( 'variable-subscription' ) );
+
+		$product = $this->stored( \WC_Product_Variable_Subscription::class, 'variable-subscription' );
+		$result  = ( new ProductWriter() )->update( $product, array( 'regularPrice' => '12' ), '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertArrayHasKey( 'regularPrice', $result->get_error_data()['fields'] );
+		$this->assertSame( 0, $product->save_count );
+	}
+
+	/**
+	 * A type that builds on none of WooCommerce's own is answered for as itself.
+	 */
+	public function test_a_type_nothing_here_knows_is_answered_for_as_itself(): void {
+		$this->assertSame( 'bundle', ProductTypes::base_type( 'bundle' ) );
+		$this->assertTrue( ProductTypes::supports( 'bundle' )['pricing'] );
+	}
+
+	/**
 	 * A product sold elsewhere keeps no stock, but keeps its reference code.
 	 */
 	public function test_an_external_product_refuses_stock_but_takes_a_sku(): void {

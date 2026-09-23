@@ -641,8 +641,23 @@ final class VariationsController extends AbstractController {
 		if ( ! $product instanceof \WC_Product_Variable ) {
 			return $this->error(
 				'kzsm_not_variable',
-				__( 'This product does not have variations. Change its type to one with options first.', 'kanzoo-store-manager' ),
+				__( 'This product does not have variations.', 'kanzoo-store-manager' ),
 				400
+			);
+		}
+
+		/*
+		 * A type another plugin builds on products with variations, such as a
+		 * variable subscription, keeps settings of its own on each variation:
+		 * a renewal price, a schedule. This screen does not know them, and a
+		 * price changed here without them would leave the two disagreeing.
+		 * Stock is still counted on the Stock screen, which is only stock.
+		 */
+		if ( ! $product->is_type( 'variable' ) ) {
+			return $this->error(
+				'kzsm_variations_elsewhere',
+				__( 'The variations of this kind of product have settings this screen cannot show, so they cannot be changed here.', 'kanzoo-store-manager' ),
+				409
 			);
 		}
 

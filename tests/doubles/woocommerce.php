@@ -545,6 +545,41 @@ if ( ! class_exists( 'WC_Product_Variable' ) ) {
 
 // --- Function doubles -------------------------------------------------------
 
+if ( ! class_exists( 'WC_Product_Variable_Subscription' ) ) {
+	/**
+	 * A type another plugin builds on products with variations, as WooCommerce
+	 * Subscriptions does.
+	 */
+	class WC_Product_Variable_Subscription extends WC_Product_Variable { // phpcs:ignore
+
+		/**
+		 * Product type.
+		 */
+		public function get_type(): string {
+			return 'variable-subscription';
+		}
+	}
+}
+
+if ( ! class_exists( 'WC_Product_Factory' ) ) {
+	/**
+	 * WooCommerce's product factory, for the one static lookup the plugin uses.
+	 */
+	class WC_Product_Factory { // phpcs:ignore
+
+		/**
+		 * The class name WooCommerce derives from a product type.
+		 *
+		 * @param string $product_type Product type.
+		 *
+		 * @return string|false
+		 */
+		public static function get_classname_from_product_type( $product_type ) {
+			return $product_type ? 'WC_Product_' . implode( '_', array_map( 'ucfirst', explode( '-', $product_type ) ) ) : false;
+		}
+	}
+}
+
 if ( ! class_exists( 'WC_Product_External' ) ) {
 	/**
 	 * A product sold on another website.

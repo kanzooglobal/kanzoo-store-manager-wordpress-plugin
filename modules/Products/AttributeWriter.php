@@ -322,7 +322,9 @@ final class AttributeWriter {
 	 * @return array<int, string>
 	 */
 	private function attributes_still_in_use( \WC_Product $product, array $attributes ): array {
-		if ( ! $product->is_type( 'variable' ) || ! method_exists( $product, 'get_children' ) ) {
+		// Any product with variations, including types other plugins build on
+		// it, since their variations are made from the same option sets.
+		if ( ! $product instanceof \WC_Product_Variable ) {
 			return array();
 		}
 

@@ -171,6 +171,19 @@ final class AttributeWriterTest extends TestCase {
 	}
 
 	/**
+	 * The same holds for a type another plugin builds on products with
+	 * variations, whose variations are made from the same option sets.
+	 */
+	public function test_a_variable_subscription_keeps_the_attributes_its_variations_use(): void {
+		$product = $this->variable_product_with_a_variation( \WC_Product_Variable_Subscription::class );
+
+		$result = $this->writer->replace( $product, array() );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_attribute_in_use', $result->get_error_code() );
+	}
+
+	/**
 	 * Switching an in-use attribute off for variations is the same removal.
 	 */
 	public function test_an_in_use_attribute_cannot_stop_being_used_for_variations(): void {
@@ -214,9 +227,11 @@ final class AttributeWriterTest extends TestCase {
 
 	/**
 	 * A variable product whose single variation is indigo.
+	 *
+	 * @param string $type_class The product class, WC_Product_Variable or one built on it.
 	 */
-	private function variable_product_with_a_variation(): WC_Product_Variable {
-		$product = new WC_Product_Variable( 42 );
+	private function variable_product_with_a_variation( string $type_class = WC_Product_Variable::class ): WC_Product_Variable {
+		$product = new $type_class( 42 );
 
 		$colour = new WC_Product_Attribute();
 		$colour->set_id( 7 );

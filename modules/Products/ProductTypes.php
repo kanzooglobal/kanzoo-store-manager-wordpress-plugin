@@ -88,6 +88,45 @@ final class ProductTypes {
 	);
 
 	/**
+	 * The WooCommerce type another plugin's type is built on.
+	 *
+	 * Other plugins add types that extend WooCommerce's own: a variable
+	 * subscription is a product with variations and a schedule. Its price still
+	 * lives on its variations, so the rules for a product with variations have
+	 * to hold for it too. Otherwise the editor offers, and the writer stores, a
+	 * price that WooCommerce never reads. So a type is answered for as the
+	 * WooCommerce type its class extends, and a type that extends none of them
+	 * is answered for as itself.
+	 *
+	 * @param string $type Product type.
+	 */
+	public static function base_type( string $type ): string {
+		$bases = array(
+			'variable' => 'WC_Product_Variable',
+			'grouped'  => 'WC_Product_Grouped',
+			'external' => 'WC_Product_External',
+		);
+
+		if ( '' === $type || 'simple' === $type || isset( $bases[ $type ] ) || ! class_exists( 'WC_Product_Factory' ) ) {
+			return $type;
+		}
+
+		$class = \WC_Product_Factory::get_classname_from_product_type( $type );
+
+		if ( ! is_string( $class ) || ! class_exists( $class ) ) {
+			return $type;
+		}
+
+		foreach ( $bases as $base => $parent ) {
+			if ( is_a( $class, $parent, true ) ) {
+				return $base;
+			}
+		}
+
+		return $type;
+	}
+
+	/**
 	 * Which parts a type has.
 	 *
 	 * @param string $type Product type.
@@ -95,6 +134,7 @@ final class ProductTypes {
 	 * @return array{pricing: bool, inventory: bool, stock: bool, stockStatus: bool}
 	 */
 	public static function supports( string $type ): array {
+		$type      = self::base_type( $type );
 		$inventory = ! in_array( $type, self::NO_INVENTORY, true );
 		$stock     = $inventory && ! in_array( $type, self::NO_STOCK, true );
 
@@ -113,6 +153,7 @@ final class ProductTypes {
 	 * @param string $field Editor field name.
 	 */
 	public static function refusal( string $type, string $field ): string {
+		$type     = self::base_type( $type );
 		$supports = self::supports( $type );
 
 		foreach ( self::PARTS as $part => $fields ) {

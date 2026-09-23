@@ -160,6 +160,23 @@ final class AttributeVersionTest extends TestCase {
 	}
 
 	/**
+	 * The variations of a type another plugin builds on products with
+	 * variations carry settings this portal does not know, so they are not
+	 * offered for editing here.
+	 */
+	public function test_the_variations_of_a_variable_subscription_are_not_edited_here(): void {
+		WC_Test_State::$products[42] = new \WC_Product_Variable_Subscription( 42 );
+
+		$request = new \WP_REST_Request( 'GET', '/kanzoo-store-manager/v1/products/42/variations' );
+		$request->set_param( 'id', 42 );
+
+		$result = $this->controller()->list_variations( $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_variations_elsewhere', $result->get_error_code() );
+	}
+
+	/**
 	 * The shown name of a shared value is not part of the version, so renaming
 	 * one elsewhere does not block the save.
 	 */
