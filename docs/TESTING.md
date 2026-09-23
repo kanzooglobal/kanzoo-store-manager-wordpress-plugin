@@ -40,6 +40,29 @@ they found something:
   work. It found two screens offering Try again to somebody whose session had
   expired, where pressing it could only fail again.
 
+Three more were written in 1.2, each for something an audit of 1.1.1 turned up:
+
+- `run-variable.js` creates a product with variations from the first screen:
+  choosing the kind, the option sets, the variations, and what each step sends.
+- `run-save.js` makes saves fail part way — an extra field that cannot be
+  stored, a reply the page cannot read, WordPress's own fatal-error answer —
+  and checks that nothing is left half made and that the screen says what
+  happened.
+- `run-security.js` plants descriptions written outside the portal, as wp-admin,
+  an importer or the WooCommerce API can, and checks none of them runs when the
+  product is opened. It found that one did: an image with an `onerror` handler
+  in a description ran as soon as the product was opened, in every version
+  since the formatting editor arrived in 1.1.0. It then found a second way in,
+  through the step that turns blank lines into paragraphs.
+
+At the unit level, `ProductSavePipelineTest` drives the product controller with
+REST request doubles and a field provider that can be told to break, to check
+the whole save — checked first, then written all or nothing — rather than each
+piece on its own.
+
+Every browser suite takes the mock server's port from `KZSM_PORT` (default
+8765), so several copies can run side by side.
+
 `tests/rehearsal/` answers the one question the other two cannot: would this
 plugin install and activate on a real site without breaking it? Neither the unit
 tests nor the browser suites ever run the path WordPress actually runs — loading
@@ -254,6 +277,17 @@ at once, and its worst cases are colours nobody would think to try.
 | Press "Edit the code" | The stored HTML appears, and edits made there survive switching back |
 | Open a description stored as text with blank lines and no `<p>` | It shows as separate paragraphs, not one run-on line |
 | Save that one, then view the product | It reads the same on the shop as it did before |
+| Add a product and choose Product with variations | The price section disappears; Save goes on to the option sets, and the product is a draft in wp-admin with type "Variable product" |
+| Add a product with variations, send a price with the API | Refused with a field error; nothing is created |
+| Add a product with a required extra field left empty | Refused together with any other field problem, and nothing is created — check the product list and the trash |
+| Add a product and publish it, with an extra field that another plugin refuses to store | "Nothing was saved"; no product, draft or published, exists afterwards, and the form still holds what was typed |
+| Edit a product, with an extra field another plugin refuses to store | "Nothing was saved"; the product's name and other fields in wp-admin are unchanged |
+| Watch the save bar during a slow save | It reads *Saving…*, then *All changes saved* or *Not saved* |
+| Open a product in two tabs, change only an extra field in the second after saving the first | The second save is refused as changed elsewhere |
+| Open a trashed product by its address (`/manage/products/{id}/`) | "This product is in the trash"; it cannot be saved from the portal |
+| Open a variable subscription (with WooCommerce Subscriptions) | No price section; Manage variations is not offered, and the variations address says they cannot be changed here |
+| Deactivate the plugin behind a product's type, then save that product's option sets | Refused; the product's type is intact in wp-admin afterwards |
+| Turn on WP_DEBUG_DISPLAY, make a plugin print a notice during a save | The portal says the change may already be saved and to reload, rather than a script error or a second product |
 
 **After any plugin update, check one screen that changed.** Every module is
 served with the plugin version on it, so a browser cannot keep running the
@@ -396,6 +430,7 @@ the screen has to say so rather than reading as "no customers".
 | Remove a variation | Gone from the store straight away; the parent's price range updates |
 | Turn a variation off | It stays in the list, and customers can no longer buy that combination |
 | Set stock counting on the parent, then open a variation | The variation says its stock comes from the product |
+| Open a product's option sets in two tabs; add a set in one and save; save the other | The second is refused as changed elsewhere, and the set added in the first is still there |
 
 ### Photographs and extra fields
 
@@ -413,7 +448,12 @@ the screen has to say so rather than reading as "no customers".
 | Fill in an extra field, save, then check the product's custom fields in wp-admin | The value is stored under the name you gave |
 | Clear an extra field and save | The row is removed, not left empty |
 | Save a product without touching its extra fields | The stored values are untouched — check them in wp-admin |
-| With ACF installed, attach a field group to products | Its fields appear in the editor grouped under the group's title |
+| With ACF installed, attach a field group to products | Nothing appears in the portal yet; Settings → Extra fields lists the group's fields as new, and a notice in wp-admin says fields are waiting |
+| Tick some of those fields and save the settings | Exactly the ticked fields appear in the editor, grouped under the group's title |
+| Give a ticked field another label, section and order, and make it read-only | The editor shows it that way; its storage and type are unchanged in ACF |
+| Upgrade a 1.1 site that had ACF fields in the portal | They are hidden until ticked; the settings screen and the notice say why |
+| Add an ACF password field to a product group | Listed as not offered, with the reason; never shown in the portal and never in any response — check the network tab |
+| Add a group located on one product category only | Its fields are listed for approval; once ticked they appear on products in that category and nowhere else |
 | With ACF installed, add a repeater or relationship field to that group | It does **not** appear in the portal — it cannot be edited safely, so it is not offered |
 | Edit an ACF field in the portal, then open the product in wp-admin | ACF shows the new value, and its own editor still works |
 | Edit, then close the tab | Browser asks before unloading |
@@ -476,6 +516,12 @@ because each depends on WooCommerce behaviour a mock cannot reproduce.
 | Product named `<img src=x onerror=alert(1)>` | Rendered as text everywhere it appears |
 | Store name set to a script tag | Rendered as text in the shell |
 | Diagnostics tab as a Store Manager | Not reachable |
+| A product description saved in wp-admin containing `<img src=x onerror=alert(1)>` | Opening the product in the portal runs nothing; the description stays in the plain box |
+| A description holding a link with `href="javascript:…"` | Kept out of the formatting editor, and cannot be added through it |
+| A description with a blank line inside a tag's attribute, then `<img … onerror=…>` | Opening it runs nothing |
+| `PATCH /products/{id}` with `customFields` naming an ACF field nobody approved | Ignored; the value in ACF is unchanged |
+| `PATCH /products/{id}` with `status: publish` on a trashed product | HTTP 404; the product stays in the trash |
+| `POST /products` with `type: grouped` or `type: ["variable"]` | Refused with a field error; nothing is created |
 
 ### Responsive
 
