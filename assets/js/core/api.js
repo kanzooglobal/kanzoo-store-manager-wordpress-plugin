@@ -176,8 +176,17 @@ export class Api {
 	 */
 	toError( response, payload ) {
 		const data = payload && payload.data ? payload.data : {};
+		const code = payload && typeof payload.code === 'string' ? payload.code : '';
+
+		/*
+		 * The portal's own errors are written for the person reading them. A
+		 * server error from anywhere else is not: WordPress's answer to a fatal
+		 * error is a paragraph of HTML about troubleshooting WordPress, which
+		 * would be shown here as tags. So only the portal's words are passed on.
+		 */
+		const ours = code.indexOf( 'kzsm_' ) === 0;
 		const message =
-			payload && typeof payload.message === 'string' && payload.message
+			payload && typeof payload.message === 'string' && payload.message && ( ours || response.status < 500 )
 				? payload.message
 				: this.strings.genericError;
 

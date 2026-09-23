@@ -127,6 +127,30 @@ const fail = (m) => results.push(['FAIL', m]);
   (await state()) !== 'Not saved' ? pass('the save bar does not claim it failed') : fail('the save bar said it was not saved');
   (await page.inputValue('#kzsm-name')) === 'Garbled reply jug' ? pass('what was typed is still there') : fail('the form lost what was typed');
 
+  // ---- WordPress's own answer to a fatal error ----
+  // A paragraph of HTML about troubleshooting WordPress; it is not shown as tags.
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 6000 });
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({
+        code: 'internal_server_error',
+        message: '<p>There has been a critical error on this website.</p><p><a href="https://wordpress.org/documentation/article/faq-troubleshooting/">Learn more about troubleshooting WordPress.</a></p>',
+        data: { status: 500 },
+      }) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.fill('#kzsm-name', 'Fatal jug');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(600);
+  await page.unroute('**/v1/products/100');
+
+  const fatalToasts = await page.$$eval('.kzsm-toast', (n) => n.map((x) => x.textContent.trim()));
+  fatalToasts.some((t) => t.includes('Something went wrong')) && !fatalToasts.some((t) => t.includes('<p>') || t.includes('troubleshooting'))
+    ? pass('a WordPress fatal error is reported in plain words, not as its HTML') : fail('toasts were ' + JSON.stringify(fatalToasts));
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });
