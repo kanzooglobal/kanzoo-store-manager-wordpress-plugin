@@ -252,6 +252,11 @@ works at checkout, and nothing in the portal can tell you that.
 | Set product or category restrictions in wp-admin, then save from the portal | The restrictions are untouched |
 | Remove a coupon that has been used | Goes to the trash; the orders that used it are unchanged |
 | **Put each coupon through a real checkout** | The discount, the minimum, the expiry and the per-customer limit all behave as the editor said they would |
+| Limit a code to two products, save, then buy one of each in the storefront | Only those two are discounted |
+| Reopen the coupon | Both products are still listed, by name |
+| Delete one of those products, then reopen the coupon | The other is named; the deleted one shows as its number rather than disappearing |
+| Exclude a category, save, and check in wp-admin | WooCommerce shows the same exclusion |
+| Save a coupon without touching the product lists | The lists are unchanged, byte for byte |
 
 ### Orders
 
@@ -279,6 +284,10 @@ which is happening.
 | Add a note marked for the customer | Appears marked as sent, and the customer receives it |
 | Paste markup into a note | Stored and shown as plain text |
 | Open a refund's id at `/manage/orders/{refund id}/` | Not found, rather than a half-rendered order |
+| Filter to Processing, open the oldest, press Next repeatedly | Works through exactly those orders, in that order, and says "n of N in Processing" |
+| Open an order from a bookmark or a link | No Previous or Next, because there is no run it belongs to |
+| Change the filter, then open an order | The run is the new filter's, not the old one's |
+| Press Print on an order | The navigation, the buttons and the status control are absent from the page; what was bought and both addresses are on it |
 
 ### Stock
 
@@ -303,6 +312,39 @@ the real query, and the variation-aware ones especially.
 | Filter by Running low on a variable product | Finds it when any variation is low, even though the product has no number |
 | Search a variation's reference code | Finds the product it belongs to |
 | Sign in as a role that can edit only its own products | Another author's products are absent, and their variations with them |
+
+### Spreadsheets
+
+| Case | Expected |
+| --- | --- |
+| Export with no filters | Every product, one row each, with a heading row |
+| Filter to drafts, then export | Only the drafts |
+| Open the file in Excel with accented product names | The accents are right, not mojibake |
+| A product whose name contains a comma | One cell, not two columns |
+| Import a price list with only sku and regularPrice | Prices change; stock, status and everything else are untouched — check one in wp-admin |
+| Import a file with a code that matches nothing | That row is named and says nothing was created; the rest still apply |
+| Press Cancel on the preview | Nothing was written; check a product that was listed as changing |
+| Import a file with no sku column | Refused, saying which column is missing |
+| Sign in as a role that can read but not edit products | Export is offered; Import is not |
+| Import a file naming a product that person cannot edit | That row is refused by name; the rest apply |
+
+### Customers
+
+These figures come from WooCommerce's own analytics tables, which are filled in
+the background. A store that has just enabled them has nothing to show yet, and
+the screen has to say so rather than reading as "no customers".
+
+| Case | Expected |
+| --- | --- |
+| Open Customers on a store with orders | People are listed, biggest spenders first |
+| A guest checkout | Listed and marked Guest, found by the email they used |
+| Open somebody's orders | The same orders the Orders screen shows for them, and the count matches |
+| Add the totals of those orders | They come to the figure in the Spent column |
+| Compare a customer's total with WooCommerce → Analytics → Customers | The same number |
+| Search an email address | Finds that person |
+| A store whose analytics tables are not built yet | Says the figures are not ready, not "no customers" |
+| Sign in as a role without order access | Customers is absent from the navigation, and its address is not found |
+| Place a new order, then reload | The figures catch up once WooCommerce has processed it |
 
 ### Option sets and variations
 

@@ -185,6 +185,82 @@ const fail = (m) => results.push(['FAIL', m]);
   const customerFlagOff = await page.$$eval('.kzsm-note--customer', (n) => n.length);
   customerFlagOff === 0 ? pass('a team note is not marked as sent to the customer') : fail('the note was marked as emailed');
 
+  // ---- Working through the run, rather than back to the list each time ----
+  await page.goto(BASE + '/manage/orders/5003/', { waitUntil: 'networkidle' });
+  await settle();
+
+  (await page.$$('.kzsm-orderbar__queue')).length === 0
+    ? pass('an order reached by a link is offered no place in a run')
+    : fail('a deep link claimed a position in a queue it could not know');
+
+  await page.goto(BASE + '/manage/orders/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-table tbody tr');
+
+  const listedIds = await page.$$eval('.kzsm-table tbody a[data-path^="/orders/"]', (links) =>
+    links.map((a) => a.dataset.path));
+
+  await page.locator('.kzsm-table tbody a[data-path^="/orders/"]').nth(1).click();
+  await settle();
+  await page.waitForTimeout(400);
+
+  const place = (await page.textContent('.kzsm-orderbar__queue')) || '';
+  place.includes('2 of ' + listedIds.length)
+    ? pass('an order opened from the list knows where it sits in it')
+    : fail('the position said ' + JSON.stringify(place.trim()));
+
+  await page.getByRole('link', { name: 'Next' }).click();
+  await settle();
+  await page.waitForTimeout(400);
+
+  page.url().includes(listedIds[2].replace(/^\//, ''))
+    ? pass('Next moves to the next order in that run')
+    : fail('Next went to ' + page.url());
+
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await settle();
+  await page.waitForTimeout(400);
+
+  page.url().includes(listedIds[1].replace(/^\//, ''))
+    ? pass('Previous comes back') : fail('Previous went to ' + page.url());
+
+  // A filtered list is a different run, and the run is what the list showed.
+  await page.goto(BASE + '/manage/orders/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.selectOption('#kzsm-orders-status', 'processing');
+  await settle();
+  await page.waitForTimeout(500);
+
+  const processingCount = (await page.$$('.kzsm-table tbody tr')).length;
+
+  await page.locator('.kzsm-table tbody a[data-path^="/orders/"]').first().click();
+  await settle();
+  await page.waitForTimeout(400);
+
+  const filteredPlace = (await page.textContent('.kzsm-orderbar__queue')) || '';
+  filteredPlace.includes('1 of ' + processingCount) && /Processing/i.test(filteredPlace)
+    ? pass('filtering the list changes the run, and the screen says which run')
+    : fail('the filtered position said ' + JSON.stringify(filteredPlace.trim()));
+
+  // ---- Printing ----
+  (await page.getByRole('button', { name: 'Print' }).count()) === 1
+    ? pass('an order offers to print itself') : fail('no print button on the order');
+
+  const chromeIsDropped = await page.evaluate(() =>
+    Array.from(document.styleSheets).some((sheet) => {
+      try {
+        return Array.from(sheet.cssRules).some((rule) =>
+          rule.conditionText === 'print' &&
+          Array.from(rule.cssRules || []).some((inner) =>
+            inner.selectorText && inner.selectorText.includes('.kzsm-orderbar')));
+      } catch (error) {
+        return false;
+      }
+    }));
+  chromeIsDropped
+    ? pass('the screen\'s own chrome is dropped from the printed page')
+    : fail('the order bar would print on the packing slip');
+
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });

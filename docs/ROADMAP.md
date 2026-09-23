@@ -16,15 +16,24 @@ not registered, so it is absent from the portal rather than present and empty.
 | 9 | Branding and settings: remaining branding controls, module and access settings refinements | **Complete** |
 | 10 | Polish: responsive, accessibility, security, performance, UX, error and empty state review, browser and regression testing | **Complete** |
 
+| 11 | After the first install: the ACF integration tested and corrected, custom field sections resolved per product, stock saved a shelf at a time, products changed in bulk from the list, descriptions written as words rather than as markup, a read-only Customers section, fulfilment worked as a run of orders with a printable slip, a coupon's products and categories made editable, and the catalogue taken out to a spreadsheet and numbers brought back | **Complete** |
+
 ## Deliberately deferred
 
 These are not built, and the architecture does not prevent them:
 
-Refund management, customer management, reviews, supplier management, purchase
+Refund management, editing customers, reviews, supplier management, purchase
 orders, multi-location inventory, granular staff permissions, advanced
 analytics, notifications, shipping integrations and labels, custom dashboards,
-product import and export, AI-assisted product writing, a mobile client and
-multi-store support.
+AI-assisted product writing, a mobile client and multi-store support.
+
+Products can now be exported to a spreadsheet, and four columns of one can be
+imported back onto products that already exist. Creating and deleting products
+from a file stays with WooCommerce's own importer, in wp-admin, where somebody
+who understands those consequences is standing.
+
+Customers are now listed and read; editing one means editing a WordPress user
+account, which is administration rather than shopkeeping and stays in wp-admin.
 
 The REST namespace is versioned (`kanzoo-store-manager/v1`) and the module,
 field provider and permission layers are all extension points, so each of these

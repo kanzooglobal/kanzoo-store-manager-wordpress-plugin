@@ -443,6 +443,18 @@ HTTP/2 made it 26 cheap requests instead of 26 expensive ones; it did not make
 them unnecessary. What fixed it, in Phase 10, was fetching a screen when it is
 opened: 11 modules and 87 KB for the dashboard, with the rest warmed on idle.
 
+Phase 11 took the source from 27 modules to 33, and from 278 KB to 339 KB —
+the customers screen, the spreadsheet, the description editor, the picker, the
+CSV reader and the order queue. The dashboard still costs 11 modules and 91 KB,
+because none of them is on the way to it. That is the point of splitting by
+screen rather than by size: the cost of a feature falls on the screen that has
+it, and a feature nobody opens costs nothing.
+
+Measuring this needs the idle prefetch held off. On a page this small the
+browser goes idle before the first screen has finished drawing, so a naive
+measurement catches every prefetched module and reads as though nothing was
+split at all.
+
 **`NativeMetaFieldProvider` is called `MetaFieldProvider`.** The class was
 renamed during Phase 3 and the report was not.
 

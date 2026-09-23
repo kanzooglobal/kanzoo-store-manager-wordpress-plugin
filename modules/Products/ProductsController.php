@@ -163,6 +163,38 @@ final class ProductsController extends AbstractController {
 
 		register_rest_route(
 			$this->namespace(),
+			'/products/export',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'export' ),
+					'permission_callback' => $this->permission_for( 'products.read' ),
+					'args'                => $this->list_args(),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/import',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'import' ),
+
+					/*
+					 * The plural check only. Each row is matched to a product
+					 * and checked on that product before anything is written,
+					 * because a file naming a hundred products is a hundred
+					 * separate permissions.
+					 */
+					'permission_callback' => $this->permission_for( 'products.edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
 			'/products/batch',
 			array(
 				array(
@@ -561,6 +593,109 @@ final class ProductsController extends AbstractController {
 				'trashed' => true,
 			)
 		);
+	}
+
+	/**
+	 * The catalogue, or the part of it a filter names, as rows.
+	 *
+	 * The filters are the list screen's own, so what is exported is what is on
+	 * screen. Exporting the whole catalogue when somebody had filtered it down
+	 * to twelve drafts would be a surprise in a file they are about to send
+	 * somebody.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function export( \WP_REST_Request $request ) {
+		try {
+			$result = $this->export_service()->rows(
+				array(
+					'search'   => (string) $request->get_param( 'search' ),
+					'status'   => (string) $request->get_param( 'status' ),
+					'type'     => (string) $request->get_param( 'type' ),
+					'category' => (int) $request->get_param( 'category' ),
+					'stock'    => (string) $request->get_param( 'stock' ),
+					'orderby'  => (string) $request->get_param( 'orderby' ),
+					'order'    => (string) $request->get_param( 'order' ),
+				)
+			);
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Exporting products failed' );
+		}
+
+		return $this->respond(
+			$result['rows'],
+			array(
+				'columns'   => ProductExport::COLUMNS,
+				'truncated' => $result['truncated'],
+				'maxRows'   => ProductExport::MAX_ROWS,
+			)
+		);
+	}
+
+	/**
+	 * What a spreadsheet would change, and — when asked twice — changing it.
+	 *
+	 * Two passes on purpose. The first says row by row what would happen and
+	 * writes nothing; the second does it. A bulk write from a file somebody
+	 * received by email is exactly the operation that should not happen on one
+	 * press.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function import( \WP_REST_Request $request ) {
+		$body  = $request->get_json_params();
+		$body  = is_array( $body ) ? $body : array();
+		$rows  = isset( $body['rows'] ) && is_array( $body['rows'] ) ? $body['rows'] : array();
+		$apply = ! empty( $body['apply'] );
+
+		if ( array() === $rows ) {
+			return $this->error(
+				'kzsm_nothing_to_import',
+				__( 'That file had no rows in it.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		if ( count( $rows ) > ProductExport::MAX_ROWS ) {
+			return $this->error(
+				'kzsm_too_many_rows',
+				sprintf(
+					/* translators: %s: the largest number of rows one file may hold. */
+					__( 'A file can hold up to %s rows. Please split this one up.', 'kanzoo-store-manager' ),
+					number_format_i18n( ProductExport::MAX_ROWS )
+				),
+				400
+			);
+		}
+
+		$service = $this->export_service();
+
+		try {
+			$result = $apply ? $service->apply( $rows ) : $service->preview( $rows );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Importing products failed', array( 'apply' => $apply ) );
+		}
+
+		return $this->respond(
+			array(
+				'applied'    => $apply,
+				'rows'       => $result['rows'],
+				'willChange' => $result['willChange'],
+				'problems'   => $result['problems'],
+				'columns'    => ProductExport::IMPORTABLE,
+			)
+		);
+	}
+
+	/**
+	 * The export service, built from what this controller already holds.
+	 */
+	private function export_service(): ProductExport {
+		return new ProductExport( $this->query, $this->writer, $this->presenter );
 	}
 
 	/**

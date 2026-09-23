@@ -34,6 +34,8 @@ import {
 	toggle,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
+import { getCatalogOptions } from '../core/catalog.js';
+import { listPicker, productPicker } from '../ui/picker.js';
 
 /** The fields this editor manages. Nothing outside this list is ever sent. */
 const EDITABLE = [
@@ -51,6 +53,17 @@ const EDITABLE = [
 	'usageLimitPerUser',
 	'limitUsageToXItems',
 	'emailRestrictions',
+
+	/*
+	 * The four restriction lists. They were left out while there was no way to
+	 * edit them, which was right then and a silent bug the moment a picker
+	 * existed: the chips appeared, the screen said "All changes saved", and
+	 * pressing Save sent nothing at all.
+	 */
+	'products',
+	'excludedProducts',
+	'categories',
+	'excludedCategories',
 ];
 
 /**
@@ -93,6 +106,12 @@ export default {
 		const { api, strings, router, shell, toasts, signal, path } = context;
 		const isNew = path.endsWith( '/new' );
 		const options = await api.get( 'coupons/options', {}, { signal } );
+
+		/*
+		 * The categories the shop already has, shared with every other screen
+		 * that needs them rather than fetched again here.
+		 */
+		const catalogue = await getCatalogOptions( api, signal );
 		const currency = ( context.bootstrap.currency && context.bootstrap.currency.symbol ) || '';
 
 		let baseline;
@@ -266,6 +285,58 @@ export default {
 			),
 		} );
 
+		/**
+		 * A product picker bound to one of the coupon's product lists.
+		 *
+		 * @param {string} key       Draft key holding the ids.
+		 * @param {string} namesKey  Payload key holding their names.
+		 *
+		 * @return {Node} Picker.
+		 */
+		const productsPicker = ( key, namesKey ) => {
+			const names = baseline[ namesKey ] || {};
+
+			return productPicker( {
+				id: `kzsm-${ key }-search`,
+				context,
+				chosen: ( draft[ key ] || [] ).map( ( productId ) => ( {
+					id: Number( productId ),
+					// A product that has since been deleted still has an id on
+					// the coupon; showing it as an id is better than dropping
+					// it silently, which would quietly widen the discount.
+					label: names[ productId ] || names[ String( productId ) ] || sprintf( strings.productNumber, String( productId ) ),
+				} ) ),
+				labels: {
+					search: strings.searchProducts,
+					placeholder: strings.searchProductsPlaceholder,
+					empty: strings.noMatchesTitle,
+					removeAs: strings.removeFromList,
+					none: strings.nothingChosen,
+				},
+				onChange: ( picked ) => change( key, picked.map( ( entry ) => entry.id ) ),
+			} );
+		};
+
+		/**
+		 * A category picker bound to one of the coupon's category lists.
+		 *
+		 * @param {string} key Draft key holding the ids.
+		 *
+		 * @return {Node} Picker.
+		 */
+		const categoriesPicker = ( key ) =>
+			listPicker( {
+				id: `kzsm-${ key }-choose`,
+				choices: catalogue.categories || [],
+				chosen: draft[ key ] || [],
+				labels: {
+					add: strings.addCategory,
+					removeAs: strings.removeFromList,
+					none: strings.nothingChosen,
+				},
+				onChange: ( picked ) => change( key, picked ),
+			} );
+
 		const restrictionsCard = card( {
 			body: el(
 				'div',
@@ -305,6 +376,45 @@ export default {
 					label: strings.onlyTheseCustomers,
 					control: emailBox,
 					help: strings.onlyTheseCustomersHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+
+				/*
+				 * These four were stored and read back untouched because there
+				 * was no way to show them, which meant a discount limited to a
+				 * few products could only be finished in wp-admin. They are the
+				 * same four fields the writer has always accepted.
+				 */
+				field( {
+					id: 'kzsm-products-search',
+					label: strings.onlyTheseProducts,
+					control: productsPicker( 'products', 'productNames' ),
+					help: strings.onlyTheseProductsHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				field( {
+					id: 'kzsm-excludedProducts-search',
+					label: strings.notTheseProducts,
+					control: productsPicker( 'excludedProducts', 'excludedProductNames' ),
+					help: strings.notTheseProductsHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				field( {
+					id: 'kzsm-categories-choose',
+					label: strings.onlyTheseCategories,
+					control: categoriesPicker( 'categories' ),
+					help: strings.onlyTheseCategoriesHelp,
+					optional: true,
+					optionalLabel: strings.optionalLabel,
+				} ),
+				field( {
+					id: 'kzsm-excludedCategories-choose',
+					label: strings.notTheseCategories,
+					control: categoriesPicker( 'excludedCategories' ),
+					help: strings.notTheseCategoriesHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,
 				} )

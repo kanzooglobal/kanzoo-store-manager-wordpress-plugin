@@ -12,6 +12,7 @@
 
 import { el, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
+import { rememberQueue } from '../core/queue.js';
 import {
 	alert,
 	badge,
@@ -41,6 +42,20 @@ const state = {
 	orderby: 'date',
 	order: 'desc',
 };
+
+/**
+ * What a filtered run of orders is called, for the screen to say.
+ *
+ * @param {Object} options Order vocabulary.
+ * @param {string} status  Status key.
+ *
+ * @return {string} Label.
+ */
+function statusLabelFor( options, status ) {
+	const found = ( options.statuses || [] ).find( ( entry ) => entry.value === status );
+
+	return found ? found.label : status;
+}
 
 /**
  * The tone a status should be shown in.
@@ -151,6 +166,17 @@ export default {
 				const paging = ( meta && meta.pagination ) || { page: state.page, perPage: state.perPage, total: data.length };
 
 				state.page = paging.page;
+
+				/*
+				 * Remember what this page is showing, in the order it is
+				 * showing it, so an order opened from here knows what comes
+				 * next. Fulfilment is a queue, and the run somebody is working
+				 * through is whatever they have filtered the list down to.
+				 */
+				rememberQueue(
+					data.map( ( row ) => row.id ),
+					state.status ? statusLabelFor( options, state.status ) : strings.allOrders
+				);
 
 				replaceChildren(
 					region,

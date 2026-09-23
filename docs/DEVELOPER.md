@@ -160,6 +160,7 @@ understands, so the portal still works before permalinks are configured.
 | `/manage/inventory/` | Stock |
 | `/manage/orders/` | Orders list |
 | `/manage/orders/{id}/` | Order |
+| `/manage/customers/` | Customers |
 | `/manage/coupons/` | Coupons list |
 | `/manage/coupons/new/` | Add coupon |
 | `/manage/coupons/{id}/` | Edit coupon |
@@ -188,6 +189,8 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `DELETE` | `/products/{id}` | `products.delete` on that product |
 | `POST` | `/products/{id}/duplicate` | `products.edit` on the source, plus `products.create` |
 | `POST` | `/products/batch` | `products.edit`, then on each product in turn — `products.delete` when the action is `trash` |
+| `GET` | `/products/export` | `products.read` |
+| `POST` | `/products/import` | `products.edit`, then on each product a row matches |
 | `GET` | `/products/{id}/attributes` | `products.edit` on that product |
 | `PATCH`, `PUT`, `POST` | `/products/{id}/attributes` | `products.edit` on that product |
 | `GET`, `POST` | `/products/{id}/variations` | `products.edit` on that product |
@@ -197,6 +200,7 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `PATCH`, `PUT`, `POST` | `/inventory/{id}` | `inventory.edit`, then on the product or variation |
 | `POST` | `/inventory/batch` | `inventory.edit`, then on each product or variation in turn |
 | `GET` | `/orders`, `/orders/options`, `/orders/{id}` | `orders.read` |
+| `GET` | `/customers`, `/customers/{id}` | `orders.read` — everything shown is already on an order |
 | `PATCH`, `PUT`, `POST` | `/orders/{id}` | `orders.edit` |
 | `POST` | `/orders/{id}/notes` | `orders.edit` |
 | `GET` | `/coupons`, `/coupons/options` | `coupons.read` |
@@ -907,10 +911,13 @@ nothing else. Both halves are enforced independently.
   the alternative is several hundred lines of Range surgery whose bugs would land
   on exactly the content this is protecting. A `richtext` custom field is still a
   text area whose contents pass through `wp_kses_post()`.
-- **A coupon's product and category restrictions are stored but not edited.**
-  The editor writes every other restriction; naming individual products needs a
-  product picker, and the fields round-trip untouched until it exists rather
-  than being cleared by a save that cannot show them.
+- **A coupon's product and category restrictions are edited with a picker.**
+  Products are searched, because a catalogue is thousands of things; categories
+  are offered whole, because a shop has a few dozen. A product that has since
+  been deleted still has an id on the coupon and is shown as "Product 123"
+  rather than dropped, since dropping it silently would widen the discount. The
+  writer has always accepted these four fields and validated them; what was
+  missing was any way to see them.
 - **Refunds are not offered.** The portal shows an amount already refunded and
   will not create one, because issuing a refund means talking to the payment
   gateway. A refund button that only marked an order would be worse than none.

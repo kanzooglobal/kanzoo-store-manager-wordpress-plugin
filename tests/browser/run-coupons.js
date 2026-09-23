@@ -177,6 +177,64 @@ const fail = (m) => results.push(['FAIL', m]);
   const after = (await page.$$('.kzsm-table tbody tr')).length;
   after === before - 1 ? pass('the coupon is gone from the list') : fail(`rows went ${before} -> ${after}`);
 
+  // ---- Which products and categories a code applies to ----
+  await page.goto(BASE + '/manage/coupons/7001/', { waitUntil: 'networkidle' });
+  await settle();
+  await page.waitForSelector('.kzsm-picker', { timeout: 6000 });
+
+  (await page.$$('.kzsm-picker')).length === 4
+    ? pass('both product lists and both category lists can be edited')
+    : fail('found ' + (await page.$$('.kzsm-picker')).length + ' pickers');
+
+  // A catalogue is thousands of things, so products are searched for.
+  await page.fill('#kzsm-products-search', 'cotton');
+  await page.waitForTimeout(800);
+
+  const offered = await page.$$eval('.kzsm-picker__option', (nodes) => nodes.map((n) => n.textContent));
+  offered.length > 0 && offered.every((text) => /cotton/i.test(text))
+    ? pass('searching offers the products that match') : fail('the search offered ' + JSON.stringify(offered));
+
+  await page.locator('.kzsm-picker__option').first().click();
+  await page.waitForTimeout(300);
+
+  const chosen = await page.$$eval('.kzsm-chosen__item', (nodes) => nodes.map((n) => n.textContent.trim()));
+  chosen.length === 1 && /cotton/i.test(chosen[0])
+    ? pass('choosing one shows it by name, not by number') : fail('chips were ' + JSON.stringify(chosen));
+
+  // The whole point: the choice has to reach the server.
+  const pickerDirty = await page.textContent('.kzsm-savebar');
+  /unsaved/i.test(pickerDirty)
+    ? pass('choosing a product counts as a change') : fail('the save bar said ' + JSON.stringify(pickerDirty));
+
+  let couponBody = null;
+  await page.route('**/v1/coupons/7001', async (route) => {
+    if (route.request().method() !== 'GET') couponBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+
+  await page.locator('.kzsm-savebar .kzsm-button--primary').click();
+  await settle();
+  await page.waitForTimeout(500);
+  await page.unroute('**/v1/coupons/7001');
+
+  couponBody && Array.isArray(couponBody.products) && couponBody.products.length === 1
+    ? pass('the chosen product is sent when the coupon is saved')
+    : fail('the save carried ' + JSON.stringify(couponBody));
+
+  // Categories are a few dozen things, so they are offered whole.
+  await page.selectOption('#kzsm-categories-choose', { index: 1 });
+  await page.waitForTimeout(300);
+
+  (await page.$$('.kzsm-chosen__item')).length === 2
+    ? pass('a category can be added from the list') : fail('adding a category did not add a chip');
+
+  // Removing puts it back, and that is a change too.
+  await page.locator('.kzsm-chosen__remove').last().click();
+  await page.waitForTimeout(300);
+
+  (await page.$$('.kzsm-chosen__item')).length === 1
+    ? pass('removing one takes it off the list') : fail('removing did not take the chip off');
+
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });

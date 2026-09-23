@@ -16,6 +16,7 @@ use Kanzoo\StoreManager\Fields\Providers\MetaFieldProvider;
 use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Modules\Account\AccountModule;
 use Kanzoo\StoreManager\Modules\Coupons\CouponsModule;
+use Kanzoo\StoreManager\Modules\Customers\CustomersModule;
 use Kanzoo\StoreManager\Modules\Dashboard\DashboardModule;
 use Kanzoo\StoreManager\Modules\Inventory\InventoryModule;
 use Kanzoo\StoreManager\Modules\Orders\OrdersModule;
@@ -186,6 +187,7 @@ final class Plugin {
 			new ProductsModule(),
 			new InventoryModule(),
 			new OrdersModule(),
+			new CustomersModule(),
 			new CouponsModule(),
 			new ReportsModule(),
 			new AccountModule(),

@@ -14,6 +14,7 @@
 
 import { el, icon, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
+import { placeInQueue } from '../core/queue.js';
 import { ApiError } from '../core/api.js';
 import {
 	alert,
@@ -306,7 +307,7 @@ export default {
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
-			backlink,
+			el( 'div', { class: 'kzsm-orderbar' }, backlink, queueNav( context, order ), printButton( context ) ),
 			noticeSlot,
 			el(
 				'div',
@@ -336,6 +337,87 @@ export default {
  *
  * @return {Node} Card.
  */
+/**
+ * Moving through the run of orders somebody is working on.
+ *
+ * Fulfilment is a queue: open the oldest one that needs packing, deal with it,
+ * take the next. Before this the only way to the next one was back to the list
+ * and down the page, which on a busy morning is most of the work.
+ *
+ * The run is whatever the list was showing — the same search, the same filters,
+ * the same order — so this reads what that list remembered rather than working
+ * it out again. An order reached by a link rather than from a list is in no run
+ * and is offered no arrows, which is right: there is nothing to be in the
+ * middle of.
+ *
+ * @param {Object} context View context.
+ * @param {Object} order   The order being looked at.
+ *
+ * @return {Node|null} Navigation, or nothing.
+ */
+function queueNav( context, order ) {
+	const { strings, router } = context;
+	const place = placeInQueue( order.id );
+
+	if ( ! place ) {
+		return null;
+	}
+
+	const step = ( id, label, iconName, atStart ) => {
+		if ( ! id ) {
+			const spent = button( { label, variant: 'ghost', size: 'sm', iconName, disabled: true } );
+
+			return spent;
+		}
+
+		return button( {
+			label,
+			variant: 'ghost',
+			size: 'sm',
+			iconName,
+			href: router.href( `/orders/${ id }` ),
+			path: `/orders/${ id }`,
+		} );
+	};
+
+	return el(
+		'div',
+		{ class: 'kzsm-orderbar__queue' },
+		el(
+			'span',
+			{ class: 'kzsm-table__meta', role: 'status' },
+			sprintf( strings.orderQueuePosition, String( place.position ), String( place.total ), place.label )
+		),
+		step( place.previous, strings.orderQueuePrevious, 'chevron-left', true ),
+		step( place.next, strings.orderQueueNext, 'chevron-right', false )
+	);
+}
+
+/**
+ * Printing the order.
+ *
+ * The print stylesheet already drops the navigation, the account menu and every
+ * control, so an order prints as a packing slip. What was missing was any way to
+ * ask for it: somebody packing an order had to know their browser's print
+ * shortcut, which is exactly the kind of knowledge a portal exists to not
+ * require.
+ *
+ * @param {Object} context View context.
+ *
+ * @return {Node} Button.
+ */
+function printButton( context ) {
+	const { strings } = context;
+
+	return button( {
+		label: strings.printOrder,
+		variant: 'secondary',
+		size: 'sm',
+		iconName: 'copy',
+		onClick: () => window.print(),
+	} );
+}
+
 function itemsCard( context, order ) {
 	const { strings, formatter } = context;
 

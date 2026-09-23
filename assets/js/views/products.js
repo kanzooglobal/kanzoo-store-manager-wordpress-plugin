@@ -29,6 +29,7 @@ import {
 	thumbnail,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
+import { exportProducts, importProducts } from './spreadsheet.js';
 
 /** Columns the server can sort on without scanning the whole catalogue. */
 const SORTABLE = {
@@ -79,6 +80,25 @@ function isFiltered() {
 }
 
 /**
+ * The filters as the server takes them.
+ *
+ * Shared with the export so that what is downloaded is exactly what is listed.
+ *
+ * @return {Object} Filters.
+ */
+function currentFilters() {
+	return {
+		search: state.search,
+		status: state.status,
+		type: state.type,
+		category: state.category,
+		stock: state.stock,
+		orderby: state.orderby,
+		order: state.order,
+	};
+}
+
+/**
  * Reset every filter and return to the first page.
  */
 function clearFilters() {
@@ -99,6 +119,76 @@ function clearFilters() {
  *
  * @return {Node} Toolbar.
  */
+/**
+ * Taking the list out to a spreadsheet, and bringing numbers back.
+ *
+ * Placed with the filters rather than beside Add product, because what is
+ * exported is what the filters are showing: exporting the whole catalogue when
+ * somebody had narrowed it to twelve drafts would be a surprise in a file they
+ * are about to send somebody.
+ *
+ * @param {Object}   context View context.
+ * @param {Function} refresh Reloads the results region.
+ *
+ * @return {Node} Controls.
+ */
+function spreadsheetControls( context, refresh ) {
+	const { strings, bootstrap } = context;
+
+	const download = button( {
+		label: strings.exportLabel,
+		variant: 'secondary',
+		size: 'sm',
+		iconName: 'upload',
+		onClick: () => exportProducts( context, currentFilters(), download ),
+	} );
+
+	if ( ! bootstrap.capabilities[ 'products.edit' ] ) {
+		return download;
+	}
+
+	/*
+	 * A file input rather than a drop zone: picking a file is the thing every
+	 * person already knows how to do, on a phone as well as a desktop.
+	 *
+	 * Out of the tab order, because the Import button beside it is the control
+	 * — a hidden input left in the tab order is a stop that announces nothing
+	 * and appears to do nothing, which is worse than no stop at all. It keeps a
+	 * name anyway, for the case where something focuses it directly.
+	 */
+	const file = el( 'input', {
+		type: 'file',
+		accept: '.csv,text/csv',
+		id: 'kzsm-import-file',
+		class: 'kzsm-sr-only',
+		tabindex: '-1',
+		'aria-label': strings.importLabel,
+	} );
+
+	const upload = button( {
+		label: strings.importLabel,
+		variant: 'secondary',
+		size: 'sm',
+		iconName: 'inbox',
+		onClick: () => file.click(),
+	} );
+
+	file.addEventListener( 'change', async () => {
+		const picked = file.files && file.files[ 0 ];
+
+		if ( ! picked ) {
+			return;
+		}
+
+		await importProducts( context, picked, () => refresh() );
+
+		// Cleared so picking the same file again is still a change event.
+		file.value = '';
+	} );
+
+	return el( 'div', { class: 'kzsm-toolbar__spreadsheet' }, download, upload, file );
+}
+
 function buildToolbar( context, options, refresh ) {
 	const { strings } = context;
 
@@ -147,7 +237,8 @@ function buildToolbar( context, options, refresh ) {
 			filter( 'status', strings.filterStatus, options.statuses, strings.allStatuses ),
 			filter( 'type', strings.filterType, options.types, strings.allTypes ),
 			filter( 'category', strings.filterCategory, options.categories, strings.allCategories ),
-			filter( 'stock', strings.filterStock, options.stock, strings.allStock )
+			filter( 'stock', strings.filterStock, options.stock, strings.allStock ),
+			spreadsheetControls( context, refresh )
 		)
 	);
 }

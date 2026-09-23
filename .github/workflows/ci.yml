@@ -122,6 +122,14 @@ jobs:
         working-directory: tests/browser
         run: node run-coupons.js
 
+      - name: Customers
+        working-directory: tests/browser
+        run: node run-customers.js
+
+      - name: Spreadsheet export and import
+        working-directory: tests/browser
+        run: node run-spreadsheet.js
+
       - name: Reports
         working-directory: tests/browser
         run: node run-reports.js

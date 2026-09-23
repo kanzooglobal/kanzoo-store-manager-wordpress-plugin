@@ -57,16 +57,35 @@ final class CustomFieldSectionsTest extends TestCase {
 	 *
 	 * ACF matches it for that product and not for a product that does not exist
 	 * yet, which is the whole difficulty.
+	 *
+	 * @param int $product_id The one product the group is attached to.
 	 */
 	private function group_for_one_product_only( int $product_id ): void {
 		\ACF_Test_State::$groups     = array(
 			array(
 				'key'      => 'group_single_product',
 				'title'    => 'Single Product Page',
-				'location' => array( array( array( 'param' => 'post', 'value' => (string) $product_id ) ) ),
+				'location' => array(
+					array(
+						array(
+							'param' => 'post',
+							'value' => (string) $product_id,
+						),
+					),
+				),
 				'fields'   => array(
-					array( 'key' => 'field_sub_title', 'name' => 'sub_title', 'label' => 'Sub-title', 'type' => 'text' ),
-					array( 'key' => 'field_made_by', 'name' => 'made_by', 'label' => 'Made By', 'type' => 'text' ),
+					array(
+						'key'   => 'field_sub_title',
+						'name'  => 'sub_title',
+						'label' => 'Sub-title',
+						'type'  => 'text',
+					),
+					array(
+						'key'   => 'field_made_by',
+						'name'  => 'made_by',
+						'label' => 'Made By',
+						'type'  => 'text',
+					),
 				),
 			),
 		);
@@ -137,9 +156,21 @@ final class CustomFieldSectionsTest extends TestCase {
 			array(
 				'key'      => 'group_variation',
 				'title'    => 'Variation Detail',
-				'location' => array( array( array( 'param' => 'post_type', 'value' => 'product_variation' ) ) ),
+				'location' => array(
+					array(
+						array(
+							'param' => 'post_type',
+							'value' => 'product_variation',
+						),
+					),
+				),
 				'fields'   => array(
-					array( 'key' => 'field_weave', 'name' => 'weave', 'label' => 'Weave', 'type' => 'text' ),
+					array(
+						'key'   => 'field_weave',
+						'name'  => 'weave',
+						'label' => 'Weave',
+						'type'  => 'text',
+					),
 				),
 			),
 		);

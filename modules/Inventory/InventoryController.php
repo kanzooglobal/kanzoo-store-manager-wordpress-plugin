@@ -124,8 +124,8 @@ final class InventoryController extends AbstractController {
 			'/inventory/batch',
 			array(
 				array(
-					'methods'  => \WP_REST_Server::CREATABLE,
-					'callback' => array( $this, 'update_many' ),
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'update_many' ),
 
 					/*
 					 * The plural check only, exactly as the single-item route

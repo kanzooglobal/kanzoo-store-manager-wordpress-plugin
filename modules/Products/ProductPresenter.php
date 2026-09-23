@@ -428,7 +428,7 @@ final class ProductPresenter {
 	 *
 	 * @return array<int, string>
 	 */
-	private function tag_names( \WC_Product $product ): array {
+	public function tag_names( \WC_Product $product ): array {
 		$ids = array_map( 'intval', (array) $product->get_tag_ids() );
 
 		if ( array() === $ids ) {

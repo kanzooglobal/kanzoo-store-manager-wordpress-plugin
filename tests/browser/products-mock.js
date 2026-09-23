@@ -277,6 +277,51 @@ const CUSTOMERS = [
   ['Elena Rossi', 'elena@example.com'], ['Samuel Adeyemi', 'samuel@example.com'],
 ];
 
+/**
+ * Customers, worked out from the orders rather than invented beside them.
+ *
+ * On a real store these figures come from the tables WooCommerce keeps, which
+ * are built from the orders. Deriving them here the same way is what stops the
+ * harness agreeing with itself about a total the real thing would disagree
+ * with.
+ */
+/** One order, in the shape every list of orders uses. */
+function toOrderRow(o) {
+  return {
+    id: o.id, number: o.number, status: o.status, statusLabel: o.statusLabel,
+    customer: o.customer, createdAt: o.createdAt, total: o.total,
+    currency: o.currency, itemCount: o.itemCount, isPaid: o.isPaid,
+  };
+}
+
+function buildCustomerRows() {
+  const byEmail = new Map();
+
+  orders.forEach(order => {
+    const held = byEmail.get(order.email) || {
+      id: 0, name: order.customer, email: order.email,
+      place: 'Bristol, United Kingdom', orders: 0, spent: 0, averageSpend: 0,
+      lastOrderAt: '', isGuest: false,
+    };
+
+    held.orders += 1;
+    held.spent += order.total;
+    held.lastOrderAt = !held.lastOrderAt || order.createdAt > held.lastOrderAt ? order.createdAt : held.lastOrderAt;
+
+    byEmail.set(order.email, held);
+  });
+
+  return Array.from(byEmail.values()).map((held, index) => ({
+    ...held,
+    id: 8000 + index,
+    // Every third one checked out without making an account, which is what a
+    // real shop's list looks like.
+    isGuest: index % 3 === 0,
+    spent: Number(held.spent.toFixed(2)),
+    averageSpend: Number((held.spent / held.orders).toFixed(2)),
+  }));
+}
+
 function buildOrders() {
   return Array.from({ length: 14 }, (_, index) => {
     const id = 5000 + index;
@@ -727,19 +772,7 @@ function handle(method, path, query, body) {
   }
 
   if (path === 'products' && method === 'GET') {
-    let rows = products.slice();
-    const search = (query.get('search') || '').toLowerCase();
-
-    if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
-    if (query.get('status')) rows = rows.filter(p => p.status === query.get('status'));
-    if (query.get('type')) rows = rows.filter(p => p.type === query.get('type'));
-    if (query.get('category')) rows = rows.filter(p => p.categories.includes(Number(query.get('category'))));
-
-    const stock = query.get('stock');
-    if (stock === 'outofstock') rows = rows.filter(p => p.stockStatus === 'outofstock');
-    if (stock === 'onbackorder') rows = rows.filter(p => p.stockStatus === 'onbackorder');
-    if (stock === 'instock') rows = rows.filter(p => p.stockStatus === 'instock');
-    if (stock === 'lowstock') rows = rows.filter(p => toRow(p).stock.isLow);
+    let rows = filterProducts(query);
 
     const orderby = query.get('orderby') || 'modified';
     const dir = (query.get('order') || 'desc') === 'asc' ? 1 : -1;
@@ -1161,11 +1194,7 @@ function handle(method, path, query, body) {
     if (slice.length === 0 && page > 1) { page = 1; slice = rows.slice(0, perPage); }
 
     return { status: 200, payload: {
-      data: slice.map(o => ({
-        id: o.id, number: o.number, status: o.status, statusLabel: o.statusLabel,
-        customer: o.customer, createdAt: o.createdAt, total: o.total,
-        currency: o.currency, itemCount: o.itemCount, isPaid: o.isPaid,
-      })),
+      data: slice.map(toOrderRow),
       meta: { pagination: { page, perPage, total: rows.length }, truncated: false, searchCap: 500 },
     } };
   }
@@ -1273,6 +1302,172 @@ function handle(method, path, query, body) {
       data: slice,
       meta: { pagination: { page, perPage, total: rows.length } },
     } };
+  }
+
+  if (path === 'customers' && method === 'GET') {
+    const search = String(query.get('search') || '').toLowerCase();
+    const orderby = String(query.get('orderby') || 'spent');
+    const direction = String(query.get('order') || 'desc') === 'asc' ? 1 : -1;
+    const perPage = Number(query.get('per_page') || 20);
+    const page = Number(query.get('page') || 1);
+
+    let rows = buildCustomerRows();
+
+    if (search) {
+      rows = rows.filter(row =>
+        row.name.toLowerCase().includes(search) || row.email.toLowerCase().includes(search));
+    }
+
+    const key = { spent: 'spent', orders: 'orders', last: 'lastOrderAt', name: 'name' }[orderby] || 'spent';
+
+    rows.sort((a, b) => {
+      if (typeof a[key] === 'string') return direction * String(a[key]).localeCompare(String(b[key]));
+      return direction * ((a[key] || 0) - (b[key] || 0));
+    });
+
+    return { status: 200, payload: {
+      data: rows.slice((page - 1) * perPage, page * perPage),
+      meta: { pagination: { page, perPage, total: rows.length } },
+    } };
+  }
+
+  const customerRoute = path.match(/^customers\/(\d+)$/);
+
+  if (customerRoute && method === 'GET') {
+    const id = Number(customerRoute[1]);
+    const row = buildCustomerRows().find(c => c.id === id);
+
+    if (!row) {
+      return { status: 404, payload: { code: 'kzsm_customer_not_found', message: 'We could not find that customer.', data: { status: 404 } } };
+    }
+
+    return { status: 200, payload: { data: {
+      ...row,
+      country: 'United Kingdom',
+      firstOrderAt: '2026-09-01T11:00:00+00:00',
+      orderList: orders.filter(o => o.email === row.email).map(toOrderRow),
+    } } };
+  }
+
+/** The list's own filtering, shared so the export cannot drift from it. */
+function filterProducts(query) {
+  let rows = products.slice();
+  const search = (query.get('search') || '').toLowerCase();
+
+  if (search) rows = rows.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
+  if (query.get('status')) rows = rows.filter(p => p.status === query.get('status'));
+  if (query.get('type')) rows = rows.filter(p => p.type === query.get('type'));
+  if (query.get('category')) rows = rows.filter(p => p.categories.includes(Number(query.get('category'))));
+
+  const stock = query.get('stock');
+  if (stock === 'outofstock') rows = rows.filter(p => p.stockStatus === 'outofstock');
+  if (stock === 'onbackorder') rows = rows.filter(p => p.stockStatus === 'onbackorder');
+  if (stock === 'instock') rows = rows.filter(p => p.stockStatus === 'instock');
+  if (stock === 'lowstock') rows = rows.filter(p => toRow(p).stock.isLow);
+
+  return rows;
+}
+
+  if (path === 'products/export' && method === 'GET') {
+    // The same filtering the list does, so what is exported is what is listed.
+    const rows = filterProducts(query).map(p => ({
+      sku: p.sku, name: p.name, type: p.type, status: p.status,
+      regularPrice: p.regularPrice, salePrice: p.salePrice,
+      manageStock: p.manageStock ? 'yes' : 'no',
+      stockQuantity: p.manageStock ? String(p.stockQuantity) : '',
+      stockStatus: p.stockStatus,
+      categories: p.categories.map(id => (CATEGORIES.find(c => Number(c.value) === id) || {}).label).filter(Boolean).join(', '),
+      tags: (p.tags || []).join(', '),
+      updatedAt: p.updatedAt,
+    }));
+
+    return { status: 200, payload: {
+      data: rows,
+      meta: {
+        columns: ['sku','name','type','status','regularPrice','salePrice','manageStock','stockQuantity','stockStatus','categories','tags','updatedAt'],
+        truncated: false,
+        maxRows: 5000,
+      },
+    } };
+  }
+
+  if (path === 'products/import' && method === 'POST') {
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    const apply = Boolean(body.apply);
+
+    if (rows.length === 0) {
+      return { status: 400, payload: { code: 'kzsm_nothing_to_import', message: 'That file had no rows in it.', data: { status: 400 } } };
+    }
+
+    const IMPORTABLE = ['regularPrice', 'salePrice', 'stockQuantity', 'status'];
+    const out = [];
+    let willChange = 0;
+    let problems = 0;
+
+    rows.forEach((row, index) => {
+      const sku = String(row.sku || '').trim();
+      const entry = { line: index + 1, sku, name: '', changes: {}, problem: '', note: '' };
+
+      if (!sku) {
+        entry.problem = 'This row has no product code, so there is nothing to match it to.';
+        problems += 1;
+        out.push(entry);
+        return;
+      }
+
+      const product = products.find(p => p.sku === sku);
+
+      if (!product) {
+        entry.problem = 'No product on this store has that code. Nothing was created — this importer only updates products that already exist.';
+        problems += 1;
+        out.push(entry);
+        return;
+      }
+
+      entry.name = product.name;
+
+      const current = {
+        regularPrice: String(product.regularPrice),
+        salePrice: String(product.salePrice),
+        stockQuantity: product.manageStock ? String(product.stockQuantity) : '',
+        status: String(product.status),
+      };
+
+      IMPORTABLE.forEach(field => {
+        if (!(field in row)) return;
+        const value = String(row[field]).trim();
+        if (value === current[field]) return;
+        entry.changes[field] = { from: current[field], to: value };
+      });
+
+      // A quantity means nothing on a product that is not counting stock, so
+      // it is refused rather than applied and reported as done.
+      if (entry.changes.stockQuantity && !product.manageStock) {
+        delete entry.changes.stockQuantity;
+        entry.note = 'This product is not counting stock, so the quantity in the file was left out. Turn on stock counting for it first.';
+      }
+
+      if (Object.keys(entry.changes).length === 0 && entry.note) {
+        problems += 1;
+      }
+
+      if (Object.keys(entry.changes).length > 0) {
+        willChange += 1;
+
+        if (apply) {
+          Object.keys(entry.changes).forEach(field => {
+            product[field] = entry.changes[field].to;
+          });
+          product.version = String(Number(String(product.version).split(':')[0]) + 1) + ':' + String(product.version).split(':')[1];
+        }
+      }
+
+      out.push(entry);
+    });
+
+    return { status: 200, payload: { data: {
+      applied: apply, rows: out, willChange, problems, columns: IMPORTABLE,
+    } } };
   }
 
   if (path === 'products/batch' && method === 'POST') {

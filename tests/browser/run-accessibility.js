@@ -26,6 +26,7 @@ const SCREENS = [
   ['inventory', '/manage/inventory/'],
   ['orders', '/manage/orders/'],
   ['order', '/manage/orders/5000/'],
+  ['customers', '/manage/customers/'],
   ['coupons', '/manage/coupons/'],
   ['coupon editor', '/manage/coupons/7001/'],
   ['add coupon', '/manage/coupons/new/'],

@@ -194,8 +194,35 @@ and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.
 
+**Spreadsheets.** Export and Import sit with the filters on the products list.
+Export writes a CSV of whatever the list is currently showing — filter to drafts
+and you get the drafts, not the catalogue. Import reads a CSV back, matches each
+row to a product by its code, and can change four things: the regular price, the
+sale price, the stock quantity and the status.
+
+Three rules make it safe to hand to somebody. It never creates or deletes a
+product — a code matching nothing is reported, not added. A column missing from
+the file changes nothing, so a supplier's price list with no stock column cannot
+empty your stock. And nothing at all is written until your team has been shown,
+row by row, the old value and the new one, and pressed Make these changes.
+
+WooCommerce's own importer in wp-admin still does the rest — creating products,
+deleting them, rewriting descriptions, moving images — and that is on purpose.
+
+**Customers.** Who has bought, how often, how much they have spent, and what
+they ordered. Searching an email address is how your team looks somebody up when
+they write in.
+
+It is a read-only screen, deliberately. There is nothing here to edit, and
+nothing about a person's account — no roles, no passwords, no marketing consent,
+no notes. Everything shown is already on an order your team can open; the figures
+come from the ones WooCommerce keeps, which is why they agree with the Reports
+screen. Editing a customer means editing a WordPress user account, which is
+administration rather than shopkeeping and stays in the WordPress admin.
+
 **Coupons.** Your team can create discount codes, edit them, and take them out
-of use. The list says at a glance whether each code still works, and
+of use, including which products or categories a code applies to — products are
+searched for by name or code, categories are chosen from a list. The list says at a glance whether each code still works, and
 distinguishes the two reasons one stops: past its date, or used as many times as
 it is allowed.
 
@@ -212,6 +239,17 @@ everything else and leaves those exactly as they were.
 with search and filters by status and date. Opening one shows what was bought,
 both addresses, the payment method and the order's history, and lets your team
 move it along or write a note on it.
+
+Fulfilment works as a run rather than a list. Opening an order from the list
+gives it Previous and Next, and says where it sits — "3 of 14 in Processing". The
+run is whatever the list was showing, so filtering to Processing and opening the
+oldest one lets your team work through the morning's packing without going back
+to the list between each. An order opened from a link rather than from the list
+has no run and is offered no arrows, because there is nothing to be in the middle
+of.
+
+There is a Print button. The printed page drops the navigation, the buttons and
+the screen's own chrome, so an order prints as a packing slip.
 
 Your team cannot change what was bought or what it cost. An order is a record of
 something that already happened, and the portal treats it that way.

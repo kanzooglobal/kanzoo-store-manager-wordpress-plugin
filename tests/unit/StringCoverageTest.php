@@ -103,4 +103,27 @@ final class StringCoverageTest extends TestCase {
 
 		return array_values( array_unique( $keys ) );
 	}
+	/**
+	 * No string is defined twice.
+	 *
+	 * PHP keeps the last of two identical array keys and says nothing, so a
+	 * second definition silently replaces the first — and the screen that was
+	 * relying on the original wording quietly changes. It is invisible in
+	 * review, because the two lines are usually hundreds apart and each one
+	 * reads perfectly well on its own. Two did exactly this while the customers
+	 * screen and the coupon pickers were being added.
+	 */
+	public function test_no_string_is_defined_twice(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/Strings.php' );
+
+		preg_match_all( "/^\s*'([a-zA-Z][a-zA-Z0-9]*)'\s*=>/m", $source, $matches );
+
+		$repeated = array_keys( array_filter( array_count_values( $matches[1] ), static fn ( int $times ): bool => $times > 1 ) );
+
+		$this->assertSame(
+			array(),
+			$repeated,
+			'These strings are defined more than once, and only the last definition is used: ' . implode( ', ', $repeated )
+		);
+	}
 }

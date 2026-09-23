@@ -40,6 +40,7 @@ const SCREENS = {
 	inventory: () => import( './views/inventory.js' ),
 	orders: () => import( './views/orders.js' ),
 	orderDetail: () => import( './views/order-detail.js' ),
+	customers: () => import( './views/customers.js' ),
 	coupons: () => import( './views/coupons.js' ),
 	couponEditor: () => import( './views/coupon-editor.js' ),
 	reports: () => import( './views/reports.js' ),
@@ -139,6 +140,10 @@ class App {
 		if ( sections.has( '/orders' ) ) {
 			routes.push( { test: ( path ) => path === '/orders', screen: 'orders' } );
 			routes.push( { test: ( path ) => /^\/orders\/[1-9]\d*$/.test( path ), screen: 'orderDetail' } );
+		}
+
+		if ( sections.has( '/customers' ) ) {
+			routes.push( { test: ( path ) => path === '/customers', screen: 'customers' } );
 		}
 
 		if ( sections.has( '/coupons' ) ) {
