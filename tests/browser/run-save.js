@@ -252,6 +252,26 @@ const fail = (m) => results.push(['FAIL', m]);
   afterUnread && afterUnread.name === 'Unread jug' && !('customFields' in afterUnread)
     ? pass('and the next save sends only what was changed') : fail('the next save sent ' + JSON.stringify(afterUnread));
 
+  // ---- A custom field the store holds differently after a save ----
+  // Somebody changed it in wp-admin, and a price save was let through; the box
+  // has to show what the store now holds, not what it held when opened.
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-cf-material', { timeout: 6000 });
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() !== 'PATCH') { await route.continue(); return; }
+    const response = await route.fetch();
+    const json = await response.json();
+    json.data.customFieldValues = { ...(json.data.customFieldValues || {}), material: 'Changed in wp-admin' };
+    await route.fulfill({ response, json });
+  });
+  await page.fill('#kzsm-name', 'Jug after a change elsewhere');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/100');
+  (await page.inputValue('#kzsm-cf-material')) === 'Changed in wp-admin' && (await state()) === 'All changes saved'
+    ? pass('a custom field the store holds differently is shown as it now is')
+    : fail('the box showed ' + JSON.stringify(await page.inputValue('#kzsm-cf-material')) + ', bar ' + JSON.stringify(await state()));
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });

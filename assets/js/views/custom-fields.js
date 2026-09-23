@@ -164,7 +164,7 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	const isHidden = ( key ) => hidden.has( key );
 
 	if ( definitions.length === 0 ) {
-		return { sections: [], controls, values, isHidden };
+		return { sections: [], controls, values, isHidden, show: () => {} };
 	}
 
 	/**
@@ -276,7 +276,39 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 
 	refreshVisibility();
 
-	return { sections, controls, values, isHidden };
+	/**
+	 * Show a value the store now holds in a field's box, after a save.
+	 *
+	 * The editors adopt what the store kept as the field's value; this makes
+	 * the box say the same, so nothing is typed over a number the screen no
+	 * longer holds. Only boxes that hold one value are redrawn: a text box, a
+	 * drop-down, a date, a switch. Photos, files, lists and formatted text
+	 * keep what they show, and the value is still adopted.
+	 *
+	 * @param {string} key   Field key.
+	 * @param {*}      value Stored value.
+	 */
+	const show = ( key, value ) => {
+		const control = controls[ key ];
+		const single = control && control.matches && control.matches( 'input, select, textarea' ) ? control : null;
+		const switches = control && ! single && control.querySelectorAll ? control.querySelectorAll( 'input[type="checkbox"]' ) : [];
+
+		values[ key ] = value;
+
+		if ( single && single.type === 'checkbox' ) {
+			single.checked = Boolean( value );
+		} else if ( single && single.type === 'datetime-local' ) {
+			single.value = String( value ?? '' ).replace( ' ', 'T' ).slice( 0, 16 );
+		} else if ( single && single.type !== 'file' ) {
+			single.value = value ?? '';
+		} else if ( switches.length === 1 && control.querySelectorAll( 'input' ).length === 1 ) {
+			switches[ 0 ].checked = Boolean( value );
+		}
+
+		refreshVisibility();
+	};
+
+	return { sections, controls, values, isHidden, show };
 }
 
 /**

@@ -484,8 +484,8 @@ export default {
 
 						customBaseline[ key ] = copy( stored );
 
-						if ( undefined !== stored && ! custom.isHidden( key ) && same( custom.values[ key ], sentCustom[ key ] ) ) {
-							custom.values[ key ] = copy( stored );
+						if ( undefined !== stored && ! custom.isHidden( key ) && same( custom.values[ key ], sentCustom[ key ] ) && ! same( custom.values[ key ], stored ) ) {
+							custom.show( key, copy( stored ) );
 						}
 					} );
 
