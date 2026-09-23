@@ -313,6 +313,15 @@ const pass = (m) => results.push(['ok  ', m]);
   nameError.includes('name') ? pass('server validation shows a field-level error') : fail('name error was ' + JSON.stringify(nameError));
   const invalidAttr = await page.getAttribute('#kzsm-name', 'aria-invalid');
   invalidAttr === 'true' ? pass('invalid field is marked aria-invalid') : fail('aria-invalid was ' + invalidAttr);
+  const describedBy = ((await page.getAttribute('#kzsm-name', 'aria-describedby')) || '').split(/\s+/);
+  describedBy.includes('kzsm-name-error') ? pass('the field is described by its error, so a screen reader says why') : fail('aria-describedby was ' + JSON.stringify(describedBy));
+
+  await page.fill('#kzsm-name', 'Renamed by the portal');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(900);
+  const clearedBy = ((await page.getAttribute('#kzsm-name', 'aria-describedby')) || '').split(/\s+/);
+  !clearedBy.includes('kzsm-name-error') && (await page.getAttribute('#kzsm-name', 'aria-invalid')) === null
+    ? pass('a corrected field is no longer described by an error') : fail('after correcting, aria-describedby was ' + JSON.stringify(clearedBy));
 
   // ---- Conflict and stale price ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });

@@ -573,6 +573,27 @@ export function setFieldError( fieldNode, message ) {
 		} else {
 			control.removeAttribute( 'aria-invalid' );
 		}
+
+		/*
+		 * A field drawn without an error was never described by its error
+		 * node, so an error that arrives later has to be linked here, or a
+		 * screen reader announces the field as invalid without saying why.
+		 */
+		if ( errorNode && errorNode.id ) {
+			const ids = ( control.getAttribute( 'aria-describedby' ) || '' )
+				.split( /\s+/ )
+				.filter( ( id ) => id && id !== errorNode.id );
+
+			if ( message ) {
+				ids.push( errorNode.id );
+			}
+
+			if ( ids.length > 0 ) {
+				control.setAttribute( 'aria-describedby', ids.join( ' ' ) );
+			} else {
+				control.removeAttribute( 'aria-describedby' );
+			}
+		}
 	}
 }
 
