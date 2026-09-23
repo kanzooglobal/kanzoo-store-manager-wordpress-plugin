@@ -146,6 +146,26 @@ const pass = (m) => { results.push(['ok  ', m]); };
   await page.waitForTimeout(300);
   (await page.evaluate(() => !document.getElementById('kzsm-app').classList.contains('is-nav-open'))) ? pass('Escape closes the drawer') : fail('Escape did not close the drawer');
 
+  // The drawer is for going somewhere, so tap a link in it the way a thumb
+  // would: whatever is on top at that point is what receives the tap.
+  await page.click('[data-kzsm-open-nav]');
+  await page.waitForTimeout(300);
+  const ordersLink = page.locator('#kzsm-sidebar .kzsm-nav__link[data-path="/orders"]');
+  const onTop = await ordersLink.evaluate((link) => {
+    const box = link.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(hit && link.contains(hit));
+  });
+  onTop ? pass('a link in the open drawer is on top, not under the dimmed page') : fail('something covers the links in the open drawer');
+  await ordersLink.click({ timeout: 3000 }).catch(() => {});
+  await page.waitForURL(/\/manage\/orders\/?$/, { timeout: 5000 }).catch(() => {});
+  /\/manage\/orders\/?$/.test(page.url()) ? pass('tapping a link in the drawer goes there') : fail('tapping Orders in the drawer stayed on ' + page.url());
+  (await page.evaluate(() => !document.getElementById('kzsm-app').classList.contains('is-nav-open'))) ? pass('the drawer closes once somewhere is chosen') : fail('the drawer stayed open after navigating');
+  // Let the orders list finish loading before leaving, or leaving aborts it.
+  await page.waitForSelector('.kzsm-page [aria-busy="true"]', { timeout: 600 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.kzsm-page [aria-busy="true"]'), null, { timeout: 8000 }).catch(() => {});
+  await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });
+
   // --- Accessibility basics ---
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });

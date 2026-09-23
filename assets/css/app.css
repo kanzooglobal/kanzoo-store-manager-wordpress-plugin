@@ -112,9 +112,11 @@
 	--kzsm-ease: cubic-bezier(0.32, 0.72, 0, 1);
 	--kzsm-duration: 160ms;
 
-	/* Layers. */
-	--kzsm-z-sidebar: 40;
+	/* Layers. The sidebar sits above the scrim: on a phone the scrim dims
+	   the page behind the open menu, and a scrim above the menu took every
+	   tap meant for it, so the menu opened and could only be closed. */
 	--kzsm-z-scrim: 45;
+	--kzsm-z-sidebar: 50;
 	--kzsm-z-topbar: 30;
 	--kzsm-z-menu: 60;
 	--kzsm-z-modal: 70;
