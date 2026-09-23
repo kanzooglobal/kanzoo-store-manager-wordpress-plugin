@@ -17,7 +17,8 @@ store database and changes nothing about how the shop functions.
 Upload the plugin as a zip, the same way as any other WordPress plugin.
 
 1. Build the archive with `./bin/build-zip.sh`. It writes
-   `build/kanzoo-store-manager-1.0.0.zip` and checks it before it hands it over.
+   `build/kanzoo-store-manager-1.2.0.zip`, named after the version in the plugin,
+   and checks it before it hands it over.
    **Do not zip the repository folder itself** — that carries the test suite and
    several gigabytes of development dependencies, none of which belong on a live
    site.
@@ -70,7 +71,10 @@ address, and it is the one layer the plugin cannot reach.
 ### General
 
 - **Enable the Store Manager portal.** When this is off, the portal address
-  returns a normal page-not-found and every portal endpoint refuses access.
+  returns a normal page-not-found and the portal refuses everything it is asked
+  for. Nobody is sent there either: Store Managers who sign in, or open the
+  WordPress admin, stay where WordPress puts them, as they would without the
+  plugin.
 - **Portal address.** One word, letters and dashes, default `manage`. Changing
   it rebuilds the site permalinks automatically.
 
@@ -125,7 +129,8 @@ those appear.
   have to hold together is not the same as knowing who that adds up to.
   Administrators are left out, because listing them would bury the answer.
 - **WordPress admin.** When on, a portal user who opens `/wp-admin/` is sent
-  back to the portal. Administrators are never affected.
+  back to the portal, as long as the portal itself is switched on.
+  Administrators are never affected.
 - **Sign-in screen.** When on, the WordPress sign-in screen carries the store's
   logo, colours and name instead of the WordPress logo, and says where signing
   in leads when it leads to the portal. WordPress still does the signing in, so
@@ -141,8 +146,8 @@ those appear.
 
 Switch portal sections on or off. Each is listed with the address it lives at,
 so you can see what switching it off takes away. Switching one off hides it from
-the navigation and makes its endpoints refuse access. It never changes or
-removes store data.
+the navigation and makes your site refuse anything that section would ask for.
+It never changes or removes store data.
 
 ### Extra fields
 
@@ -176,6 +181,23 @@ For each field you can choose:
 *Switch on every field in this group* and *Switch them all off* change the
 boxes in one group at once; nothing is saved until you press Save Changes.
 
+**Fields that only show sometimes.** ACF can show a field only when another
+field has a certain value: "Warranty years" only while "Has warranty" is on,
+say. The table tells you, for each field with rules like that, which of two
+things the portal does:
+
+- *Shown only when another field has a certain value, in the portal as in ACF.*
+  The field appears and disappears as your team fills in the others, exactly as
+  it does in ACF.
+- *Has conditions in ACF that the portal cannot follow, so the portal always
+  shows it.* The rule uses something the portal does not understand, so it
+  shows the field all the time rather than hide one that should be filled in.
+
+A field that is hidden is not required, and saving the product leaves whatever
+it holds exactly as it was, as ACF does. When a rule depends on a field you
+have not switched on, the portal checks the product's stored value for it and
+decides then; that value itself is never shown to your team.
+
 A field nobody has reviewed yet is marked **New**, and the dashboard, the
 Plugins screen and this settings page say how many are waiting. That is how a
 field a developer adds next month gets noticed, instead of either appearing in
@@ -193,9 +215,15 @@ Some kinds of ACF field are never offered, and the table says why next to each:
   stored.
 - **Relationship, post object, page link, taxonomy and user** fields point at
   other content on your site.
+- **Fields a clone copies into a group from another one.** Where their values
+  are kept depends on the clone's own settings, and a value saved where your
+  theme never reads it is worse than one left to the WordPress admin.
+- **A kind the portal does not know**, such as one another plugin adds, is
+  listed by its name.
 
 Those fields are left exactly as they are and stay editable in the WordPress
-admin.
+admin. `docs/ACF-SUPPORT.md`, which comes with the plugin, lists every kind of
+ACF field, what your team sees for it and how it is kept.
 
 **Upgrading from 1.1.** Up to 1.1, every ACF field the portal could show
 appeared automatically. From 1.2 nothing does until it is approved, so after
@@ -205,25 +233,99 @@ few that are internal.
 
 #### Fields you add by hand
 
-For information stored outside ACF, add a row with a storage name, the label
-your team will see and the kind of value it holds. That list is the only other
-extra information the portal will ever show or save. A product on a working
-store carries dozens of hidden values belonging to WooCommerce, your theme and
-every plugin you have installed, and offering them all would give your team an
-easy way to break the store without meaning to.
+For information stored outside ACF, add a row to the table. That list is the
+only other extra information the portal will ever show or save. A product on a
+working store carries dozens of hidden values belonging to WooCommerce, your
+theme and every plugin you have installed, and offering them all would give your
+team an easy way to break the store without meaning to.
 
-Names that belong to WordPress or WooCommerce are refused, and so is any name
-starting with an underscore: that is where WooCommerce keeps the product itself
-— its price, code and stock — and a field written by name would go around
-WooCommerce and leave its records describing a product that no longer exists.
+Each row has:
+
+- **Storage name** — the name the value is saved under. Leave it blank to remove
+  the row.
+- **Label shown to your team.**
+- **Kind of value** — short text, long text, formatted text, a number, an email
+  address, a web address, a date, a date and time, a dropdown, several from a
+  list, one of several, any of several, yes or no, a tick box, an image, several
+  images, or a file such as a PDF.
+- **Choices** — for the kinds that offer a list, one per line.
+- **Section** — *Product Details* or *Additional Information*.
+- **Shown on** — the product as a whole, or each of its variations.
+- **Read-only** — shown to your team but not editable.
+
+Saving the table changes only what it shows. Anything else a field was set up
+with, for example by a developer, is kept.
+
+Names that belong to WordPress or WooCommerce are refused, whatever mix of
+capital and small letters they are typed in, and so is any name starting with
+an underscore: that is where WooCommerce keeps the product itself — its price,
+code and stock — and a field written by name would go around WooCommerce and
+leave its records describing a product that no longer exists.
+
+Two cases are left alone on purpose:
+
+- **A name ACF already uses on a product.** On that product the field belongs to
+  ACF, and your hand-added one is not shown there. Switch the ACF field on above
+  instead. Without this, a text box could write one line of text over an ACF
+  list or gallery.
+- **A name that already holds a list of values**, where your field expects one
+  value, is shown to your team as read-only, so a save cannot write one value
+  over all of them.
+
+Fields a developer adds in code for your site do not appear in this table and
+are never saved into it, so they stop appearing when that code is removed.
+
+#### What your team sees in extra fields
+
+- **Files.** A file field takes a document — a care sheet, a manual, a
+  certificate. Your team can upload one, replace it, remove it, or choose one
+  already in your library. The product shows the file's name, what kind of file
+  it is and its size, with a link to open it.
+- **Which files are accepted.** The kinds of file your site already accepts,
+  narrowed to the kinds an ACF file field lists, and no larger than its maximum
+  size. Some kinds are never accepted, even on a site that lets administrators
+  upload them: web pages, scripts, SVG drawings, XML files and programs. A file
+  in your uploads folder is opened from your shop's own address, and one of those
+  could run there.
+- **When an upload is refused**, the message says why: the file is too large
+  (and what the limit is), it is not a kind this field takes, or it could not be
+  saved.
+- **Galleries** can be put in order with earlier and later buttons. An ACF
+  gallery's smallest and largest number of photos apply, the smallest even when
+  somebody empties it. In the portal a gallery never holds more than 100 photos.
+- **A photo that has gone from your library** stays in its place in the gallery,
+  marked "This photo is no longer in your library. Remove it to save changes
+  here." A change to that gallery cannot be saved until somebody removes it, so
+  the photo is never dropped without anybody noticing. A single photo field can
+  simply be emptied.
+- **Long text is refused, not cut short.** A short text field holds up to 2,000
+  characters and a long one up to 10,000. Anything longer is refused with a
+  message saying how much the field holds, and an ACF character limit applies
+  too.
+- **Times and colours are checked.** An ACF time field takes hours and minutes,
+  such as 14:30. An ACF colour field takes a colour code such as #336699, or a
+  see-through colour when the field allows it, and has a colour chooser beside
+  the box. Something like "2pm" or "dark blue" is refused with an example,
+  because your theme cannot read it.
+- **ACF dates and text areas are kept the way ACF keeps them**, so a theme that
+  sorts products by an ACF date still sorts them correctly, and a link or bold
+  word in an ACF text area survives a save. A date the 1.1 portal saved in
+  another form is shown correctly, and put right the next time somebody changes
+  it. Long text fields you add by hand stay plain text.
+- **Formatted text** uses the same formatting bar as the description, with the
+  same exception for content it could not hand back unchanged.
+- **A choice you have since removed** from a field's list still shows on the
+  products that hold it, with "(no longer offered)" after it, so your team can
+  see it and change it.
 
 ### Diagnostics
 
 A read-only report of what this site actually contains: WordPress, PHP and
 WooCommerce versions, whether High-Performance Order Storage is on, the active
-theme, active plugins, product types, product taxonomies, which custom field
-systems are installed, which ACF field groups are attached to products and
-variations, the roles on the site and the product meta keys in use.
+theme, active plugins, product types, the ways products are grouped (categories,
+tags and any others), which custom field systems are installed, which ACF field
+groups are attached to products and variations, the roles on the site and the
+names of the extra information stored on products.
 
 Use it before turning the product editor on, to decide which custom fields the
 portal should manage. **Nothing listed there is editable in the portal.** A
@@ -304,8 +406,8 @@ Some things follow from that and are worth knowing before you see them:
   plugin's own screens: each carries a renewal price and schedule this portal
   does not show, and a price changed here without them would leave the two
   disagreeing. If the plugin behind a product happens to be switched off, the
-  portal refuses to save the product at all, option sets included, rather than
-  risk turning it into an ordinary one.
+  portal refuses to save the product at all, option sets and stock included,
+  rather than risk turning it into an ordinary one.
 - **Products in the trash** are not listed and cannot be opened or changed from
   the portal. Restore one in wp-admin; WordPress's own restore also brings a
   product's variations back out of the trash with it.
@@ -317,6 +419,11 @@ Some things follow from that and are worth knowing before you see them:
   than silently overwriting the first. The same goes for a product's option
   sets: a screen opened before somebody else added one cannot remove it by
   saving.
+- **A sale while somebody is editing** does not stop them saving a new price or
+  description. Two saves are still refused, with a request to reload: a stock
+  change made from a screen opened before the sale, because that number would
+  undo the sale, and a save that also changes an extra field, because the portal
+  cannot check extra fields against the sale.
 
 **Spreadsheets.** Export and Import sit with the filters on the products list.
 Export writes a CSV of whatever the list is currently showing — filter to drafts
@@ -329,6 +436,17 @@ product — a code matching nothing is reported, not added. A column missing fro
 the file changes nothing, so a supplier's price list with no stock column cannot
 empty your stock. And nothing at all is written until your team has been shown,
 row by row, the old value and the new one, and pressed Make these changes.
+
+A stock number in the file is the number to hold, not a change to it. So if a
+product sells between the preview and Make these changes, its row is left alone
+and says why, rather than writing the old count over the sale; the other rows
+still apply, and the result stays on screen until your team closes it. Import
+the file again to see the current numbers.
+
+A code that belongs to one option of a product — a size or a colour — is
+reported as such, with a note that its stock is changed on the Inventory screen
+or the product's variations. And a code for a product your team is not allowed
+to change says so without showing the product's name.
 
 WooCommerce's own importer in wp-admin still does the rest — creating products,
 deleting them, rewriting descriptions, moving images — and that is on purpose.
@@ -356,6 +474,35 @@ the editor shows what was actually stored. And two coupons cannot share a code:
 WooCommerce would keep only the newer one working and say nothing, so the portal
 refuses the duplicate instead.
 
+**The date on a coupon is the last day it works.** The editor asks for the *last
+day it works*, and the list's column is headed *Last day*. A coupon set to the
+31st works all through the 31st, by your store's clock, and stops at midnight at
+the end of it.
+
+WooCommerce's own screen in the WordPress admin asks a different question: the
+date the coupon expires, which it stops at the very start of. So a coupon made
+there shows in the portal as the day before the date typed there. That is not a
+mistake: it is the last day the coupon actually works.
+
+**After updating to 1.2, some coupons show one day earlier.** Earlier versions of
+the portal saved the date as WooCommerce's screen does, so those coupons always
+stopped at the start of the day typed, a day sooner than intended. The portal
+now shows them with the day before, which is their real last working day.
+Nothing about them was changed, because they cannot be told apart from coupons
+made in the WordPress admin. If one of them should really run through the later
+day, open it and set that day again.
+
+A few more checks happen when a coupon is saved:
+
+- **A percentage cannot be more than 100**, including when only the kind of
+  discount is changed. Switching a coupon worth 150 off to a percentage is
+  refused, with the message on the amount.
+- **Amounts can be typed the way your store writes prices**, so a store that
+  uses a decimal comma can type 50,5.
+- **Product and category restrictions** only take products and product
+  categories. A product or category the coupon already names stays on it even
+  if it has since been deleted, so the rest of the list can still be changed.
+
 **Orders.** The list shows who ordered, when, how much and where it has got to,
 with search and filters by status and date. Opening one shows what was bought,
 both addresses, the payment method and the order's history, and lets your team
@@ -371,6 +518,24 @@ of.
 
 There is a Print button. The printed page drops the navigation, the buttons and
 the screen's own chrome, so an order prints as a packing slip.
+
+Two kinds of order are never listed, searched, offered as a filter or opened:
+orders in the trash, and checkout drafts, which are baskets your checkout is
+still filling in rather than orders anybody placed. The same goes for the
+dashboard's recent orders and a customer's list of orders, so nothing your team
+is shown opens to "not found". Restore a trashed order in the WordPress admin.
+
+A search finds every matching order, up to 500. Past that the screen says it has
+stopped, and asks for something narrower.
+
+Two messages are worth recognising:
+
+- **"Your store did not accept that change, so the order was left as it
+  was."** Another plugin on your site refused the new status. The order's history
+  has a note from WooCommerce saying why.
+- **"Your change was saved, but this page could not show it."** The change
+  happened; reload the page to see it rather than making it again. A note sent to
+  a customer twice would email them twice.
 
 Your team cannot change what was bought or what it cost. An order is a record of
 something that already happened, and the portal treats it that way.
@@ -392,14 +557,40 @@ High-Performance Order Storage.
 
 **Inventory.** A screen built for counting rather than browsing: search, filter
 by what is running low or sold out, and correct numbers in place. A product that
-comes in several variations shows them underneath, because that is where its
-stock actually lives.
+comes in several variations shows them underneath.
+
+Each number is shown where WooCommerce counts it, and nowhere else:
+
+- A product with variations usually counts stock on each variation. Its own line
+  then says "Stock is kept on each variation below."
+- It can instead count stock on the product itself, as one number all its
+  variations share. Its line then shows that number, and each variation that
+  does not count its own says "Counted on the product, not here." The
+  variation's own page says the same, and offers the switch that gives that
+  variation a count of its own.
+- A product sold on another website, a grouped product, or a product with
+  variations that has none yet says so instead of offering a box to type into.
+
+A number typed for something that is not counting stock is refused with "Turn on
+stock counting for this item first." Every screen accepts the same whole numbers,
+from -1,000,000 to 100,000,000; a negative number records an oversell.
+
+*Running low* uses the item's own low-stock warning level, then its product's,
+then your store's, which is what WooCommerce's own low-stock emails use. The
+dashboard counts each shortage once, on the line that holds the stock, so a
+product with three sold-out sizes is three warnings, not four.
 
 Corrections are saved together, not one at a time. Every line your team edits is
 outlined and counted in a bar along the bottom — "12 lines to save" — and one
 press saves all of them. A stock take is dozens of corrections, and a screen that
 made your team press Save on each one would be asking them to do the same work
 twice.
+
+A stock take is usually done by searching for one label code after another, so
+the counts typed so far are kept while your team searches, filters or turns the
+page. The bar counts every line waiting, whether it is on screen or not. Only
+Discard or a completed save empties it. Leaving the screen with lines waiting
+asks first, and closing the browser tab brings up the browser's own warning.
 
 Two things it will not do. It reaches nothing but stock — a price or a name
 cannot be changed from there, which matters on a screen used one-handed on a
@@ -425,12 +616,23 @@ touches one that already exists, so pressing the button twice is safe. It is
 capped, so a product with a large number of possible combinations has to be
 built up rather than generated in one press.
 
-**Photographs.** Your team can set the main photo, add more, reorder them, and
-write the description a screen reader or a search engine reads. They can upload
-new pictures if their role allows it, which is the same permission WordPress
-uses for the media library. They cannot delete anything from your library: a
-picture they have finished with on one product may still be in use elsewhere on
-your site, so removing it from a product leaves the file where it is.
+**Photographs.** Your team can set the main photo, add more and reorder them.
+They can upload new pictures if their role allows it, which is the same
+permission WordPress uses for the media library. They cannot delete anything
+from your library: a picture they have finished with on one product may still
+be in use elsewhere on your site, so removing it from a product leaves the file
+where it is.
+
+The photo picker shows every photo in your library to anybody who may edit
+everybody's products, as a Store Manager may, not only the ones they uploaded
+themselves: product photos are usually added by whoever set the shop up. A photo
+attached to something the person is not allowed to see is left out.
+
+A Store Manager can write the description a screen reader or a search engine
+reads for any photo they uploaded themselves. A photo somebody else uploaded,
+such as one an administrator added, can still be used on a product, but its
+description is changed in the WordPress admin. The *Describe this photo* button
+only appears on photos the person may change.
 
 **Reports.** How the store is trading: sales, orders, average order value and
 items sold, over today, yesterday, the last week or month, this month, last
@@ -445,12 +647,28 @@ numbers behind the chart are available as a table for anyone who wants the exact
 figure for a particular day. Last is which products sold best, by money taken or
 by items sold.
 
-Three things are worth knowing:
+A few things are worth knowing:
 
 - **The figures are WooCommerce's, not the portal's.** They come from the same
   sales records WooCommerce's own Analytics screens read, so the two agree. The
   portal never works revenue out for itself.
-- **WooCommerce builds those records in the background.** On a store that has
+- **Which day an order counts on is WooCommerce's setting.** WooCommerce's
+  Analytics has a *Date type* setting, under **WooCommerce → Analytics →
+  Settings**: the date an order was placed, paid for or completed. Unless it has
+  been changed, an order counts on the day it is paid for, so an order waiting on
+  a bank transfer counts on the day the money arrives. The Orders figure says
+  which: "Orders paid for in this period", "placed" or "completed".
+- **The average order is WooCommerce's own figure**, worked out before refunds,
+  so it matches Analytics. A period with no orders has no average rather than
+  nought.
+- **Items sold** is the items in those orders, less any refunded in the period.
+- **The breakdown adds up.** It reads: before discounts and refunds, less
+  discounts, less refunds, equals sales; then tax and delivery on top, equals the
+  total taken from customers. From WooCommerce 10.2, stores on its newer refund
+  records count a refund's tax and delivery in the refunds figure, but those
+  already come off the tax and delivery lines. So the refunds line shows what
+  came off sales, and the sum still holds.
+- **WooCommerce builds its sales records in the background.** On a store that has
   just installed or re-imported them, the portal says the figures are still
   being prepared rather than showing you a total that is missing half your
   orders.
@@ -480,8 +698,8 @@ second account and no second password.
 
 ### What the Store Manager role can do
 
-Manage products and product categories, upload images, view and update orders,
-manage coupons, and see reports.
+Manage products and product categories, upload photos and files, describe the
+photos they uploaded, view and update orders, manage coupons, and see reports.
 
 ### What it deliberately cannot do
 
@@ -522,9 +740,9 @@ refused before it reaches WooCommerce.
 
 Three settings cause it. All three live in the security plugin, not here:
 
-- **"Disable the REST API" or "REST API for logged-in users only".** The portal
-  is built on WordPress's own REST API under
-  `/wp-json/kanzoo-store-manager/v1/`. Your store manager is signed in, so
+- **"Disable the REST API" or "REST API for logged-in users only".** That is what
+  security plugins call the way the portal talks to your site, at addresses
+  starting `/wp-json/kanzoo-store-manager/v1/`. Your store manager is signed in, so
   logged-in-only settings are fine, but a blanket block is not. Allow that
   address.
 - **"Restrict the REST API to administrators."** Your store manager is
@@ -551,7 +769,8 @@ back on restores the portal with its configuration intact.
 
 **On uninstall** it removes its own settings and the Store Manager role, and
 nothing else. Products, variations, orders, customers, coupons, images and all
-metadata owned by WooCommerce, your theme or any other plugin are untouched.
+the extra information kept by WooCommerce, your theme or any other plugin are
+untouched.
 
 Users who had the Store Manager role keep their accounts; they simply no longer
 have that role. Reinstalling recreates the role, and you reassign it to them.
@@ -559,8 +778,9 @@ have that role. Reinstalling recreates the role, and you reassign it to them.
 ## Things worth knowing
 
 - The portal is never cached and never indexed by search engines.
-- Background work is unaffected: scheduled tasks, the REST API, uploads,
-  payment gateway callbacks and WooCommerce webhooks all keep working normally.
+- Background work is unaffected: scheduled tasks, other apps connected to your
+  store, uploads, payment gateway callbacks and WooCommerce webhooks all keep
+  working normally.
 - The portal works with High-Performance Order Storage on or off, and you can
   switch between them without changing anything here.
 - The portal ignores your theme entirely, so a theme update can never break it.

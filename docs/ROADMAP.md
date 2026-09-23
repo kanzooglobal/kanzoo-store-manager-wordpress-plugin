@@ -15,8 +15,8 @@ not registered, so it is absent from the portal rather than present and empty.
 | 8 | Analytics: dashboard revenue metrics, reports screen, date ranges, sales over time, product performance | **Complete** |
 | 9 | Branding and settings: remaining branding controls, module and access settings refinements | **Complete** |
 | 10 | Polish: responsive, accessibility, security, performance, UX, error and empty state review, browser and regression testing | **Complete** |
-
 | 11 | After the first install: the ACF integration tested and corrected, custom field sections resolved per product, stock saved a shelf at a time, products changed in bulk from the list, descriptions written as words rather than as markup, a read-only Customers section, fulfilment worked as a run of orders with a printable slip, a coupon's products and categories made editable, and the catalogue taken out to a spreadsheet and numbers brought back | **Complete** |
+| 12 (1.2) | After an audit of 1.1.1: products with variations created from the portal, not only edited there; ACF fields shown only once an administrator approves each one; ACF's conditional logic followed; file fields that take documents; galleries put in order with ACF's limits; every save checked whole and written all or nothing; stored descriptions that can never run in the editor; stock shown and guarded where WooCommerce keeps it; coupons that work through their last day; every matching order found under HPOS, with each order route authorised against its order; and reports that count by Analytics' own date setting and average | **Complete** |
 
 ## Deliberately deferred
 

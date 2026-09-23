@@ -12,7 +12,8 @@
 > Where it predicted something that turned out differently, the difference is
 > recorded in [§23](#23-what-actually-happened) rather than quietly corrected
 > above. Read the risk tables in §19–21 as forecasts; read §23 for what the
-> forecast got wrong. `docs/DEVELOPER.md` describes the plugin as it is.
+> forecast got wrong, including what version 1.2 changed. `docs/DEVELOPER.md`
+> describes the plugin as it is.
 
 ---
 
@@ -392,21 +393,25 @@ coupons and reports screens; sales/revenue metrics and date-range charts
 
 ## 23. What actually happened
 
-Written after Phase 10, checked against the code rather than against memory.
-Most of §19–21 held. Five predictions did not, and they are here because a
-reader would otherwise take them as descriptions of the finished plugin.
+Written after Phase 10, checked against the code rather than against memory,
+and checked again for version 1.2. Most of §19–21 held. The predictions that did
+not are here because a reader would otherwise take them as descriptions of the
+finished plugin.
 
 ### Predictions that held
 
-Rewrite fallback on plain permalinks, slug collision detection, the provider
-allow-list, read-only handling of unknown product types, `DONOTCACHEPAGE` and
-`Cache-Control: no-store` on portal responses, the requirements gate, CSRF via
-`X-WP-Nonce`, no `innerHTML` anywhere, object-level meta-capability checks,
-explicit field allow-lists, the reserved-key guard, the role's withheld
-capabilities, image-only upload sniffing, `wp_safe_redirect()`, the error
-translator, administrator-only diagnostics, portal-only asset loading, cache
-priming on list reads, the 100-row server-side page cap, and never caching
-inventory.
+Rewrite fallback on plain permalinks, slug collision detection,
+`DONOTCACHEPAGE` and `Cache-Control: no-store` on portal responses, the
+requirements gate, CSRF via `X-WP-Nonce`, explicit field allow-lists, the
+reserved-key guard, the role's withheld capabilities, content sniffing of
+uploads, `wp_safe_redirect()`, the error translator, administrator-only
+diagnostics, portal-only asset loading, cache priming on list reads, the 100-row
+server-side page cap, and never caching inventory.
+
+An earlier version of this list also named the provider allow-list, read-only
+handling of unknown product types, "no `innerHTML` anywhere", object-level
+meta-capability checks and image-only upload sniffing. None of those is true of
+1.2 as written; each is explained under "What 1.2 corrected" below.
 
 ### Predictions that did not hold
 
@@ -456,7 +461,23 @@ measurement catches every prefetched module and reads as though nothing was
 split at all.
 
 **`NativeMetaFieldProvider` is called `MetaFieldProvider`.** The class was
-renamed during Phase 3 and the report was not.
+renamed during Phase 3 and the report was not. Of the five providers §15 plans,
+only two exist: `MetaFieldProvider` and `AcfFieldProvider`. There is no
+`WooCommerceCoreFieldProvider`: a product's own properties are written by
+`ProductWriter` through WooCommerce's setters, not through the field system.
+There is no `VariationFieldProvider`: a variation's fields are the same two
+providers asked with `scope: 'variation'`. And there is no
+`CustomIntegrationFieldProvider` contract. Meta Box, Pods, JetEngine, Toolset,
+CMB2 and Carbon Fields are detected and reported, and a provider for any of them
+would implement `ProductFieldProviderInterface`, or `DiscoversFieldsInterface`
+if it finds fields for itself.
+
+**Two more names in §12 and §13 do not exist.** The module registry is
+`modules/ModuleRegistry.php`, not `includes/Modules/`. And there is no
+`core/store.js` and no observable-state module: the client's runtime is
+`core/api.js`, `core/dom.js`, `core/router.js`, `core/format.js`,
+`core/catalog.js` (reference data fetched once per page load) and a few smaller
+modules. With `ui/`, it is about 4,300 lines, not 700.
 
 ### A promise that was not kept until now
 
@@ -484,3 +505,93 @@ tables above are all about things that fail loudly. What this build actually
 needed, and eventually got, was measurement: contrast ratios read off the
 rendered page, module counts read off the network, and dates rendered in three
 timezones.
+
+### What 1.2 corrected
+
+Version 1.2 came out of an audit of 1.1.1. Several statements above, and three in
+this section's first version, turned out to be untrue of the code.
+
+**There is no editor type list (§4).** Nothing in the portal lists product types
+to choose from once a product exists. A product's type is chosen once, when it is
+created, from two: `simple` and `variable` (`ProductTypes::CREATABLE`). Types
+from other plugins are not read-only either, as this section first claimed. The
+editor edits the parts every product has, `ProductTypes` says which parts each
+type owns, and a type built on one of WooCommerce's, such as a variable
+subscription, is answered for as the type it extends. Only the variation routes
+refuse such a type, because its variations carry settings the portal does not
+show.
+
+**The type is never submitted (§19).** The mitigation "product type is only
+changed when explicitly submitted" describes nothing that exists. `type` is not a
+managed field, so no update, import or duplicate can send it, and it is read only
+when a product is created. The real guard against WooCommerce saving an unknown
+type as `simple` is `ProductWriter::assert_type_is_intact()`. It compares the
+stored `product_type` term with the loaded object before a product is saved and
+refuses the save when they disagree: in the product editor, and from 1.2 in the
+option-set and stock saves too.
+
+**Orders are not checked with a meta capability (§16, §20).** §20's "meta-capability
+object checks on every single-object endpoint" was never true of orders. They
+are authorised with the plural `edit_shop_orders` on purpose: under HPOS an order
+is not a post, and `map_meta_cap()` on a singular order capability can resolve to
+`do_not_allow`. Until 1.2 the order routes did not even pass the order's id on, so
+a site restricting orders through the `kanzoo_store_manager_can` filter was never
+asked about a particular order. They now use `permission_for_object()`. The check
+on the order itself is that it loads, is a `shop_order`, and is neither trashed nor
+a checkout draft; anything else is answered as not found. Two routes still
+authorise without their id, each for a stated reason, and `RouteAuthorisationTest`
+fails if any other route does: stock, which checks the product in its handler
+because a variation's permission belongs to its parent, and a customer, which is
+not a WordPress object at all.
+
+**Order reads and writes (§3).** A status change goes through `update_status()`,
+not `set_status()` and `save()`: only `update_status()` fires the transition that
+moves stock, emails the customer and writes the order's history. And a search does
+not go through `wc_get_orders()` alone. On the posts engine it uses the order data
+store's `search_orders()`. On HPOS that method stops at WooCommerce's default page
+of ten, so the portal makes the query itself with a limit of 501.
+
+**Uploads are not image-only (§18, §20).** Uploads go through
+`media_handle_upload()`, which does what §18 lists in three calls. From 1.2 a
+custom field can hold any file: `MediaLibrary` accepts the types the site allows,
+less anything a browser or a server could run from the shop's address, narrowed
+to the field's own list. The type is checked with `wp_check_filetype_and_ext()`
+and the size against `wp_max_upload_size()` before WordPress is handed the file,
+so the message says which was wrong. Describing a photo is a new action,
+`media.edit`, checked against the attachment.
+
+**There is `innerHTML` (§20, and this section).** The description's formatting
+editor, added in 1.1.0, writes markup into its editing surface with `innerHTML`,
+and 1.2 gives the same editor to formatted custom fields. In 1.1.0 and 1.1.1 it
+also decided whether stored markup was safe by giving it to an element in the
+live page, where an image's `onerror` ran as soon as the product was opened.
+From 1.2 stored markup is parsed with `DOMParser`, whose documents have no
+browsing context, and only content made entirely of the elements and attributes
+the editor can hold ever reaches the page. Everything else is still built with
+`createElement` and `textContent`.
+
+**Approval came late (§0, §15).** "No product custom field is client-editable
+until an administrator approves it" was true only of fields added by hand. Up to
+1.1, every ACF field the portal could draw was editable the moment it was attached
+to products. From 1.2, fields a provider discovers are shown only once an
+administrator approves each one, by ACF's own field key.
+
+**ACF's keys were reachable (§0, §15).** "The plugin never writes
+`update_post_meta()` against a field owned by ACF" was not guaranteed: a field
+added by hand under an ACF field's name took the value over and wrote one string
+over it. From 1.2, `MetaFieldProvider` leaves a key ACF keeps on a product to ACF.
+The reserved-key guard is also wider than §15's list: every key starting with an
+underscore is refused, and the list is compared without regard to case.
+
+**wp-admin redirects (§17).** The redirect also requires the portal to be switched
+on. Before 1.2, a Store Manager was sent to a switched-off portal after signing in
+and from every wp-admin screen, and was left with no screen that worked.
+
+**A sale saves the product.** The report never mentions version tokens, but the
+ones built in Phase 2 rested on a premise nobody checked: that a sale moves stock
+without touching the modified time. It does not. `wc_update_product_stock()`
+writes the new quantity and then saves the product, and the data store writes
+`post_modified` on every save. So any sale made while the editor was open refused
+an unrelated price or description edit. From 1.2 a token carries a hash of
+everything else the portal edits, so a save that does not write stock goes ahead
+through a sale, and one that does is still refused.

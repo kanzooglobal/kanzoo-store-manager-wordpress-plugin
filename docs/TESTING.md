@@ -40,7 +40,7 @@ they found something:
   work. It found two screens offering Try again to somebody whose session had
   expired, where pressing it could only fail again.
 
-Three more were written in 1.2, each for something an audit of 1.1.1 turned up:
+Four more were written in 1.2, each for something an audit of 1.1.1 turned up:
 
 - `run-variable.js` creates a product with variations from the first screen:
   choosing the kind, the option sets, the variations, and what each step sends.
@@ -54,11 +54,27 @@ Three more were written in 1.2, each for something an audit of 1.1.1 turned up:
   in a description ran as soon as the product was opened, in every version
   since the formatting editor arrived in 1.1.0. It then found a second way in,
   through the step that turns blank lines into paragraphs.
+- `run-custom-fields.js` installs its own extra fields through the mock and
+  checks every kind a store's fields come in: each variation keeping its own
+  fields (in 1.1.1, clicking a label on the second variation changed the
+  first), fields shown only when another has a value, choices no longer offered,
+  formatted text, times and colours, galleries in order with a missing photo
+  kept in place, file fields, and the *Describe this photo* button appearing only
+  where the person may use it.
 
 At the unit level, `ProductSavePipelineTest` drives the product controller with
 REST request doubles and a field provider that can be told to break, to check
 the whole save — checked first, then written all or nothing — rather than each
 piece on its own.
+
+Three more unit tests read or run the real thing rather than a description of
+it. `RouteAuthorisationTest` reads every controller, as `DocumentedApiTest` does,
+and fails when a route with an id in its path authorises without that id, unless
+it is one of the two listed exceptions with its reason. `StockQueriesTest` runs the
+stock screen's filters, the dashboard's alerts and the product search against
+SQLite, over the posts, post meta and product lookup tables laid out as
+WordPress and WooCommerce lay them out. `CouponExpiryTest` works out coupon dates
+in four timezones and across a change of the clocks.
 
 Every browser suite takes the mock server's port from `KZSM_PORT` (default
 8765), so several copies can run side by side.
@@ -126,6 +142,8 @@ checklist on a staging site with WooCommerce and some real products and orders.
 | Store Manager on the public site | No WordPress toolbar |
 | Administrator on the public site | Toolbar unchanged |
 | Portal switched off in settings | `/manage/` returns the theme's 404 page |
+| Portal switched off, then sign in as a Store Manager | Lands where WordPress sends them, not on the portal's page-not-found |
+| Portal switched off, Store Manager opens `/wp-admin/` | The WordPress admin opens; nothing redirects |
 | `define( 'KZSM_DISABLE_ADMIN_BLOCK', true )` set | Store Manager reaches wp-admin again |
 
 ### Sign-in screen
@@ -200,6 +218,10 @@ at once, and its worst cases are colours nobody would think to try.
 | Currency set to a right-positioned symbol | Totals match the storefront |
 | Slow connection | Skeleton, then content; never a blank region |
 | REST request blocked | Friendly failure with a working "Try again", no stack trace |
+| A block checkout left part-filled, so a checkout draft exists | The draft is not among the recent orders; every recent order opens |
+| A product with three sizes, each counting its own stock, all sold out | Three out-of-stock alerts, not four |
+| A product counting stock itself, sold out, with sizes drawing on it | One alert |
+| A variation with no low-stock threshold of its own, whose product has one | Warns at the product's threshold |
 
 ### Account
 
@@ -225,6 +247,7 @@ at once, and its worst cases are colours nobody would think to try.
 | Product with no price | "No price set", not a zero |
 | Search by part of a name | Matches |
 | Search by part of a SKU | Matches — this is the case `wc_get_products` alone cannot do |
+| Search by a variation's code, then export | The product it belongs to is listed, and it is in the file |
 | Search matching nothing | "Nothing matches that search", with a working Clear filters that also empties the search box |
 | Store with no products at all | "You have not added any products yet" with Add your first product |
 | Each filter, alone and combined | Narrows correctly; Low stock agrees with WooCommerce's own low-stock emails |
@@ -288,6 +311,9 @@ at once, and its worst cases are colours nobody would think to try.
 | Open a variable subscription (with WooCommerce Subscriptions) | No price section; Manage variations is not offered, and the variations address says they cannot be changed here |
 | Deactivate the plugin behind a product's type, then save that product's option sets | Refused; the product's type is intact in wp-admin afterwards |
 | Turn on WP_DEBUG_DISPLAY, make a plugin print a notice during a save | The portal says the change may already be saved and to reload, rather than a script error or a second product |
+| Open a product, sell one through the storefront, then change only the price and save | Saved, with no conflict — the sale saved the product, but nothing it could overwrite changed |
+| The same, but change an extra field as well | Refused as changed elsewhere; after a reload it saves |
+| Open a variable product counting stock on itself, sell one variation drawing on it, then save the product's description | Saved, with no conflict |
 
 **After any plugin update, check one screen that changed.** Every module is
 served with the plugin version on it, so a browser cannot keep running the
@@ -320,6 +346,16 @@ works at checkout, and nothing in the portal can tell you that.
 | Delete one of those products, then reopen the coupon | The other is named; the deleted one shows as its number rather than disappearing |
 | Exclude a category, save, and check in wp-admin | WooCommerce shows the same exclusion |
 | Save a coupon without touching the product lists | The lists are unchanged, byte for byte |
+| Set a coupon's last day to today, and use it at checkout before midnight by the store's clock | Accepted |
+| Use it again just after midnight | Refused as expired, and the list marks it past its date |
+| Make a coupon in wp-admin expiring on the 10th, then open it in the portal | The portal shows the 9th as its last day; checkout refuses it from the start of the 10th |
+| A coupon the 1.1 portal saved with the 10th | Shows the 9th after updating. Set the 10th again and it works all through the 10th |
+| A store whose clocks change; set the last day to the day they change | The coupon works through the whole of that day |
+| Change a fixed discount of 150 to a percentage without touching the amount | Refused with the message on the amount; wp-admin shows the coupon unchanged |
+| On a store whose prices use a decimal comma, type 50,5 as the amount | Saved as 50.5; checkout takes 50.5 off |
+| Set a smallest spend of 50,5 and a largest of 20 | Refused on the largest spend |
+| Limit a code to one variation, then buy that variation and another | Only that variation is discounted |
+| Delete a category a coupon is limited to, then change another list on the coupon | Saves; the deleted category stays on the coupon |
 
 ### Orders
 
@@ -351,18 +387,29 @@ which is happening.
 | Open an order from a bookmark or a link | No Previous or Next, because there is no run it belongs to |
 | Change the filter, then open an order | The run is the new filter's, not the old one's |
 | Press Print on an order | The navigation, the buttons and the status control are absent from the page; what was bought and both addresses are on it |
+| With HPOS on, search a word that matches 25 orders | All 25 are found, not WooCommerce's default ten |
+| With HPOS on and a plugin that adds matches to an order search (by tracking number, say) | Its matches appear in the portal's search too |
+| Leave a block checkout part-filled, with HPOS off and then on | The checkout draft is not listed, not found by a search, and "Draft" is not a status filter |
+| Trash an order in wp-admin, then open its portal address | Not found; the list and a search leave it out |
+| Add a plugin or snippet that refuses a status change from a save hook, then change the status in the portal | "Your store did not accept that change"; the status is unchanged, and the order's history has WooCommerce's note saying why |
+| Restrict orders one by one with the `kanzoo_store_manager_can` filter | An order it refuses cannot be opened, moved on or given a note; the filter receives that order's id |
 
 ### Stock
 
 The stock filters are SQL against `wc_product_meta_lookup` and the posts table.
-There is no database in the automated suites, so the browser harness mirrors
-that logic rather than running it: these cases are the only thing that checks
-the real query, and the variation-aware ones especially.
+`StockQueriesTest` runs that SQL against SQLite, and the browser harness mirrors
+it rather than running it. Neither is MySQL or MariaDB, and neither is a lookup
+table WooCommerce filled in itself, so these cases are the only thing that checks
+the real query on the real data, and the variation-aware ones especially.
 
 | Case | Expected |
 | --- | --- |
 | Open Inventory | Every product is listed; variable products show their variations underneath |
-| A variable product's own line | Says its stock is kept on the variations, and offers no control of its own |
+| A variable product's own line, when it does not count stock itself | Says its stock is kept on the variations, and offers no control of its own |
+| A variable product counting stock on the product itself | Its line shows the number; each variation that does not count its own says it is counted on the product |
+| Change that number and save, then check wp-admin | The product's stock changed, and no variation gained a number of its own |
+| A variable product with no variations yet, an external product and a grouped product | Each says why it has nothing to count; none offers a box to type into |
+| Type a number for a variation drawing on its product, sent by hand through the API | Refused: "This item's stock is counted on the product" |
 | Change a number, then press Save changes | Only that item changes — check the product's other fields in wp-admin |
 | Change a dozen lines, then press Save changes once | All of them save; the bar counts them while you work |
 | Sell one through the storefront, then save from an already-open screen | That line alone is refused with "changed while this screen was open"; every other line still saves |
@@ -375,6 +422,14 @@ the real query, and the variation-aware ones especially.
 | Filter by Running low on a variable product | Finds it when any variation is low, even though the product has no number |
 | Search a variation's reference code | Finds the product it belongs to |
 | Sign in as a role that can edit only its own products | Another author's products are absent, and their variations with them |
+| Filter by Not counted | Lists what counts nothing; not a product whose variations are counted, nor a variation drawing on a product that counts |
+| A variation with no threshold of its own, whose product has one; filter by Running low | Found at the product's threshold, and its line's badge agrees |
+| Type 2,000,000 on this screen, and in the product editor | Both accept it; 100,000,001 is refused on both, and the message states the range |
+| Count a line, search for another code and count that, then clear the search | Both counts are still there, still outlined; one press saves both |
+| With counts waiting, click another section, then close the tab | Asked before leaving; the browser warns before closing |
+| Change a product counting its own stock and one of its variations, then save once | Both save; neither is refused as changed elsewhere |
+| Deactivate the plugin behind a product's type, then change its stock here | Refused; the product's type is intact in wp-admin afterwards |
+| Two products with the same name, across a page boundary, sorted by name | Each appears exactly once |
 
 ### Spreadsheets
 
@@ -389,7 +444,9 @@ the real query, and the variation-aware ones especially.
 | Press Cancel on the preview | Nothing was written; check a product that was listed as changing |
 | Import a file with no sku column | Refused, saying which column is missing |
 | Sign in as a role that can read but not edit products | Export is offered; Import is not |
-| Import a file naming a product that person cannot edit | That row is refused by name; the rest apply |
+| Import a file naming a product that person cannot edit | That row is refused, showing its code but not the product's name; the rest apply |
+| Preview a file with a stock column, sell one of those products through the storefront, then press Make these changes | That row is left alone and says the stock changed after the preview; the other rows apply, and the result stays on screen until closed |
+| Import a file holding a variation's code | That row says the code belongs to one option of a product, and where its stock is changed |
 
 ### Customers
 
@@ -408,6 +465,7 @@ the screen has to say so rather than reading as "no customers".
 | A store whose analytics tables are not built yet | Says the figures are not ready, not "no customers" |
 | Sign in as a role without order access | Customers is absent from the navigation, and its address is not found |
 | Place a new order, then reload | The figures catch up once WooCommerce has processed it |
+| A customer who left a block checkout part-filled | The checkout draft is not in their list of orders; every order listed opens |
 
 ### Option sets and variations
 
@@ -431,6 +489,10 @@ the screen has to say so rather than reading as "no customers".
 | Turn a variation off | It stays in the list, and customers can no longer buy that combination |
 | Set stock counting on the parent, then open a variation | The variation says its stock comes from the product |
 | Open a product's option sets in two tabs; add a set in one and save; save the other | The second is refused as changed elsewhere, and the set added in the first is still there |
+| With stock counted on the product, open a variation drawing on it, change its price and save | Saved; in wp-admin the variation still has no stock number of its own |
+| Through the API, change only one option of a variation (`pa_colour`, say) | The variation keeps its other options; check its size in wp-admin |
+| Through the API, create two variations without naming any options | The second is refused as a combination that already exists |
+| Send a price to a variation of a variable subscription through the API | HTTP 409: its variations have settings the portal cannot show; the price in wp-admin is unchanged |
 
 ### Photographs and extra fields
 
@@ -443,12 +505,12 @@ the screen has to say so rather than reading as "no customers".
 | Upload a file renamed to .jpg that is not an image | Refused, with a message naming the formats the store accepts |
 | Sign in as a role without `upload_files` | The picker and the upload button are absent, and the endpoints refuse |
 | Duplicate a product with photos | The copy points at the same images; no new attachments are created |
-| Add an extra field in Settings → Extra fields, then open a product | The field appears in the editor with its label and kind |
+| Add an extra field in WooCommerce → Store Manager → Extra fields, then open a product | The field appears in the editor with its label and kind |
 | Try to add an extra field named `_thumbnail_id` or `total_sales` | The row is refused and not stored |
 | Fill in an extra field, save, then check the product's custom fields in wp-admin | The value is stored under the name you gave |
 | Clear an extra field and save | The row is removed, not left empty |
 | Save a product without touching its extra fields | The stored values are untouched — check them in wp-admin |
-| With ACF installed, attach a field group to products | Nothing appears in the portal yet; Settings → Extra fields lists the group's fields as new, and a notice in wp-admin says fields are waiting |
+| With ACF installed, attach a field group to products | Nothing appears in the portal yet; WooCommerce → Store Manager → Extra fields lists the group's fields as new, and a notice in wp-admin says fields are waiting |
 | Tick some of those fields and save the settings | Exactly the ticked fields appear in the editor, grouped under the group's title |
 | Give a ticked field another label, section and order, and make it read-only | The editor shows it that way; its storage and type are unchanged in ACF |
 | Upgrade a 1.1 site that had ACF fields in the portal | They are hidden until ticked; the settings screen and the notice say why |
@@ -458,6 +520,33 @@ the screen has to say so rather than reading as "no customers".
 | Edit an ACF field in the portal, then open the product in wp-admin | ACF shows the new value, and its own editor still works |
 | Edit, then close the tab | Browser asks before unloading |
 | A product on sale whose schedule has passed, on a site with cron disabled | The out-of-date price warning appears; saving clears it |
+| Set an extra field's section, "Shown on" and view-only in the table, save, then save the table again | All three are kept; unticking view-only and saving makes it editable again |
+| Add a field row through the `kanzoo_store_manager_settings` filter, save any settings tab, then remove the filter | The row is gone; it was never written to the stored settings |
+| Add a field by hand named `Total_Sales` or `TOTAL_SALES` | Refused and not stored |
+| Add a field by hand under the same name as an ACF field on a product | Not shown on that product; the ACF value is unchanged after a save |
+| A field added by hand as short text, whose stored value on a product is a list | Shown view-only on that product |
+| As a Store Manager, describe a photo you uploaded yourself | Saved; wp-admin shows the new alternative text |
+| As a Store Manager, look at a photo an administrator uploaded | No *Describe this photo* button, and `PATCH /media/{id}` for it answers 403 |
+| As a Store Manager, open the photo picker | The administrator's photos are listed too |
+| Add a "File, such as a PDF" field, upload a PDF, save | The editor shows its name, kind and size with a link; wp-admin holds the attachment's id |
+| Upload a web page renamed to `.pdf` into a file field | Refused as a kind of file the store does not accept; nothing new is in the uploads folder |
+| With a plugin that allows SVG uploads, upload an SVG into a file or photo field, as an administrator | Refused all the same |
+| Upload a file larger than the server's `upload_max_filesize` | "That file is too large", naming the limit — not "not an image" |
+| An ACF file field set to PDF and 1 MB | The picker offers only PDFs; a 2 MB PDF is refused, naming 1 MB |
+| An ACF date: open a product and save something else, then read the stored value | Still `Ymd` (20260923), exactly as before |
+| Change an ACF date in the portal, then sort products on it in the theme | Sorted correctly; the stored value is `Ymd` |
+| An ACF text area holding a link: correct a typo and save | The link survives |
+| Paste 2,500 characters into a short text field | Refused, saying it holds 2,000; nothing saved |
+| An ACF time field: type `2pm`, then `14:30` | The first is refused with an example; the second is stored as `14:30:00` |
+| An ACF colour field: type `rgba(51, 102, 153, 0.5)` with opacity on, then off | Accepted with opacity on, refused with it off |
+| An ACF group holding a seamless clone | The fields the clone brings in are listed as not available, with the reason |
+| An ACF field shown only while a switch is on, and required | Appears and disappears as the switch changes, as in ACF; required only while shown; saving with it hidden leaves its stored value alone |
+| The same, where the switch is not approved for the portal | Decided from the switch's stored value; the network tab never carries that value |
+| An ACF field whose rule uses an operator the portal cannot follow | Listed as always shown, and always shown |
+| An ACF radio changed to checkboxes, on a product that already had a value | The value is ticked in the portal, and saving keeps it |
+| An ACF gallery with a minimum of 2 and a maximum of 5 | Emptying it to one photo is refused; a sixth is refused |
+| Delete from the media library a photo a gallery holds | Shown as missing, in its place; changes to that gallery save only once it is removed |
+| Remove the choice a product holds from an ACF select's choices | The product shows it as "(no longer offered)"; choosing another value saves |
 
 ### Reports
 
@@ -482,6 +571,10 @@ If these disagree, nothing else in this section is worth checking.
 | Switch the Reports module off in settings | Both the section and the dashboard sales panel disappear; `/manage/reports/` is not found |
 | A store with several years of orders, on This year | Loads in a reasonable time and groups by week rather than drawing hundreds of bars |
 | Hand a range of ten years to `GET /reports?range=custom&from=…` | Answers, grouped coarsely; it does not try to build a point per day |
+| Set Analytics' Date type to placed, then paid, then completed; compare the Orders figure with Analytics each time | They match, and the hint under the figure says "placed", "paid for" or "completed" to match |
+| A period with a refunded order | The average order matches Analytics, which averages before refunds |
+| WooCommerce 10.2 or newer: fully refund an order that had tax and delivery, then view that period | The breakdown adds up: before discounts, less discounts and refunds, equals sales; plus tax and delivery, equals the total |
+| WooCommerce 9.3.3 or newer with `WP_DEBUG_LOG` on: open Reports and the dashboard | No deprecation notices in the log |
 
 ### Things that only a real catalogue shows
 
@@ -522,6 +615,13 @@ because each depends on WooCommerce behaviour a mock cannot reproduce.
 | `PATCH /products/{id}` with `customFields` naming an ACF field nobody approved | Ignored; the value in ACF is unchanged |
 | `PATCH /products/{id}` with `status: publish` on a trashed product | HTTP 404; the product stays in the trash |
 | `POST /products` with `type: grouped` or `type: ["variable"]` | Refused with a field error; nothing is created |
+| `PATCH /orders/{id}` with `status: processing` on a trashed order or a checkout draft | HTTP 404; the order is unchanged |
+| `PATCH /media/{id}` as a Store Manager, on somebody else's upload | HTTP 403; the description is unchanged |
+| `PATCH /media/{id}` with a product's id | HTTP 403; nothing is written |
+| `POST /media` with `kind=file` and a `.php` or `.html` file | Refused; nothing new in the uploads folder |
+| `POST /media` with `kind=file` and `types=php` | Still refused: `types` can only narrow what is accepted |
+| `PATCH /products/{id}` with `customFields` sending an empty value for a field its conditions hide | The stored value is unchanged |
+| `PATCH /coupons/{id}` with a page's id in `products` | Refused on that list |
 
 ### Responsive
 
