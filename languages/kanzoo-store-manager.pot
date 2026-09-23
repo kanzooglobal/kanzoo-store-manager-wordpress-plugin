@@ -7,7 +7,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-23 11:42+0000\n"
+"POT-Creation-Date: 2026-09-23 11:49+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
@@ -907,7 +907,7 @@ msgstr ""
 msgid "Every value your store has for this set is already here."
 msgstr ""
 
-#: modules/Inventory/InventoryController.php:508
+#: modules/Inventory/InventoryController.php:509
 msgid "Everything"
 msgstr ""
 
@@ -1508,7 +1508,7 @@ msgstr ""
 msgid "Not available in Store Manager. %s"
 msgstr ""
 
-#: modules/Inventory/InventoryController.php:528
+#: modules/Inventory/InventoryController.php:529
 msgid "Not counted"
 msgstr ""
 
@@ -2308,7 +2308,7 @@ msgstr ""
 msgid "Running down, worth reordering"
 msgstr ""
 
-#: modules/Inventory/InventoryController.php:512
+#: modules/Inventory/InventoryController.php:513
 msgid "Running low"
 msgstr ""
 
@@ -3172,7 +3172,7 @@ msgstr ""
 msgid "This is the name shown to you inside the Store Manager."
 msgstr ""
 
-#: modules/Inventory/InventoryController.php:483
+#: modules/Inventory/InventoryController.php:492
 msgid "This item is in the trash, so it cannot be changed here."
 msgstr ""
 
@@ -3733,7 +3733,7 @@ msgstr ""
 msgid "You do not have permission to change this image."
 msgstr ""
 
-#: modules/Inventory/InventoryController.php:491
+#: modules/Inventory/InventoryController.php:479
 msgid "You do not have permission to change this item."
 msgstr ""
 
