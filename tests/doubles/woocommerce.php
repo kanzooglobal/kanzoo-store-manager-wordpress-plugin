@@ -1290,6 +1290,13 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		private array $props;
 
 		/**
+		 * Whether a status change is refused, as a plugin's save hook can.
+		 *
+		 * @var bool
+		 */
+		public bool $refuse_status = false;
+
+		/**
 		 * Status changes this order was asked to make.
 		 *
 		 * @var array<int, array<string, mixed>>
@@ -1377,6 +1384,21 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		 * @param bool   $manual   Whether a person asked for it.
 		 */
 		public function update_status( $status, $note = '', $manual = false ): bool {
+			/*
+			 * WooCommerce catches an exception thrown while saving the change —
+			 * a plugin refusing it from a save hook, say — logs it, adds a note
+			 * and returns false with the status unchanged.
+			 */
+			if ( $this->refuse_status ) {
+				$this->added_notes[] = array(
+					'note'     => 'Update status event failed.',
+					'customer' => 0,
+					'manual'   => false,
+				);
+
+				return false;
+			}
+
 			$this->transitions[]           = array(
 				'status' => $status,
 				'note'   => $note,

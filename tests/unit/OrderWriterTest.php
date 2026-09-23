@@ -134,6 +134,21 @@ final class OrderWriterTest extends TestCase {
 	}
 
 	/**
+	 * A change WooCommerce did not accept is not reported as made.
+	 */
+	public function test_a_refused_change_is_reported_as_refused(): void {
+		$order = new WC_Order( 5000, array( 'status' => 'processing' ) );
+
+		$order->refuse_status = true;
+
+		$result = $this->writer->set_status( $order, 'completed', '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'kzsm_order_status_refused', $result->get_error_code() );
+		$this->assertSame( 'processing', $order->get_status() );
+	}
+
+	/**
 	 * Moving an order to the status it is already in does nothing.
 	 *
 	 * Firing the transition again would re-send the customer's email for a

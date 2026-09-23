@@ -106,7 +106,7 @@ final class OrderWriter {
 			 * own note. Setting the property quietly would change the label
 			 * and nothing else, which looks like it worked.
 			 */
-			$order->update_status(
+			$changed = $order->update_status(
 				$status,
 				'' === $note ? '' : $this->clean_note( $note ) . ' ',
 				true
@@ -121,6 +121,21 @@ final class OrderWriter {
 				'kzsm_order_not_saved',
 				__( 'That order could not be updated. Please try again.', 'kanzoo-store-manager' ),
 				array( 'status' => 500 )
+			);
+		}
+
+		/*
+		 * update_status() catches an exception from the save itself — thrown by
+		 * a plugin that refuses the change from a save hook, say — and answers
+		 * false, having added a note to the order saying it failed. Nothing
+		 * reaches the catch above, so without this the change would be reported
+		 * as made while the order stays as it was.
+		 */
+		if ( false === $changed ) {
+			return new \WP_Error(
+				'kzsm_order_status_refused',
+				__( 'Your store did not accept that change, so the order was left as it was. Reload the order to see the note saying why.', 'kanzoo-store-manager' ),
+				array( 'status' => 422 )
 			);
 		}
 
