@@ -261,7 +261,11 @@ final class OrdersController extends AbstractController {
 			return $order;
 		}
 
-		return $this->respond( $this->detail( $order ) );
+		try {
+			return $this->respond( $this->detail( $order ) );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to show an order', array( 'order_id' => $order->get_id() ) );
+		}
 	}
 
 	/**
@@ -304,7 +308,11 @@ final class OrdersController extends AbstractController {
 			return $result;
 		}
 
-		return $this->respond( $this->detail( $result ) );
+		try {
+			return $this->respond( $this->detail( $result ) );
+		} catch ( \Throwable $exception ) {
+			return $this->saved_but_not_shown( $exception, 'Showing an order after a status change failed', array( 'order_id' => $order->get_id() ) );
+		}
 	}
 
 	/**
@@ -338,9 +346,13 @@ final class OrdersController extends AbstractController {
 			return $result;
 		}
 
-		$fresh = wc_get_order( $order->get_id() );
+		try {
+			$fresh = wc_get_order( $order->get_id() );
 
-		return $this->respond( $this->detail( $fresh instanceof \WC_Order ? $fresh : $order ), array(), 201 );
+			return $this->respond( $this->detail( $fresh instanceof \WC_Order ? $fresh : $order ), array(), 201 );
+		} catch ( \Throwable $exception ) {
+			return $this->saved_but_not_shown( $exception, 'Showing an order after adding a note failed', array( 'order_id' => $order->get_id() ) );
+		}
 	}
 
 	/**

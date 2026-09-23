@@ -235,7 +235,11 @@ final class CouponsController extends AbstractController {
 			return $coupon;
 		}
 
-		return $this->respond( $this->presenter->detail( $coupon ) );
+		try {
+			return $this->respond( $this->presenter->detail( $coupon ) );
+		} catch ( \Throwable $exception ) {
+			return $this->unexpected( $exception, 'Failed to show a coupon', array( 'coupon_id' => $coupon->get_id() ) );
+		}
 	}
 
 	/**
@@ -259,7 +263,11 @@ final class CouponsController extends AbstractController {
 			return $result;
 		}
 
-		return $this->respond( $this->presenter->detail( $result ), array(), 201 );
+		try {
+			return $this->respond( $this->presenter->detail( $result ), array(), 201 );
+		} catch ( \Throwable $exception ) {
+			return $this->saved_but_not_shown( $exception, 'Showing a coupon after creating it failed', array( 'coupon_id' => $result->get_id() ) );
+		}
 	}
 
 	/**
@@ -292,7 +300,11 @@ final class CouponsController extends AbstractController {
 			return $result;
 		}
 
-		return $this->respond( $this->presenter->detail( $result ) );
+		try {
+			return $this->respond( $this->presenter->detail( $result ) );
+		} catch ( \Throwable $exception ) {
+			return $this->saved_but_not_shown( $exception, 'Showing a coupon after saving it failed', array( 'coupon_id' => $coupon->get_id() ) );
+		}
 	}
 
 	/**

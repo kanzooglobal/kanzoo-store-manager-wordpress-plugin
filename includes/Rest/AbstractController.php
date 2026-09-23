@@ -173,6 +173,33 @@ abstract class AbstractController implements ControllerInterface {
 	}
 
 	/**
+	 * The answer when a change was made but could not be shown.
+	 *
+	 * The response to a save is built after the save. If building it throws —
+	 * a plugin's filter inside a presenter, say — the change has already been
+	 * made, and "something went wrong, please try again" would be untrue. For
+	 * an order note that emails the customer it would also be harmful: trying
+	 * again sends the email twice. So the person is told the change was saved
+	 * and asked to reload to see it.
+	 *
+	 * @param \Throwable           $exception Caught exception.
+	 * @param string               $context   Short description of what failed.
+	 * @param array<string, mixed> $meta      Non-sensitive identifiers for the log.
+	 */
+	protected function saved_but_not_shown( \Throwable $exception, string $context, array $meta = array() ): \WP_Error {
+		Logger::error(
+			$context . ': ' . $exception->getMessage(),
+			array_merge( $meta, array( 'exception' => get_class( $exception ) ) )
+		);
+
+		return $this->error(
+			'kzsm_saved_not_shown',
+			__( 'Your change was saved, but this page could not show it. Reload the page to see it, rather than making the change again.', 'kanzoo-store-manager' ),
+			500
+		);
+	}
+
+	/**
 	 * Clamp a requested page size to something the server is willing to build.
 	 *
 	 * @param mixed $value Requested page size.

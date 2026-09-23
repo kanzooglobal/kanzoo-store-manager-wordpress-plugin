@@ -1297,6 +1297,13 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		public bool $refuse_status = false;
 
 		/**
+		 * Whether showing the order throws, as a plugin's filter can.
+		 *
+		 * @var bool
+		 */
+		public bool $break_reading = false;
+
+		/**
 		 * Status changes this order was asked to make.
 		 *
 		 * @var array<int, array<string, mixed>>
@@ -1341,6 +1348,19 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		 */
 		public function get_status(): string {
 			return (string) $this->props['status'];
+		}
+
+		/**
+		 * When the order was placed; throws when the test breaks reading.
+		 *
+		 * @throws \RuntimeException When reading is broken.
+		 */
+		public function get_date_created() {
+			if ( $this->break_reading ) {
+				throw new \RuntimeException( 'A plugin broke reading the order.' );
+			}
+
+			return $this->props['date_created'] ?? null;
 		}
 
 		/**

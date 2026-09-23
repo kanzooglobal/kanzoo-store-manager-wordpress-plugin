@@ -151,11 +151,11 @@ final class ReportsController extends AbstractController {
 
 		try {
 			$rows = $this->query->top_products( $range, $this->products_by( $request ), $this->product_limit( $request ) );
+
+			return $this->respond( null === $rows ? null : $this->presenter->products( $rows ) );
 		} catch ( \Throwable $exception ) {
 			return $this->unexpected( $exception, 'Failed to build the product performance report' );
 		}
-
-		return $this->respond( null === $rows ? null : $this->presenter->products( $rows ) );
 	}
 
 	/**
