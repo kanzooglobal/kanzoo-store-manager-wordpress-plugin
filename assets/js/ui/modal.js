@@ -108,7 +108,7 @@ export function dialog( options = {}, build ) {
 			panel
 		);
 
-		const scrim = el( 'div', { class: 'kzsm-scrim' } );
+		const scrim = el( 'div', { class: 'kzsm-scrim kzsm-scrim--modal' } );
 
 		document.body.appendChild( scrim );
 		document.body.appendChild( modal );

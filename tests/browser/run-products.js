@@ -278,6 +278,15 @@ const pass = (m) => results.push(['ok  ', m]);
   const dialogOpen = await page.isVisible('.kzsm-modal');
   dialogOpen ? pass('leaving with unsaved changes asks first') : fail('no confirmation appeared');
 
+  // A dialog dims the whole page, the sidebar included. The sidebar is raised
+  // above the phone menu's dimmed layer, so a dialog's own has to be higher.
+  const dimmed = await page.evaluate(() => {
+    const scrim = document.querySelector('body > .kzsm-scrim--modal');
+    const sidebar = document.getElementById('kzsm-sidebar');
+    return Boolean(scrim && sidebar) && Number(getComputedStyle(scrim).zIndex) > Number(getComputedStyle(sidebar).zIndex);
+  });
+  dimmed ? pass('a dialog dims the sidebar too') : fail('the sidebar sat above the dialog\'s dimmed layer');
+
   if (dialogOpen) {
     await page.click('.kzsm-modal__actions .kzsm-button--secondary');
     await page.waitForTimeout(300);

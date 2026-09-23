@@ -119,6 +119,7 @@
 	--kzsm-z-sidebar: 50;
 	--kzsm-z-topbar: 30;
 	--kzsm-z-menu: 60;
+	--kzsm-z-modal-scrim: 65;
 	--kzsm-z-modal: 70;
 	--kzsm-z-toast: 80;
 }
@@ -1495,6 +1496,11 @@ a.kzsm-table__primary:focus-visible {
 	inset: 0;
 	background: rgb(9 12 18 / 0.45);
 	z-index: var(--kzsm-z-scrim);
+}
+
+.kzsm-scrim--modal {
+	/* A dialog dims everything behind it, the sidebar and open menus included. */
+	z-index: var(--kzsm-z-modal-scrim);
 }
 
 .kzsm-scrim[hidden] {
