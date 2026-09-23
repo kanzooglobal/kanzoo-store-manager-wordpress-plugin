@@ -94,6 +94,14 @@ final class ProductPresenter {
 			'permalink'   => $product->get_permalink(),
 			'canEdit'     => Permissions::can( 'products.edit', $product->get_id() ),
 			'canDelete'   => Permissions::can( 'products.delete', $product->get_id() ),
+
+			/*
+			 * Carried on the row so that a change made from the list — a bulk
+			 * status change, say — can be refused if somebody else edited the
+			 * product since the list was drawn. Editing one product from a list
+			 * of twenty should be no less careful than opening it.
+			 */
+			'version'     => self::version_token( $product ),
 		);
 
 		/**

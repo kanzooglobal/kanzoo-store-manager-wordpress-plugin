@@ -168,10 +168,28 @@ bottom when you need to send it to a developer.
 **Products.** See the whole catalogue with search, filters and sorting; add a
 product; edit one; duplicate one; move one to the trash.
 
+Several at once, too. Ticking products on the list brings up a bar that can move
+all of them to Published, Draft or Pending review, or move them to the trash.
+Before anything happens it says in words how many products it is about to change
+and what to, because one press that reaches twenty products is exactly the press
+that must not surprise anybody. Products your team is not allowed to change
+cannot be ticked at all, and if one is refused — because somebody else edited it
+while the list was open — it is named with the reason and the others still go
+through.
+
 The product editor is deliberately narrower than WooCommerce's own. It edits the
 name, the two descriptions, pricing including a scheduled sale, the SKU, stock,
 categories and tags, the publishing status, the product's photographs, and any
-extra fields you have set up. It does not touch anything else on the product,
+extra fields you have set up.
+
+Descriptions have a formatting bar — bold, italic, headings, lists, links — and
+read as words rather than as code. There is one exception, and it is deliberate:
+if a description was built with a page builder, or holds a shortcode, or any
+markup the formatting buttons could not rebuild exactly, the plain box stays and
+the screen says so. Pointing a formatting editor at a page builder's work is how
+that work gets flattened by one keystroke. Either way, a description is only
+written when somebody actually edits it: renaming a product leaves its
+description untouched, byte for byte. It does not touch anything else on the product,
 and it is built so that it cannot: a save writes the fields that were edited and
 leaves everything else exactly as it was, including data other plugins keep on
 your products.

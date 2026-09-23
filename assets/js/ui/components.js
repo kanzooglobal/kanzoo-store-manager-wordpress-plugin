@@ -250,6 +250,13 @@ export function table( options = {} ) {
 						scope: 'col',
 						class: columnClass( column ),
 						/*
+						 * Named rather than counted. A column added to the left
+						 * of a table silently changes what every position after
+						 * it refers to, and anything that addressed a cell by
+						 * its position was then quietly reading the wrong one.
+						 */
+						dataset: { column: column.key },
+						/*
 						 * aria-sort is only meaningful on a header cell, so it
 						 * goes here rather than on the sort button inside it;
 						 * on a button assistive technology ignores it and the
@@ -273,7 +280,7 @@ export function table( options = {} ) {
 				columns.map( ( column ) =>
 					el(
 						'td',
-						{ class: columnClass( column ) },
+						{ class: columnClass( column ), dataset: { column: column.key } },
 						column.render ? column.render( row ) : row[ column.key ]
 					)
 				)
@@ -335,7 +342,7 @@ export function emptyState( options = {} ) {
  * @return {HTMLElement} Alert.
  */
 export function alert( options = {} ) {
-	const { tone = 'info', title, text } = options;
+	const { tone = 'info', title, text, list = [] } = options;
 	const iconName = tone === 'danger' ? 'error' : tone === 'warning' ? 'alert' : tone === 'success' ? 'check' : 'info';
 
 	return el(
@@ -346,7 +353,12 @@ export function alert( options = {} ) {
 			'div',
 			{ class: 'kzsm-alert__body' },
 			title ? el( 'p', { class: 'kzsm-alert__title' }, title ) : null,
-			text ? el( 'p', {}, text ) : null
+			text ? el( 'p', {}, text ) : null,
+			// Naming what failed is the difference between "something went
+			// wrong" and knowing which items still need doing.
+			list.length > 0
+				? el( 'ul', { class: 'kzsm-alert__list' }, list.map( ( line ) => el( 'li', {}, line ) ) )
+				: null
 		)
 	);
 }
@@ -405,6 +417,7 @@ export function field( options = {} ) {
 	const { id, label, control, help, error, optional = false, optionalLabel = '' } = options;
 	const helpId = help ? `${ id }-help` : null;
 	const errorId = `${ id }-error`;
+	const labelId = `${ id }-label`;
 
 	if ( control ) {
 		const describedBy = [ helpId, error ? errorId : null ].filter( Boolean ).join( ' ' );
@@ -416,6 +429,21 @@ export function field( options = {} ) {
 		if ( error ) {
 			control.setAttribute( 'aria-invalid', 'true' );
 		}
+
+		/*
+		 * A label's `for` only names a real form control. The description
+		 * editor is a contenteditable element with a textbox role, so `for`
+		 * silently names nothing at all and a screen reader announces the
+		 * field as "edit text" with no idea which field it is. Pointing at the
+		 * label is what names it.
+		 */
+		if ( ! [ 'INPUT', 'SELECT', 'TEXTAREA' ].includes( control.tagName ) && ! control.querySelector( 'input, select, textarea' ) ) {
+			const named = control.matches( '[role]' ) ? control : control.querySelector( '[role="textbox"]' );
+
+			if ( named ) {
+				named.setAttribute( 'aria-labelledby', labelId );
+			}
+		}
 	}
 
 	return el(
@@ -423,7 +451,7 @@ export function field( options = {} ) {
 		{ class: 'kzsm-field' },
 		el(
 			'label',
-			{ class: 'kzsm-label', for: id },
+			{ class: 'kzsm-label', id: labelId, for: id },
 			label,
 			optional && optionalLabel ? el( 'span', { class: 'kzsm-label__optional' }, optionalLabel ) : null
 		),

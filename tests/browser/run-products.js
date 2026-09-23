@@ -67,7 +67,7 @@ const pass = (m) => results.push(['ok  ', m]);
   // ---- Search ----
   await page.fill('#kzsm-product-search', 'linen');
   await settle();
-  const searchRows = await page.$$eval('.kzsm-table tbody tr td:nth-child(2)', (n) => n.map((x) => x.textContent));
+  const searchRows = await page.$$eval('.kzsm-table tbody tr td[data-column="name"]', (n) => n.map((x) => x.textContent));
   searchRows.length > 0 && searchRows.every((t) => t.toLowerCase().includes('linen'))
     ? pass(`search narrowed to ${ searchRows.length } matching rows`) : fail('search results were ' + JSON.stringify(searchRows));
 
@@ -85,13 +85,13 @@ const pass = (m) => results.push(['ok  ', m]);
   // ---- Filters ----
   await page.selectOption('#kzsm-filter-status', 'draft');
   await settle();
-  const statuses = await page.$$eval('.kzsm-table tbody tr td:nth-child(6)', (n) => n.map((x) => x.textContent.trim()));
+  const statuses = await page.$$eval('.kzsm-table tbody tr td[data-column="status"]', (n) => n.map((x) => x.textContent.trim()));
   statuses.length > 0 && statuses.every((s) => s === 'Draft') ? pass('status filter applied') : fail('statuses were ' + JSON.stringify(statuses));
 
   await page.selectOption('#kzsm-filter-status', '');
   await page.selectOption('#kzsm-filter-stock', 'outofstock');
   await settle();
-  const stockCells = await page.$$eval('.kzsm-table tbody tr td:nth-child(5)', (n) => n.map((x) => x.textContent.trim()));
+  const stockCells = await page.$$eval('.kzsm-table tbody tr td[data-column="stock"]', (n) => n.map((x) => x.textContent.trim()));
   stockCells.length > 0 && stockCells.every((s) => s === 'Out of stock') ? pass('stock filter applied') : fail('stock cells were ' + JSON.stringify(stockCells));
   await page.selectOption('#kzsm-filter-stock', '');
   await settle();
@@ -112,7 +112,7 @@ const pass = (m) => results.push(['ok  ', m]);
   await page.fill('#kzsm-product-search', 'linen');
   await page.waitForTimeout(2500);
 
-  const raceRows = await page.$$eval('.kzsm-table tbody tr td:nth-child(2)', (n) => n.map((x) => x.textContent.toLowerCase()));
+  const raceRows = await page.$$eval('.kzsm-table tbody tr td[data-column="name"]', (n) => n.map((x) => x.textContent.toLowerCase()));
   const raceSearch = await page.inputValue('#kzsm-product-search');
   raceRows.length > 0 && raceRows.every((t) => t.includes('linen')) && raceSearch === 'linen'
     ? pass('a superseded search does not overwrite the newer results')
@@ -123,16 +123,16 @@ const pass = (m) => results.push(['ok  ', m]);
   await settle();
 
   // ---- Sorting ----
-  await page.click('th:nth-child(2) .kzsm-sort');
+  await page.click('th[data-column="name"] .kzsm-sort');
   await settle();
-  const sorted = await page.$$eval('.kzsm-table tbody tr td:nth-child(2) .kzsm-table__primary', (n) => n.map((x) => x.textContent));
+  const sorted = await page.$$eval('.kzsm-table tbody tr td[data-column="name"] .kzsm-table__primary', (n) => n.map((x) => x.textContent));
   const ascending = sorted.every((v, i) => i === 0 || sorted[i - 1].localeCompare(v) <= 0);
   ascending ? pass('sorting by product name works') : fail('sorted names were ' + JSON.stringify(sorted.slice(0, 4)));
 
   // aria-sort is only supported on a header cell. On the button inside it,
   // assistive technology ignores it and the sort is announced as nothing.
-  const ariaSort = await page.getAttribute('th:nth-child(2)', 'aria-sort');
-  const ariaSortOnButton = await page.getAttribute('th:nth-child(2) .kzsm-sort', 'aria-sort');
+  const ariaSort = await page.getAttribute('th[data-column="name"]', 'aria-sort');
+  const ariaSortOnButton = await page.getAttribute('th[data-column="name"] .kzsm-sort', 'aria-sort');
   ariaSort === 'ascending' && ariaSortOnButton === null
     ? pass('sorted column header reports aria-sort')
     : fail(`aria-sort was ${ariaSort} on the header and ${ariaSortOnButton} on the button`);
@@ -140,8 +140,8 @@ const pass = (m) => results.push(['ok  ', m]);
   // Price and stock are sorted by SQL clauses the plugin adds itself, because
   // WP_Query silently drops an orderby it does not recognise rather than
   // failing. A wrong order here looks like no sorting at all.
-  const sortByHeader = async (index) => {
-    await page.click(`th:nth-child(${index}) .kzsm-sort`);
+  const sortByHeader = async (column) => {
+    await page.click(`th[data-column="${column}"] .kzsm-sort`);
     await settle();
   };
 
@@ -154,7 +154,7 @@ const pass = (m) => results.push(['ok  ', m]);
   // last going down, which is the same asymmetry WooCommerce itself applies.
   const readPrices = (edge) =>
     page.$$eval(
-      '.kzsm-table tbody tr td:nth-child(4)',
+      '.kzsm-table tbody tr td[data-column="price"]',
       (cells, which) =>
         cells
           .map((cell) => {
@@ -172,18 +172,18 @@ const pass = (m) => results.push(['ok  ', m]);
       edge
     );
 
-  await sortByHeader(4);
+  await sortByHeader('price');
   const prices = await readPrices('first');
   prices.length > 3 && prices.every((v, i) => i === 0 || prices[i - 1] <= v)
     ? pass('sorting by price works') : fail('prices were ' + JSON.stringify(prices.slice(0, 6)));
 
-  await sortByHeader(4);
+  await sortByHeader('price');
   const pricesDesc = await readPrices('last');
   pricesDesc.length > 3 && pricesDesc.every((v, i) => i === 0 || pricesDesc[i - 1] >= v)
     ? pass('price sort reverses') : fail('descending prices were ' + JSON.stringify(pricesDesc.slice(0, 6)));
 
-  await sortByHeader(5);
-  const stockHeaderSort = await page.getAttribute('th:nth-child(5)', 'aria-sort');
+  await sortByHeader('stock');
+  const stockHeaderSort = await page.getAttribute('th[data-column="stock"]', 'aria-sort');
   stockHeaderSort === 'ascending' ? pass('stock column is sortable') : fail('stock aria-sort was ' + stockHeaderSort);
 
   // ---- Pagination ----
@@ -694,6 +694,166 @@ const pass = (m) => results.push(['ok  ', m]);
       ? pass(`the products list does not scroll the page sideways at ${width}px`)
       : fail(`the products list scrolled the page ${scrolled}px at ${width}px`);
   }
+
+  // ---- Descriptions read as words, not as tags ----
+  await page.goto(BASE + '/manage/products/121/', { waitUntil: 'networkidle' });
+  await settle();
+
+  const descSurface = page.locator('#kzsm-description');
+
+  (await page.locator('.kzsm-richtext__toolbar').count()) === 2
+    ? pass('both descriptions get a formatting bar') : fail('formatting bars were ' + await page.locator('.kzsm-richtext__toolbar').count());
+
+  const shown = (await descSurface.textContent()) || '';
+  !shown.includes('<p>') && shown.includes('The full description')
+    ? pass('the description reads as words rather than as tags') : fail('the description showed ' + JSON.stringify(shown));
+
+  // Formatting a selection changes the stored markup, not just the look.
+  await descSurface.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.up('Shift');
+  await page.locator('#kzsm-description').evaluate(() => {});
+  await page.locator('.kzsm-richtext__toolbar').last().getByRole('button', { name: 'Bold' }).click();
+  await page.waitForTimeout(200);
+
+  const bolded = await descSurface.innerHTML();
+  /<(b|strong)>/i.test(bolded) ? pass('the bold button marks the words up') : fail('after bolding the markup was ' + JSON.stringify(bolded));
+
+  // The code is still reachable for anyone who wants it.
+  await page.locator('.kzsm-richtext__source').last().click();
+  await page.waitForTimeout(200);
+
+  const sourceValue = await page.locator('.kzsm-richtext').last().locator('textarea').inputValue();
+  sourceValue.includes('<p>') ? pass('the code is there for anyone who wants it') : fail('the code box held ' + JSON.stringify(sourceValue));
+
+  // ---- A description this cannot rebuild is left alone ----
+  await page.goto(BASE + '/manage/products/104/', { waitUntil: 'networkidle' });
+  await settle();
+
+  const builderNote = await page.textContent('.kzsm-richtext--plain .kzsm-help').catch(() => '');
+  builderNote.includes('built with something else')
+    ? pass('a page-builder description keeps the plain box, and says why')
+    : fail('the page-builder note was ' + JSON.stringify(builderNote));
+
+  const builderRaw = await page.locator('#kzsm-description').inputValue();
+  builderRaw.includes('elementor-widget')
+    ? pass('and its markup is shown exactly as stored') : fail('the stored markup was ' + JSON.stringify(builderRaw));
+
+  // ---- Saving something else never rewrites a description ----
+  await page.goto(BASE + '/manage/products/120/', { waitUntil: 'networkidle' });
+  await settle();
+
+  let renameBody = null;
+  await page.route('**/v1/products/120', async (route) => {
+    if (route.request().method() !== 'GET') renameBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+
+  await page.fill('#kzsm-name', 'Stitched leather coaster, renamed');
+  await page.locator('.kzsm-savebar .kzsm-button--primary').click();
+  await settle();
+  await page.unroute('**/v1/products/120');
+
+  renameBody && 'name' in renameBody && !( 'description' in renameBody ) && !( 'shortDescription' in renameBody )
+    ? pass('renaming a product does not rewrite its description')
+    : fail('the save carried ' + JSON.stringify(Object.keys(renameBody || {})));
+
+  // ---- Bulk actions on the list ----
+  await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
+  await settle();
+
+  const bulkbar = page.locator('.kzsm-stock-savebar');
+  const boxes = page.locator('.kzsm-table tbody input[type=checkbox]');
+
+  await bulkbar.isHidden() ? pass('the bulk bar stays away until something is ticked') : fail('the bulk bar was showing with nothing ticked');
+
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.waitForTimeout(200);
+
+  (await bulkbar.textContent() || '').includes('2 products selected')
+    ? pass('the bulk bar counts what is ticked') : fail('the bar said ' + JSON.stringify(await bulkbar.textContent()));
+
+  // The header box reflects a part-selected page rather than claiming all or none.
+  const headerState = await page.locator('#kzsm-select-all').evaluate((node) => ({ checked: node.checked, mixed: node.indeterminate }));
+  !headerState.checked && headerState.mixed
+    ? pass('the header box shows the page as part-selected') : fail('header box was ' + JSON.stringify(headerState));
+
+  // Nothing happens until it says what it is about to do.
+  await bulkbar.locator('.kzsm-select').selectOption('draft');
+  await bulkbar.getByRole('button', { name: 'Apply' }).click();
+  await page.waitForTimeout(400);
+
+  const confirmText = await page.textContent('.kzsm-modal').catch(() => '');
+  confirmText.includes('2 products') && confirmText.includes('Draft')
+    ? pass('a bulk change says how many and to what before doing it')
+    : fail('the confirmation said ' + JSON.stringify(confirmText));
+
+  let bulkBody = null;
+  await page.route('**/v1/products/batch', async (route) => {
+    bulkBody = JSON.parse(route.request().postData() || '{}');
+    await route.continue();
+  });
+
+  await page.locator('.kzsm-modal').getByRole('button', { name: 'Apply' }).click();
+  await settle();
+  await page.unroute('**/v1/products/batch');
+
+  const sentItems = (bulkBody && bulkBody.items) || [];
+  bulkBody && bulkBody.action === 'status' && bulkBody.status === 'draft'
+    && sentItems.length === 2 && sentItems.every((item) => item.id && item.version)
+    ? pass('every ticked product goes in one request, each carrying its own version')
+    : fail('bulk body was ' + JSON.stringify(bulkBody));
+
+  const drafts = await page.$$eval('.kzsm-table tbody tr', (rows) =>
+    rows.slice(0, 2).map((row) => (row.textContent || '').includes('Draft')));
+  drafts.every(Boolean) ? pass('both products show their new status') : fail('statuses were ' + JSON.stringify(drafts));
+
+  await bulkbar.isHidden() ? pass('the bulk bar clears once the change is done') : fail('the bar stayed after a clean run');
+
+  // ---- One refusal does not cost the rest ----
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await boxes.nth(2).check();
+  await page.waitForTimeout(200);
+
+  await page.route('**/v1/products/batch', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    const [first, ...rest] = body.items || [];
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: {
+        action: body.action,
+        done: rest.map((item) => Number(item.id)),
+        failed: [ { id: Number(first.id), code: 'kzsm_product_conflict',
+          message: 'This product was changed somewhere else while you were editing it.' } ],
+      } }),
+    });
+  });
+
+  await bulkbar.locator('.kzsm-select').selectOption('publish');
+  await bulkbar.getByRole('button', { name: 'Apply' }).click();
+  await page.waitForTimeout(300);
+  await page.locator('.kzsm-modal').getByRole('button', { name: 'Apply' }).click();
+  await page.waitForTimeout(600);
+  await page.unroute('**/v1/products/batch');
+
+  const partial = await page.textContent('.kzsm-alert--warning').catch(() => '');
+  partial.includes('changed somewhere else')
+    ? pass('a product that could not be changed is named, with the reason')
+    : fail('the partial-failure message was ' + JSON.stringify(partial));
+
+  (await bulkbar.textContent() || '').includes('1 product selected')
+    ? pass('only the refused product stays ticked; the rest were done')
+    : fail('after a partial run the bar said ' + JSON.stringify(await bulkbar.textContent()));
+
+  await bulkbar.getByRole('button', { name: 'Clear selection' }).click();
+  await settle();
+  await bulkbar.isHidden() ? pass('clearing the selection puts the bar away') : fail('the bar stayed after clearing');
 
   // ---- Responsive ----
   for (const width of [1440, 1280, 1024, 768, 430, 390, 375]) {

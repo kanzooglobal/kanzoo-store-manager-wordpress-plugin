@@ -1,0 +1,252 @@
+/**
+ * A formatting editor for a product's descriptions.
+ *
+ * A store manager should never be shown a tag. Before this, the description box
+ * held raw HTML — `<p>The full description.</p>` — which is both unreadable to
+ * the person whose job it is to write it and an invitation to break the markup
+ * by editing around it.
+ *
+ * The reason it stayed raw for so long is a real one: a visual editor rewrites
+ * whatever passes through it. Point one at a description built by a page builder
+ * and the first keystroke can flatten work nobody can get back. So this does not
+ * point one at everything.
+ *
+ * Content is examined first. If every element in it is one this editor can hold
+ * and hand back unchanged, the visual editor is offered. If there is anything
+ * else — a div, a builder's markup, an attribute this cannot round-trip — the
+ * plain box stays, and the screen says why rather than pretending the choice was
+ * not made. Either way the field is only ever sent when it has been edited, so
+ * opening a product and saving something else cannot rewrite its description.
+ *
+ * Formatting runs through `document.execCommand`. It is deprecated and it is
+ * also the only thing every browser implements consistently for this; the
+ * alternative is several hundred lines of Range surgery whose bugs would land on
+ * exactly the content this is trying to protect.
+ */
+
+import { el, replaceChildren, icon } from '../core/dom.js';
+import { textarea } from './components.js';
+
+/**
+ * Elements the visual editor can hold and give back unchanged.
+ */
+const KEEPABLE = new Set( [
+	'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'A',
+	'UL', 'OL', 'LI', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'HR',
+] );
+
+/**
+ * Attributes the visual editor can hold, per element.
+ */
+const KEEPABLE_ATTRIBUTES = {
+	A: new Set( [ 'href', 'title', 'target', 'rel' ] ),
+};
+
+/**
+ * Whether this content can survive a round trip through the visual editor.
+ *
+ * Conservative on purpose. A false negative costs somebody a formatting bar; a
+ * false positive costs them their product description.
+ *
+ * @param {string} html Stored markup.
+ *
+ * @return {boolean} Whether it is safe to edit visually.
+ */
+export function canEditVisually( html ) {
+	if ( typeof html !== 'string' || html.trim() === '' ) {
+		return true;
+	}
+
+	// A shortcode is text the server expands later. Editing around one is fine;
+	// what is not fine is an editor deciding to wrap or move it.
+	if ( /\[[a-z][a-z0-9_-]*[^\]]*\]/i.test( html ) ) {
+		return false;
+	}
+
+	const holder = document.createElement( 'div' );
+
+	holder.innerHTML = html;
+
+	return Array.from( holder.querySelectorAll( '*' ) ).every( ( node ) => {
+		if ( ! KEEPABLE.has( node.tagName ) ) {
+			return false;
+		}
+
+		const allowed = KEEPABLE_ATTRIBUTES[ node.tagName ] || new Set();
+
+		return Array.from( node.attributes ).every( ( attribute ) => allowed.has( attribute.name.toLowerCase() ) );
+	} );
+}
+
+/**
+ * A description field: formatting bar and editor, or the plain box.
+ *
+ * @param {Object} options `id`, `value`, `rows`, `onChange`, `strings`.
+ *
+ * @return {{element: HTMLElement, control: HTMLElement}} The field and the
+ *         control a label should point at.
+ */
+export function richText( options = {} ) {
+	const { id, value = '', rows = 10, onChange = () => {}, strings = {} } = options;
+
+	const plain = textarea( { id, rows, value } );
+
+	plain.addEventListener( 'input', () => onChange( plain.value ) );
+
+	// Nothing else is offered for content this cannot hand back unchanged.
+	if ( ! canEditVisually( value ) ) {
+		return {
+			element: el(
+				'div',
+				{ class: 'kzsm-richtext kzsm-richtext--plain' },
+				plain,
+				el( 'p', { class: 'kzsm-help' }, strings.richTextNotAvailable )
+			),
+			control: plain,
+		};
+	}
+
+	const surface = el( 'div', {
+		id,
+		class: 'kzsm-richtext__surface',
+		contenteditable: 'true',
+		role: 'textbox',
+		'aria-multiline': 'true',
+		style: { minHeight: `${ rows * 1.6 }em` },
+	} );
+
+	surface.innerHTML = value;
+
+	let showingSource = false;
+
+	const report = () => onChange( showingSource ? plain.value : surface.innerHTML );
+
+	surface.addEventListener( 'input', report );
+
+	/*
+	 * Paste is where markup from anywhere else arrives. Taking the plain text
+	 * keeps a description pasted from a word processor from dragging that
+	 * processor's stylesheet into the shop.
+	 */
+	surface.addEventListener( 'paste', ( event ) => {
+		event.preventDefault();
+
+		const text = ( event.clipboardData || window.clipboardData ).getData( 'text/plain' );
+
+		document.execCommand( 'insertText', false, text );
+	} );
+
+	const commands = [
+		{ command: 'bold', iconName: 'bold', label: strings.richTextBold },
+		{ command: 'italic', iconName: 'italic', label: strings.richTextItalic },
+		{ command: 'formatBlock', argument: 'H3', iconName: 'heading', label: strings.richTextHeading },
+		{ command: 'insertUnorderedList', iconName: 'list-bullet', label: strings.richTextBulletList },
+		{ command: 'insertOrderedList', iconName: 'list-number', label: strings.richTextNumberList },
+		{ command: 'createLink', iconName: 'link', label: strings.richTextLink },
+		{ command: 'removeFormat', iconName: 'clear-format', label: strings.richTextClear },
+	];
+
+	const buttons = commands.map( ( entry ) => {
+		const control = el(
+			'button',
+			{
+				type: 'button',
+				class: 'kzsm-richtext__tool',
+				'aria-label': entry.label,
+				title: entry.label,
+				'aria-pressed': 'false',
+			},
+			icon( entry.iconName, 'kzsm-icon--sm' )
+		);
+
+		control.addEventListener( 'click', () => {
+			surface.focus();
+
+			if ( entry.command === 'createLink' ) {
+				const href = window.prompt( strings.richTextLinkPrompt, 'https://' );
+
+				if ( ! href ) {
+					return;
+				}
+
+				document.execCommand( 'createLink', false, href );
+			} else if ( entry.command === 'formatBlock' ) {
+				// Pressing it on a heading turns it back into a paragraph, so
+				// the button is a toggle rather than a one-way trip.
+				const current = document.queryCommandValue( 'formatBlock' ).toUpperCase();
+
+				document.execCommand( 'formatBlock', false, current === entry.argument ? 'P' : entry.argument );
+			} else {
+				document.execCommand( entry.command, false, null );
+			}
+
+			report();
+			refreshToolState();
+		} );
+
+		return { entry, control };
+	} );
+
+	/**
+	 * Light up the buttons that apply where the cursor is.
+	 */
+	const refreshToolState = () => {
+		buttons.forEach( ( { entry, control } ) => {
+			let active = false;
+
+			try {
+				active = entry.command === 'formatBlock'
+					? document.queryCommandValue( 'formatBlock' ).toUpperCase() === entry.argument
+					: document.queryCommandState( entry.command );
+			} catch ( error ) {
+				active = false;
+			}
+
+			control.setAttribute( 'aria-pressed', active ? 'true' : 'false' );
+			control.classList.toggle( 'is-active', active );
+		} );
+	};
+
+	surface.addEventListener( 'keyup', refreshToolState );
+	surface.addEventListener( 'mouseup', refreshToolState );
+
+	const body = el( 'div', {}, surface );
+
+	const sourceToggle = el(
+		'button',
+		{ type: 'button', class: 'kzsm-richtext__source', 'aria-pressed': 'false' },
+		strings.richTextShowHtml
+	);
+
+	sourceToggle.addEventListener( 'click', () => {
+		showingSource = ! showingSource;
+
+		if ( showingSource ) {
+			plain.value = surface.innerHTML;
+			replaceChildren( body, plain );
+		} else {
+			surface.innerHTML = plain.value;
+			replaceChildren( body, surface );
+		}
+
+		sourceToggle.textContent = showingSource ? strings.richTextShowFormatting : strings.richTextShowHtml;
+		sourceToggle.setAttribute( 'aria-pressed', showingSource ? 'true' : 'false' );
+		buttons.forEach( ( { control } ) => {
+			control.disabled = showingSource;
+		} );
+
+		report();
+	} );
+
+	const toolbar = el(
+		'div',
+		{ class: 'kzsm-richtext__toolbar', role: 'toolbar', 'aria-label': strings.richTextToolbar },
+		buttons.map( ( { control } ) => control ),
+		sourceToggle
+	);
+
+	return {
+		element: el( 'div', { class: 'kzsm-richtext' }, toolbar, body ),
+		control: surface,
+	};
+}

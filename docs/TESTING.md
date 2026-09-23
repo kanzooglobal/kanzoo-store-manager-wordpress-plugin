@@ -189,6 +189,10 @@ at once, and its worst cases are colours nobody would think to try.
 | Row menu | Edit, Duplicate, View product, Move to trash; keyboard reachable, Escape closes |
 | Trash a product | Confirmation names the product; it disappears and is in the WordPress trash |
 | Duplicate a product | Copy is a draft, has no SKU, and opens in the editor |
+| Tick several products and move them to Draft | All of them change; the confirmation said how many and to what first |
+| Tick products including one another person owns | Theirs has no tick box at all |
+| Edit one of the ticked products in wp-admin, then apply | That one is refused by name with the reason; the rest go through |
+| Tick some, then search or change a filter | The selection clears, because a tick on a row you can no longer see is a change you cannot check |
 
 ### Product editor
 
@@ -219,6 +223,13 @@ at once, and its worst cases are colours nobody would think to try.
 | Sort a column, with a screen reader running | The column announces its sort direction |
 | Edit, then navigate away | Asked before leaving; Keep editing stays, Leave without saving leaves |
 | Type a tag without pressing Enter, leave the screen, then close the tab | No browser warning about unsaved changes — there are none |
+| Open a product whose description is plain text | The formatting bar appears and the text reads as words, not tags |
+| Bold a few words and save | The stored markup gains a `<strong>` and nothing else changes |
+| Open a product whose description was built in Elementor or a builder | The plain box stays, and a note says why |
+| Open a product whose description holds a shortcode | Same — the plain box, with the shortcode shown exactly as stored |
+| Rename a product and save, without touching its description | The description is not written at all; check it in wp-admin, byte for byte |
+| Paste from a word processor into the description | The words arrive; the word processor's markup does not |
+| Press "Edit the code" | The stored HTML appears, and edits made there survive switching back |
 
 ### Coupons
 

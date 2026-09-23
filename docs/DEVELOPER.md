@@ -187,6 +187,7 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `PATCH`, `PUT`, `POST` | `/products/{id}` | `products.edit` on that product |
 | `DELETE` | `/products/{id}` | `products.delete` on that product |
 | `POST` | `/products/{id}/duplicate` | `products.edit` on the source, plus `products.create` |
+| `POST` | `/products/batch` | `products.edit`, then on each product in turn — `products.delete` when the action is `trash` |
 | `GET` | `/products/{id}/attributes` | `products.edit` on that product |
 | `PATCH`, `PUT`, `POST` | `/products/{id}/attributes` | `products.edit` on that product |
 | `GET`, `POST` | `/products/{id}/variations` | `products.edit` on that product |
@@ -894,10 +895,18 @@ nothing else. Both halves are enforced independently.
 - **Sorting by SKU is not offered.** It needs its own lookup-table clause, and
   on WooCommerce 7.1 that column carries no index, so the sort would scan. Stock
   quantity is offered instead, which is indexed.
-- **Descriptions are plain text areas.** Existing markup is shown and preserved
-  exactly as it is, rather than risking a rich text editor rewriting somebody's
-  hand-written HTML. A `richtext` custom field is likewise a text area whose
-  contents pass through `wp_kses_post()`; a formatting toolbar is still to come.
+- **Descriptions format only what they can hand back unchanged.** The editor
+  examines the stored markup first. If every element in it is one the formatting
+  bar can rebuild — paragraphs, headings, emphasis, lists, links, quotes — the
+  visual editor is offered. Anything else, including a shortcode or a page
+  builder's markup, keeps the plain box, and the screen says why rather than
+  pretending the choice was not made. Either way the field is only sent when it
+  has been edited, so opening a product and saving something else cannot rewrite
+  its description. Formatting runs through `document.execCommand`, which is
+  deprecated and also the only thing every browser implements consistently here;
+  the alternative is several hundred lines of Range surgery whose bugs would land
+  on exactly the content this is protecting. A `richtext` custom field is still a
+  text area whose contents pass through `wp_kses_post()`.
 - **A coupon's product and category restrictions are stored but not edited.**
   The editor writes every other restriction; naming individual products needs a
   product picker, and the fields round-trip untouched until it exists rather

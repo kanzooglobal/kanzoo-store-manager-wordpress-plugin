@@ -138,7 +138,14 @@ function buildProducts() {
       status,
       statusLabel: (STATUSES.find(s => s.value === status) || {}).label,
       shortDescription: `A short note about the ${name.toLowerCase()}.`,
-      description: `<p>The full description of the ${name.toLowerCase()}.</p>`,
+      /*
+       * One product in the fixture has a description built by a page builder.
+       * That is the case the description editor must decline to touch, and it
+       * only exists in the tests if it exists in the catalogue.
+       */
+      description: index === 4
+        ? `<div class="elementor-widget" data-id="7fa2"><div class="elementor-text-editor"><p>The full description of the ${name.toLowerCase()}.</p></div></div>`
+        : `<p>The full description of the ${name.toLowerCase()}.</p>`,
       regularPrice: regular.toFixed(2),
       salePrice: onSale ? (regular * 0.8).toFixed(2) : '',
       saleFrom: onSale && index % 12 === 2 ? '2026-09-01' : '',
@@ -454,6 +461,7 @@ function toRow(p) {
     },
     updatedAt: p.updatedAt, permalink: p.permalink,
     canEdit: p.capabilities.canEdit, canDelete: p.capabilities.canDelete,
+    version: p.version,
   };
 }
 
@@ -1265,6 +1273,61 @@ function handle(method, path, query, body) {
       data: slice,
       meta: { pagination: { page, perPage, total: rows.length } },
     } };
+  }
+
+  if (path === 'products/batch' && method === 'POST') {
+    const action = String(body.action || '');
+    const items = Array.isArray(body.items) ? body.items : [];
+
+    if (!['status', 'trash'].includes(action)) {
+      return { status: 400, payload: { code: 'kzsm_unknown_bulk_action',
+        message: 'That is not something the portal can do to several products at once.', data: { status: 400 } } };
+    }
+
+    if (items.length === 0) {
+      return { status: 400, payload: { code: 'kzsm_nothing_selected', message: 'No products were selected.', data: { status: 400 } } };
+    }
+
+    const done = [];
+    const failed = [];
+
+    items.forEach(item => {
+      const id = Number(item.id);
+      const product = products.find(p => p.id === id);
+
+      if (!product) {
+        failed.push({ id, code: 'kzsm_product_not_found', message: 'We could not find that product.' });
+        return;
+      }
+
+      const allowed = action === 'trash' ? product.capabilities.canDelete : product.capabilities.canEdit;
+
+      if (!allowed) {
+        failed.push({ id, code: 'kzsm_cannot_change',
+          message: action === 'trash'
+            ? 'You do not have permission to remove this product.'
+            : 'You do not have permission to change this product.' });
+        return;
+      }
+
+      if (item.version && item.version !== product.version) {
+        failed.push({ id, code: 'kzsm_product_conflict',
+          message: 'This product was changed somewhere else while you were editing it.' });
+        return;
+      }
+
+      if (action === 'trash') {
+        products.splice(products.indexOf(product), 1);
+      } else {
+        product.status = String(body.status);
+        product.statusLabel = { publish: 'Published', draft: 'Draft', pending: 'Pending Review' }[body.status] || body.status;
+        product.version = String(Number(String(product.version).split(':')[0]) + 1) + ':' + String(product.version).split(':')[1];
+      }
+
+      done.push(id);
+    });
+
+    return { status: 200, payload: { data: { action, done, failed } } };
   }
 
   if (path === 'inventory/batch' && method === 'POST') {

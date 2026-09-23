@@ -31,6 +31,7 @@ import {
 	toggle,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
+import { richText } from '../ui/richtext.js';
 import { pickImages, editImageDescription } from '../ui/media-picker.js';
 import { buildCustomFields, setCustomFieldError } from './custom-fields.js';
 
@@ -301,6 +302,28 @@ export default {
 			return control;
 		};
 
+		/**
+		 * A description field, with formatting where the content allows it.
+		 *
+		 * @param {string} key  Field key.
+		 * @param {number} rows Visible rows.
+		 *
+		 * @return {HTMLElement} Control.
+		 */
+		const bindDescription = ( key, rows ) => {
+			const built = richText( {
+				id: `kzsm-${ key }`,
+				rows,
+				value: draft[ key ] ?? '',
+				strings,
+				onChange: ( html ) => change( key, html ),
+			} );
+
+			controls[ key ] = built.control;
+
+			return built.element;
+		};
+
 		// ---------------------------------------------------------------
 		// Sections
 		// ---------------------------------------------------------------
@@ -317,7 +340,7 @@ export default {
 				field( {
 					id: 'kzsm-shortDescription',
 					label: strings.shortDescription,
-					control: bindTextarea( 'shortDescription', 3 ),
+					control: bindDescription( 'shortDescription', 3 ),
 					help: strings.shortDescriptionHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,
@@ -325,7 +348,7 @@ export default {
 				field( {
 					id: 'kzsm-description',
 					label: strings.fullDescription,
-					control: bindTextarea( 'description', 10 ),
+					control: bindDescription( 'description', 10 ),
 					help: strings.fullDescriptionHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,

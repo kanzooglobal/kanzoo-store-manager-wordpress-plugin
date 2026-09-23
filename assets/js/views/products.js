@@ -11,6 +11,7 @@ import { el, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
 import { getCatalogOptions } from '../core/catalog.js';
 import {
+	alert,
 	badge,
 	button,
 	card,
@@ -21,6 +22,7 @@ import {
 	pagination,
 	searchInput,
 	select,
+	setBusy,
 	skeleton,
 	sortButton,
 	table,
@@ -345,14 +347,58 @@ function actionsCell( context, row, refresh ) {
 /**
  * The products table.
  *
- * @param {Object}        context View context.
- * @param {Array<Object>} rows    Product rows.
- * @param {Function}      refresh Reloads the results region.
+ * @param {Object}        context  View context.
+ * @param {Array<Object>} rows     Product rows.
+ * @param {Function}      refresh  Reloads the results region.
+ * @param {Map}           selected Products ticked for a bulk change.
+ * @param {Object}        bulkbar  The bulk bar, told whenever the selection changes.
  *
  * @return {Node} Table.
  */
-function buildTable( context, rows, refresh ) {
+function buildTable( context, rows, refresh, selected, bulkbar ) {
 	const { strings, formatter } = context;
+
+	// Only rows this person could actually act on can be ticked. Offering a
+	// tick box over somebody else's product would promise something the server
+	// is right to refuse.
+	const selectable = rows.filter( ( row ) => row.canEdit || row.canDelete );
+	const boxes = new Map();
+
+	const selectAll = el( 'input', {
+		type: 'checkbox',
+		id: 'kzsm-select-all',
+		disabled: selectable.length === 0,
+	} );
+
+	/**
+	 * Keep the header box in step with the rows under it.
+	 */
+	const syncHeader = () => {
+		const ticked = selectable.filter( ( row ) => selected.has( row.id ) ).length;
+
+		selectAll.checked = ticked > 0 && ticked === selectable.length;
+		selectAll.indeterminate = ticked > 0 && ticked < selectable.length;
+
+		bulkbar.sync();
+	};
+
+	selectAll.addEventListener( 'change', () => {
+		selectable.forEach( ( row ) => {
+			if ( selectAll.checked ) {
+				selected.set( row.id, row );
+			} else {
+				selected.delete( row.id );
+			}
+
+			const box = boxes.get( row.id );
+
+			if ( box ) {
+				box.checked = selectAll.checked;
+			}
+		} );
+
+		syncHeader();
+	} );
 
 	const sortable = ( key, label ) => {
 		const field = SORTABLE[ key ];
@@ -374,6 +420,46 @@ function buildTable( context, rows, refresh ) {
 	return table( {
 		caption: strings.productsTitle,
 		columns: [
+			{
+				key: 'select',
+				label: el(
+					'span',
+					{},
+					hiddenLabel( strings.selectEveryProductHere, 'kzsm-select-all' ),
+					selectAll
+				),
+				nowrap: true,
+				render: ( row ) => {
+					if ( ! row.canEdit && ! row.canDelete ) {
+						return el( 'span', {} );
+					}
+
+					const box = el( 'input', {
+						type: 'checkbox',
+						id: `kzsm-select-${ row.id }`,
+						checked: selected.has( row.id ),
+					} );
+
+					boxes.set( row.id, box );
+
+					box.addEventListener( 'change', () => {
+						if ( box.checked ) {
+							selected.set( row.id, row );
+						} else {
+							selected.delete( row.id );
+						}
+
+						syncHeader();
+					} );
+
+					return el(
+						'span',
+						{},
+						hiddenLabel( sprintf( strings.selectProduct, row.name ), box.id ),
+						box
+					);
+				},
+			},
 			{
 				key: 'image',
 				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnImage ),
@@ -435,12 +521,14 @@ function buildTable( context, rows, refresh ) {
  *
  * @param {Object}        context View context.
  * @param {Array<Object>} rows    Product rows.
- * @param {Object}        paging  Pagination metadata.
- * @param {Function}      refresh Reloads the results region.
+ * @param {Object}        paging   Pagination metadata.
+ * @param {Function}      refresh  Reloads the results region.
+ * @param {Map}           selected Products ticked for a bulk change.
+ * @param {Object}        bulkbar  The bulk bar, told whenever the selection changes.
  *
  * @return {Node} Results.
  */
-function buildResults( context, rows, paging, refresh ) {
+function buildResults( context, rows, paging, refresh, selected, bulkbar ) {
 	const { strings, bootstrap, router } = context;
 
 	if ( rows.length === 0 ) {
@@ -489,8 +577,204 @@ function buildResults( context, rows, paging, refresh ) {
 				paging.total
 			)
 		),
-		card( { flush: true, body: buildTable( context, rows, refresh ) } )
+		card( { flush: true, body: buildTable( context, rows, refresh, selected, bulkbar ) } )
 	);
+}
+
+/**
+ * The bar that acts on ticked products.
+ *
+ * The list is where somebody notices that nine products are still drafts, or
+ * that a discontinued range is still on sale. Opening each one to change a
+ * dropdown is work people abandon halfway through, and a half-finished tidy-up
+ * is worse than none.
+ *
+ * Anything destructive says what it is about to do and to how many, in words,
+ * before it does it. A bulk action is one press that reaches a lot of products,
+ * which is exactly why it must not be one press that surprises anybody.
+ *
+ * @param {Object}   context  View context.
+ * @param {Map}      selected Products ticked for a change.
+ * @param {Function} refresh  Reloads the results region.
+ *
+ * @return {{element: Node, sync: Function}} The bar and the way to update it.
+ */
+function buildBulkBar( context, selected, refresh ) {
+	const { api, strings, toasts, bootstrap } = context;
+
+	const count = el( 'p', { class: 'kzsm-savebar__state' } );
+	const problems = el( 'div' );
+
+	const status = select( {
+		id: 'kzsm-bulk-status',
+		value: '',
+		choices: [
+			{ value: '', label: strings.bulkChooseStatus },
+			{ value: 'publish', label: strings.statusPublished },
+			{ value: 'draft', label: strings.statusDraft },
+			{ value: 'pending', label: strings.statusPending },
+		],
+	} );
+
+	const apply = button( {
+		label: strings.bulkApply,
+		variant: 'primary',
+		onClick: () => run( 'status', { status: status.value } ),
+	} );
+
+	const trash = button( {
+		label: strings.moveToTrash,
+		variant: 'danger',
+		onClick: () => run( 'trash' ),
+	} );
+
+	const clear = button( {
+		label: strings.bulkClearSelection,
+		variant: 'secondary',
+		onClick: () => refresh(),
+	} );
+
+	const element = el(
+		'div',
+		{ class: 'kzsm-stock-savebar', hidden: true },
+		problems,
+		el(
+			'div',
+			{ class: 'kzsm-savebar' },
+			count,
+			hiddenLabel( strings.bulkChooseStatus, status.id ),
+			status,
+			apply,
+			bootstrap.capabilities[ 'products.delete' ] ? trash : null,
+			clear
+		)
+	);
+
+	/**
+	 * Show or hide the bar, and say how much is ticked.
+	 */
+	const sync = () => {
+		const ticked = selected.size;
+
+		element.hidden = ticked === 0;
+
+		if ( ticked > 0 ) {
+			count.textContent = sprintf(
+				ticked === 1 ? strings.bulkOneSelected : strings.bulkManySelected,
+				String( ticked )
+			);
+		}
+	};
+
+	/**
+	 * Do one thing to everything ticked.
+	 *
+	 * @param {string} action  Either `status` or `trash`.
+	 * @param {Object} options `status` for a status change.
+	 */
+	const run = async ( action, options = {} ) => {
+		const chosen = Array.from( selected.values() );
+
+		if ( chosen.length === 0 ) {
+			return;
+		}
+
+		if ( 'status' === action && ! options.status ) {
+			replaceChildren(
+				problems,
+				alert( { tone: 'warning', title: strings.bulkChooseStatus, text: strings.bulkChooseStatusFirst } )
+			);
+
+			return;
+		}
+
+		const confirmed = await confirmDialog( {
+			title: 'trash' === action ? strings.bulkTrashTitle : strings.bulkStatusTitle,
+			text: 'trash' === action
+				? sprintf( strings.bulkTrashText, String( chosen.length ) )
+				: sprintf( strings.bulkStatusText, String( chosen.length ), statusLabelFor( strings, options.status ) ),
+			confirmLabel: 'trash' === action ? strings.moveToTrash : strings.bulkApply,
+			cancelLabel: strings.cancel,
+			destructive: 'trash' === action,
+		} );
+
+		if ( ! confirmed ) {
+			return;
+		}
+
+		const acting = 'trash' === action ? trash : apply;
+
+		setBusy( acting, true );
+		replaceChildren( problems );
+
+		try {
+			const result = await api.post( 'products/batch', {
+				action,
+				status: options.status,
+				items: chosen.map( ( row ) => ( { id: row.id, version: row.version } ) ),
+			} );
+
+			const failed = result.failed || [];
+			const done = ( result.done || [] ).length;
+
+			if ( failed.length === 0 ) {
+				toasts.success(
+					sprintf( 'trash' === action ? strings.bulkTrashed : strings.bulkStatusChanged, String( done ) )
+				);
+				await refresh();
+
+				return;
+			}
+
+			replaceChildren(
+				problems,
+				alert( {
+					tone: 'warning',
+					title: strings.bulkPartlyDoneTitle,
+					text: sprintf( strings.bulkPartlyDoneText, String( done ), String( failed.length ) ),
+					// Naming them is the difference between "something went
+					// wrong" and knowing which nine products still need doing.
+					list: failed.map( ( failure ) => {
+						const row = selected.get( failure.id );
+
+						return `${ row ? row.name : failure.id }: ${ failure.message }`;
+					} ),
+				} )
+			);
+
+			( result.done || [] ).forEach( ( id ) => selected.delete( id ) );
+			sync();
+		} catch ( error ) {
+			replaceChildren(
+				problems,
+				alert( {
+					tone: 'danger',
+					title: strings.somethingWentWrong,
+					text: ( error && error.message ) || strings.genericError,
+				} )
+			);
+		} finally {
+			setBusy( acting, false );
+		}
+	};
+
+	return { element, sync };
+}
+
+/**
+ * The words for a status the bulk bar offers.
+ *
+ * @param {Object} strings Translated text.
+ * @param {string} value   Status key.
+ *
+ * @return {string} Label.
+ */
+function statusLabelFor( strings, value ) {
+	return {
+		publish: strings.statusPublished,
+		draft: strings.statusDraft,
+		pending: strings.statusPending,
+	}[ value ] || value;
 }
 
 export default {
@@ -539,7 +823,17 @@ export default {
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
 		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
-		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region );
+
+		/**
+		 * Products ticked for a change, keyed by id and holding the row so the
+		 * version the list was drawn from travels with them. Emptied whenever
+		 * the results are, because a tick on a row that is no longer listed is
+		 * a change nobody can see themselves about to make.
+		 */
+		const selected = new Map();
+
+		const bulkbar = buildBulkBar( context, selected, () => refresh() );
+		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region, bulkbar.element );
 
 		/*
 		 * The newest request wins. Filtering, searching, sorting and paging all
@@ -581,6 +875,9 @@ export default {
 				toolbar = rebuilt;
 			}
 
+			selected.clear();
+			bulkbar.sync();
+
 			region.setAttribute( 'aria-busy', 'true' );
 
 			if ( region.childNodes.length === 0 ) {
@@ -621,7 +918,7 @@ export default {
 
 				replaceChildren(
 					region,
-					buildResults( context, data, paging, refresh ),
+					buildResults( context, data, paging, refresh, selected, bulkbar ),
 					pagination( {
 						page: paging.page,
 						perPage: paging.perPage,

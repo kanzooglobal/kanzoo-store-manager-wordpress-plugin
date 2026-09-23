@@ -1870,6 +1870,148 @@
 }
 
 /*
+ * A control inside the save bar sits next to the buttons rather than filling
+ * the row. `.kzsm-select` is full-width by default, which is right in a form
+ * and wrong here: it pushes every button onto a second line and doubles the
+ * height of a bar that is pinned over the table it belongs to.
+ */
+.kzsm-savebar .kzsm-select {
+	width: auto;
+	min-width: 11rem;
+	flex: 0 0 auto;
+}
+
+/*
+ * The description editor: a formatting bar over an editable surface that looks
+ * like the text box it replaces, so nothing about the form jumps when a product
+ * turns out to be one this cannot format.
+ */
+.kzsm-richtext {
+	border: 1px solid var(--kzsm-border-strong);
+	border-radius: var(--kzsm-radius);
+	background: var(--kzsm-surface);
+	overflow: hidden;
+}
+
+.kzsm-richtext--plain {
+	border: 0;
+	background: none;
+	overflow: visible;
+}
+
+.kzsm-richtext__toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--kzsm-space-1);
+	padding: var(--kzsm-space-2);
+	border-bottom: 1px solid var(--kzsm-border);
+	background: var(--kzsm-surface-sunken);
+}
+
+.kzsm-richtext__tool {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--kzsm-radius-sm);
+	background: none;
+	color: var(--kzsm-text-muted);
+	cursor: pointer;
+	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
+}
+
+.kzsm-richtext__tool:hover:not(:disabled) {
+	background: var(--kzsm-accent-softer);
+	color: var(--kzsm-text);
+}
+
+.kzsm-richtext__tool.is-active {
+	background: var(--kzsm-accent-soft);
+	border-color: var(--kzsm-accent-edge);
+	color: var(--kzsm-accent-text);
+}
+
+.kzsm-richtext__tool:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.kzsm-richtext__source {
+	margin-left: auto;
+	padding: var(--kzsm-space-1) var(--kzsm-space-2);
+	border: 0;
+	border-radius: var(--kzsm-radius-sm);
+	background: none;
+	color: var(--kzsm-text-muted);
+	font-family: inherit;
+	font-size: var(--kzsm-text-sm);
+	cursor: pointer;
+}
+
+.kzsm-richtext__source:hover {
+	color: var(--kzsm-text);
+	background: var(--kzsm-accent-softer);
+}
+
+.kzsm-richtext__surface {
+	padding: var(--kzsm-space-3);
+	color: var(--kzsm-text);
+	font-size: var(--kzsm-text-base);
+	line-height: 1.6;
+	overflow-wrap: break-word;
+}
+
+.kzsm-richtext__surface:focus {
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--kzsm-accent-ring);
+}
+
+/*
+ * The surface shows the shop's own content, so it has to style the elements
+ * that content is made of. Scoped here rather than left to the reset, which is
+ * `:where()` and deliberately carries no specificity at all.
+ */
+.kzsm-richtext__surface :where(p) { margin: 0 0 var(--kzsm-space-3); }
+.kzsm-richtext__surface :where(p:last-child) { margin-bottom: 0; }
+.kzsm-richtext__surface :where(h2, h3, h4) { margin: var(--kzsm-space-4) 0 var(--kzsm-space-2); font-weight: 600; }
+.kzsm-richtext__surface :where(h2) { font-size: var(--kzsm-text-lg); }
+.kzsm-richtext__surface :where(h3, h4) { font-size: var(--kzsm-text-base); }
+.kzsm-richtext__surface :where(ul, ol) { margin: 0 0 var(--kzsm-space-3); padding-left: var(--kzsm-space-5); }
+.kzsm-richtext__surface :where(li) { margin-bottom: var(--kzsm-space-1); }
+.kzsm-richtext__surface :where(a) { color: var(--kzsm-accent-text); text-decoration: underline; }
+.kzsm-richtext__surface :where(strong, b) { font-weight: 650; }
+.kzsm-richtext__surface :where(blockquote) {
+	margin: 0 0 var(--kzsm-space-3);
+	padding-left: var(--kzsm-space-3);
+	border-left: 3px solid var(--kzsm-border-strong);
+	color: var(--kzsm-text-muted);
+}
+
+.kzsm-richtext .kzsm-textarea {
+	border: 0;
+	border-radius: 0;
+	font-family: var(--kzsm-font-mono);
+	font-size: var(--kzsm-text-sm);
+}
+
+.kzsm-richtext .kzsm-textarea:focus {
+	box-shadow: inset 0 0 0 2px var(--kzsm-accent-ring);
+}
+
+/* The list of what failed inside a warning, so each one can be named. */
+.kzsm-alert__list {
+	margin: var(--kzsm-space-2) 0 0;
+	padding-left: var(--kzsm-space-5);
+	display: grid;
+	gap: var(--kzsm-space-1);
+	font-size: var(--kzsm-text-sm);
+}
+
+/*
  * A line that has been edited and not yet saved. Marked on the control itself
  * rather than the row, because on a long shelf the eye is on the numbers.
  */

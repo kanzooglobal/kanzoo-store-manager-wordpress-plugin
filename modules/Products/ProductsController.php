@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Products;
 
 use Kanzoo\StoreManager\Fields\FieldValues;
+use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Rest\AbstractController;
 
@@ -156,6 +157,25 @@ final class ProductsController extends AbstractController {
 					'methods'             => \WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_options' ),
 					'permission_callback' => $this->permission_for( 'products.read' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$this->namespace(),
+			'/products/batch',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'batch' ),
+
+					/*
+					 * The plural check only. Which capability each product needs
+					 * depends on what is being done to it — editing and trashing
+					 * are not the same permission — and that is settled per
+					 * product inside, on the product itself.
+					 */
+					'permission_callback' => $this->permission_for( 'products.edit' ),
 				),
 			)
 		);
@@ -540,6 +560,151 @@ final class ProductsController extends AbstractController {
 				'id'      => (int) $request->get_param( 'id' ),
 				'trashed' => true,
 			)
+		);
+	}
+
+	/**
+	 * Do one thing to several products.
+	 *
+	 * The list is where somebody notices that nine products are still drafts, or
+	 * that a discontinued range is still on sale. Opening each one to change a
+	 * dropdown is the kind of work people stop doing halfway through, and a
+	 * half-finished tidy-up is worse than none.
+	 *
+	 * Every product is still resolved and checked on its own, with the
+	 * capability the action actually needs rather than a general one, and
+	 * against the version the list was drawn from. One product failing does not
+	 * stop the rest, and what happened is reported product by product, so the
+	 * screen can say which changed and which did not and why.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function batch( \WP_REST_Request $request ) {
+		$body   = $request->get_json_params();
+		$body   = is_array( $body ) ? $body : array();
+		$action = isset( $body['action'] ) ? sanitize_key( (string) $body['action'] ) : '';
+		$items  = isset( $body['items'] ) && is_array( $body['items'] ) ? $body['items'] : array();
+
+		if ( ! in_array( $action, array( 'status', 'trash' ), true ) ) {
+			return $this->error(
+				'kzsm_unknown_bulk_action',
+				__( 'That is not something the portal can do to several products at once.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		if ( array() === $items ) {
+			return $this->error(
+				'kzsm_nothing_selected',
+				__( 'No products were selected.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		if ( count( $items ) > self::MAX_PER_PAGE ) {
+			return $this->error(
+				'kzsm_too_many_items',
+				sprintf(
+					/* translators: %s: the largest number of products that can be changed at once. */
+					__( 'Only %s products can be changed at once. Please do this in smaller batches.', 'kanzoo-store-manager' ),
+					number_format_i18n( self::MAX_PER_PAGE )
+				),
+				400
+			);
+		}
+
+		$status = 'status' === $action ? sanitize_key( (string) ( $body['status'] ?? '' ) ) : '';
+
+		if ( 'status' === $action && ! in_array( $status, array( 'publish', 'draft', 'pending', 'private' ), true ) ) {
+			return $this->error(
+				'kzsm_unknown_status',
+				__( 'That is not a status a product can be moved to.', 'kanzoo-store-manager' ),
+				400
+			);
+		}
+
+		$capability = 'trash' === $action ? 'products.delete' : 'products.edit';
+
+		$done   = array();
+		$failed = array();
+
+		foreach ( $items as $item ) {
+			$item = is_array( $item ) ? $item : array( 'id' => $item );
+			$id   = isset( $item['id'] ) ? absint( $item['id'] ) : 0;
+
+			$product = $this->resolve_product( $id );
+
+			if ( is_wp_error( $product ) ) {
+				$failed[] = $this->batch_failure( $id, $product );
+
+				continue;
+			}
+
+			if ( ! Permissions::can( $capability, $id ) ) {
+				$failed[] = array(
+					'id'      => $id,
+					'code'    => 'kzsm_cannot_change',
+					'message' => 'trash' === $action
+						? __( 'You do not have permission to remove this product.', 'kanzoo-store-manager' )
+						: __( 'You do not have permission to change this product.', 'kanzoo-store-manager' ),
+				);
+
+				continue;
+			}
+
+			$version = isset( $item['version'] ) ? (string) $item['version'] : '';
+
+			try {
+				$result = 'trash' === $action
+					? $this->writer->trash( $product )
+					: $this->writer->update( $product, array( 'status' => $status ), $version );
+			} catch ( \Throwable $exception ) {
+				$reported = $this->unexpected(
+					$exception,
+					'Failed a bulk product action',
+					array(
+						'product_id' => $id,
+						'action'     => $action,
+					)
+				);
+				$failed[] = $this->batch_failure( $id, $reported );
+
+				continue;
+			}
+
+			if ( is_wp_error( $result ) ) {
+				$failed[] = $this->batch_failure( $id, $result );
+
+				continue;
+			}
+
+			$done[] = $id;
+		}
+
+		return $this->respond(
+			array(
+				'action' => $action,
+				'done'   => $done,
+				'failed' => $failed,
+			)
+		);
+	}
+
+	/**
+	 * One product's failure, in the shape the screen reports.
+	 *
+	 * @param int       $id    Product id.
+	 * @param \WP_Error $error What went wrong.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function batch_failure( int $id, \WP_Error $error ): array {
+		return array(
+			'id'      => $id,
+			'code'    => $error->get_error_code(),
+			'message' => $error->get_error_message(),
 		);
 	}
 
