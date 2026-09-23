@@ -131,6 +131,16 @@
 	-->
 	<exclude-pattern>/tests/browser/*</exclude-pattern>
 
+	<!--
+		The activation rehearsal declares WordPress's own functions, unprefixed,
+		because that is the whole point: the plugin has to meet the names
+		WordPress really provides. Like the browser harness it imitates
+		something else rather than following this project's house style, and it
+		is never shipped. Syntax is still checked by `php -l` in CI, and the
+		scripts themselves run there on every push.
+	-->
+	<exclude-pattern>/tests/rehearsal/*</exclude-pattern>
+
 	<exclude-pattern>/vendor/*</exclude-pattern>
 	<exclude-pattern>/node_modules/*</exclude-pattern>
 </ruleset>

@@ -45,6 +45,13 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
     const page = await ctx.newPage();
     const broken = [];
 
+    // Start from the fixtures every time. Without this the run inherits
+    // whatever the previous suite left behind, and a screen that another suite
+    // emptied or broke reports as an accessibility failure here — which is both
+    // a false alarm and, worse, order-dependent: the same code passes or fails
+    // depending on what ran before it.
+    await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
+
     for (const [name, url] of SCREENS) {
       await page.goto(BASE + url, { waitUntil: 'networkidle' });
       await page.waitForTimeout(700);

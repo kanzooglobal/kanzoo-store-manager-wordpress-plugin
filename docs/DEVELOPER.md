@@ -580,6 +580,45 @@ bare element belongs in `:where()`. `[hidden]` and `:focus-visible` are the
 deliberate exceptions: those are enforcement, not defaults, and they keep their
 specificity and their `!important`.
 
+### The one rule about hook callbacks
+
+**A callback handed to WordPress must not declare a required scalar parameter
+type.** Not `string`, not `int`, not `array`, not `bool`.
+
+The whole codebase is `declare( strict_types = 1 )`, which is the right default
+everywhere except at this one boundary. WordPress passes hook arguments loosely
+and always has: a filter that normally receives a string can receive `null` or
+`false`, an action fired by another plugin may pass nothing at all, and the
+value reaching a filter is whatever the previous callback in the chain returned
+— including another plugin's mistake. Under `strict_types` any of those is an
+uncatchable `TypeError`, which is a white screen, not a warning.
+
+This is not hypothetical. `SettingsPage::enqueue()` declared
+`string $hook_suffix`; WordPress passes `$GLOBALS['hook_suffix']` to
+`admin_enqueue_scripts`, which is not guaranteed to be set, and any plugin
+firing that action by hand passes nothing. That signature was a fatal error in
+wp-admin waiting for one of those two things to happen.
+
+So a hook callback takes its arguments untyped, with a default, and converts or
+checks them in the body:
+
+```php
+public function enqueue( $hook_suffix = '' ): void {
+    if ( false === strpos( (string) $hook_suffix, self::SLUG ) ) {
+        return;
+    }
+    ...
+```
+
+A filter whose value arrives in the wrong shape hands it back untouched rather
+than trying to repair it. The site is already misconfigured; the portal
+declining to act is a far better outcome than the portal taking the blame for a
+crash.
+
+Return types stay declared — those are this code's own promise, not somebody
+else's input. `tests/rehearsal/callbacks.php` boots the plugin and reflects over
+every callback actually registered, so this cannot quietly come back.
+
 ### The brand colour
 
 An administrator picks one colour. The portal derives everything else from it,

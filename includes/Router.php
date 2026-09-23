@@ -86,11 +86,22 @@ final class Router {
 	/**
 	 * Make the portal path readable from the query.
 	 *
-	 * @param array<int, string> $vars Registered query variables.
+	 * Untyped on purpose. WordPress passes an array here, but a plugin earlier
+	 * in the filter chain that returns something else would, under
+	 * `strict_types`, turn its own mistake into a fatal error attributed to
+	 * this plugin. Whatever arrives is handed back untouched instead: the site
+	 * is already misconfigured, and the portal declining to add its variable is
+	 * a far better outcome than a white screen.
 	 *
-	 * @return array<int, string>
+	 * @param mixed $vars Registered query variables.
+	 *
+	 * @return mixed
 	 */
-	public function register_query_var( array $vars ): array {
+	public function register_query_var( $vars ) {
+		if ( ! is_array( $vars ) ) {
+			return $vars;
+		}
+
 		$vars[] = self::QUERY_VAR;
 
 		return $vars;

@@ -91,10 +91,41 @@ final class SettingsSanitizeTest extends TestCase {
 	}
 
 	/**
-	 * An empty portal title falls back rather than leaving the chrome blank.
+	 * Clearing the portal name stores nothing, rather than a frozen English name.
+	 *
+	 * The name the client sees is resolved when the portal is drawn, so an empty
+	 * setting means "use the default", in the reader's own language. Writing the
+	 * translated default into the database instead would pin the portal to
+	 * whichever language it happened to be saved in. BrandingNameTest covers the
+	 * other half: that an empty setting never leaves the chrome blank.
 	 */
-	public function test_portal_title_falls_back_when_empty(): void {
-		$this->assertSame( 'Store Manager', Settings::sanitize( array( 'portal_title' => '   ' ) )['portal_title'] );
+	public function test_clearing_the_portal_title_stores_nothing(): void {
+		$this->assertSame( '', Settings::sanitize( array( 'portal_title' => '   ' ) )['portal_title'] );
+	}
+
+	/**
+	 * No default may be translated.
+	 *
+	 * `Settings::defaults()` runs before `init`, and the activation hook writes
+	 * its result into the database. A translated value there produces a
+	 * "called incorrectly" notice on WordPress 6.7 and newer, and freezes one
+	 * language into the site's stored settings. This is asserted rather than
+	 * left to review because the tempting place to put a default name is
+	 * exactly the place it must not go.
+	 */
+	public function test_no_default_is_translated(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/Settings.php' );
+		$start  = strpos( $source, 'public static function defaults(): array {' );
+
+		$this->assertNotFalse( $start, 'Settings::defaults() has moved; this check needs updating.' );
+
+		$body = substr( $source, (int) $start, (int) strpos( $source, "\n\t}", (int) $start ) - (int) $start );
+
+		$this->assertSame(
+			0,
+			preg_match( '/\b(__|_x|_n|esc_html__|esc_attr__)\s*\(/', $body ),
+			'A default setting is translated. Resolve it at display time instead.'
+		);
 	}
 
 	/**

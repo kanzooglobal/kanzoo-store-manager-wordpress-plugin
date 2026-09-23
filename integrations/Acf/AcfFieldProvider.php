@@ -315,12 +315,16 @@ final class AcfFieldProvider implements ProductFieldProviderInterface {
 	 * Without this, every ACF field lands in a section the editor has no label
 	 * for and the groups the administrator built disappear.
 	 *
-	 * @param array<int, array{id: string, label: string, order: int}> $sections Sections.
+	 * Untyped for the same reason as the router's query variable filter: this is
+	 * a public filter, and a third-party callback that returns the wrong shape
+	 * should not be able to fatal the portal from here.
 	 *
-	 * @return array<int, array{id: string, label: string, order: int}>
+	 * @param mixed $sections Sections.
+	 *
+	 * @return mixed
 	 */
-	public function register_sections( array $sections ): array {
-		if ( ! $this->is_available() ) {
+	public function register_sections( $sections ) {
+		if ( ! is_array( $sections ) || ! $this->is_available() ) {
 			return $sections;
 		}
 

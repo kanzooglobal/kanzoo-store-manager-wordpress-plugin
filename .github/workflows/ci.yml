@@ -39,6 +39,21 @@ jobs:
       - name: Run unit tests
         run: vendor/bin/phpunit --no-coverage
 
+      # The unit tests never load the plugin the way WordPress does. This runs
+      # the install, the activation hook and boot against a stub WordPress, on
+      # every PHP version the plugin claims to support, because an activation
+      # fatal is a white screen on a live store rather than a failing test.
+      - name: Rehearse installing and activating the plugin
+        run: |
+          php tests/rehearsal/rehearse.php without-wc
+          php tests/rehearsal/rehearse.php with-wc-frontend
+          php tests/rehearsal/rehearse.php with-wc-admin
+          php tests/rehearsal/callbacks.php
+          php tests/rehearsal/translations.php
+          php tests/rehearsal/translations.php without-wc
+          php tests/rehearsal/uninstall-rehearsal.php
+          php tests/rehearsal/uninstall-rehearsal.php multisite
+
   javascript:
     name: JavaScript
     runs-on: ubuntu-latest
@@ -126,3 +141,27 @@ jobs:
           name: browser-screenshots
           path: tests/browser/*.png
           if-no-files-found: ignore
+
+  package:
+    name: Installable archive
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+
+      # Builds the zip a site owner uploads, and refuses to build one that
+      # carries development files, fails to parse, or contains a class its own
+      # autoloader cannot find.
+      - name: Build and check the archive
+        run: ./bin/build-zip.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kanzoo-store-manager
+          path: build/*.zip

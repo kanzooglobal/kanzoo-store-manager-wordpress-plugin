@@ -41,6 +41,16 @@ final class Settings {
 	/**
 	 * Default settings.
 	 *
+	 * Nothing here may be translated. `defaults()` is reached while the plugin
+	 * is still starting up, before `init`, and WordPress 6.7 reports a text
+	 * domain loaded that early as a mistake — in a notice the site owner sees.
+	 * It is also simply wrong: the activation hook writes these defaults into
+	 * the database, so a translated default would freeze one language into a
+	 * site's settings for good.
+	 *
+	 * An empty value means "no choice has been made". The name the client
+	 * actually sees is resolved at display time, in Branding.
+	 *
 	 * @return array<string, mixed>
 	 */
 	public static function defaults(): array {
@@ -50,7 +60,7 @@ final class Settings {
 			'allowed_roles'  => array( Capabilities::ROLE ),
 			'block_admin'    => true,
 			'hide_admin_bar' => true,
-			'portal_title'   => __( 'Store Manager', 'kanzoo-store-manager' ),
+			'portal_title'   => '',
 			'store_name'     => '',
 			'logo_id'        => 0,
 			'logo_dark_id'   => 0,
@@ -138,9 +148,10 @@ final class Settings {
 		}
 
 		if ( array_key_exists( 'portal_title', $values ) ) {
-			$title = sanitize_text_field( (string) $values['portal_title'] );
-
-			$clean['portal_title'] = '' !== $title ? $title : self::defaults()['portal_title'];
+			// Empty means "use the default name", which Branding resolves in the
+			// reader's own language. Storing the translated literal here would
+			// pin the portal to whichever language the settings were last saved in.
+			$clean['portal_title'] = sanitize_text_field( (string) $values['portal_title'] );
 		}
 
 		if ( array_key_exists( 'store_name', $values ) ) {

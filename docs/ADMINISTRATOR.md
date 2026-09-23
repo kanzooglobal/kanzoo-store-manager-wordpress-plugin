@@ -12,6 +12,42 @@ there instead of in the WordPress admin.
 WooCommerce keeps doing all the actual work. The portal creates no separate
 store database and changes nothing about how the shop functions.
 
+## Installing it
+
+Upload the plugin as a zip, the same way as any other WordPress plugin.
+
+1. Build the archive with `./bin/build-zip.sh`. It writes
+   `build/kanzoo-store-manager-1.0.0.zip` and checks it before it hands it over.
+   **Do not zip the repository folder itself** — that carries the test suite and
+   several gigabytes of development dependencies, none of which belong on a live
+   site.
+2. In WordPress, go to **Plugins → Add New → Upload Plugin**, choose the zip and
+   install it.
+3. Activate it.
+
+### Before you activate
+
+Nothing here will stop the plugin working, but knowing it first saves guessing
+later.
+
+- **PHP 7.4 or newer, WordPress 6.0 or newer, WooCommerce 7.1 or newer.** If any
+  of these is too old, or WooCommerce is missing, the plugin does not start and
+  says so in an admin notice naming exactly what is wrong. It never deactivates
+  itself and never produces an error page, so a site mid-way through a
+  WooCommerce update recovers on its own.
+- **Activating without WooCommerce is safe.** You can install this first and
+  WooCommerce second.
+- **Activation changes very little.** It creates the Store Manager role, writes
+  the default settings if none exist, and refreshes the site permalinks. It
+  creates no pages, no database tables and no content, and touches nothing that
+  belongs to WooCommerce.
+- **Re-activating never resets your settings.** Deactivating and activating
+  again leaves everything you configured exactly as it was.
+- **Plain permalinks work, but give an ugly address.** If **Settings →
+  Permalinks** is set to *Plain*, the portal runs from a query-string address
+  instead of `/manage/`. Any other permalink setting gives it a proper one. The
+  Diagnostics tab says which you have.
+
 ## Turning it on
 
 1. **Check WooCommerce is active.** The plugin needs WooCommerce 7.1 or newer.

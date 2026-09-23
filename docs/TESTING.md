@@ -40,6 +40,45 @@ they found something:
   work. It found two screens offering Try again to somebody whose session had
   expired, where pressing it could only fail again.
 
+`tests/rehearsal/` answers the one question the other two cannot: would this
+plugin install and activate on a real site without breaking it? Neither the unit
+tests nor the browser suites ever run the path WordPress actually runs — loading
+the plugin file, calling the activation hook, booting on `plugins_loaded` — and
+a mistake there is not a failing test but a white screen on a live store, often
+with the plugin half-installed and the admin locked out.
+
+```bash
+php tests/rehearsal/rehearse.php without-wc
+php tests/rehearsal/rehearse.php with-wc-frontend
+php tests/rehearsal/rehearse.php with-wc-admin
+php tests/rehearsal/callbacks.php
+php tests/rehearsal/translations.php
+php tests/rehearsal/uninstall-rehearsal.php
+```
+
+It found three things before the plugin was ever installed anywhere:
+
+- An `admin_enqueue_scripts` callback that declared `string $hook_suffix`.
+  WordPress passes `$GLOBALS['hook_suffix']` there, which is not guaranteed to
+  be set, and any plugin firing that action by hand may pass nothing — either of
+  which is an uncatchable `TypeError` under `strict_types`, in wp-admin.
+- Two filter callbacks that would have turned another plugin's bad return value
+  into this plugin's fatal error.
+- A translated default setting. `Settings::defaults()` runs before `init` and
+  the activation hook writes its result into the database, so that one line both
+  produced a "called incorrectly" notice on WordPress 6.7 and newer and froze
+  English into the stored settings of every non-English site.
+
+Each scenario runs in its own process and asserts which path it took, because an
+earlier version did not: `function_exists( 'WC' )` cannot be undone once
+declared, so a single process quietly ran the "WooCommerce missing" path three
+times and reported a boot it had never performed as fine.
+
+`bin/build-zip.sh` builds the archive a site owner uploads and refuses to build
+one that carries development files, fails to parse, or contains a class its own
+autoloader cannot find. The repository is roughly three gigabytes with its
+development dependencies; the plugin is under half a megabyte.
+
 These tests stub the handful of WordPress functions the units under test call.
 They are not a substitute for running the plugin on a real site, and they do not
 pretend to be.

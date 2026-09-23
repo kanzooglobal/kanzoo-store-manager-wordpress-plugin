@@ -133,10 +133,16 @@ final class SettingsPage {
 	/**
 	 * Load the media picker on this screen only.
 	 *
-	 * @param string $hook_suffix Current admin page.
+	 * Deliberately untyped. WordPress passes `$GLOBALS['hook_suffix']` to this
+	 * action, which is not guaranteed to be set, and a plugin firing
+	 * `admin_enqueue_scripts` by hand may pass nothing at all. Under
+	 * `strict_types` a declared `string` turns either of those into a fatal in
+	 * wp-admin, so the value is accepted as it comes and made a string here.
+	 *
+	 * @param mixed $hook_suffix Current admin page.
 	 */
-	public function enqueue( string $hook_suffix ): void {
-		if ( false === strpos( $hook_suffix, self::SLUG ) ) {
+	public function enqueue( $hook_suffix = '' ): void {
+		if ( false === strpos( (string) $hook_suffix, self::SLUG ) ) {
 			return;
 		}
 
@@ -308,7 +314,8 @@ final class SettingsPage {
 			'portal_title',
 			__( 'Portal name', 'kanzoo-store-manager' ),
 			(string) $settings['portal_title'],
-			__( 'Shown in the browser tab and above the navigation. The internal plugin name is never shown to the client.', 'kanzoo-store-manager' )
+			__( 'Shown in the browser tab and above the navigation. The internal plugin name is never shown to the client.', 'kanzoo-store-manager' ),
+			$this->plugin->branding()->portal_title()
 		);
 
 		$this->text_row(
@@ -888,18 +895,22 @@ final class SettingsPage {
 	 * @param string $label       Field label.
 	 * @param string $value       Current value.
 	 * @param string $description Help text.
+	 * @param string $placeholder Shown when the field is empty, so the client can
+	 *                            see what the portal will be called if they leave
+	 *                            it blank.
 	 */
-	private function text_row( string $key, string $label, string $value, string $description ): void {
+	private function text_row( string $key, string $label, string $value, string $description, string $placeholder = '' ): void {
 		printf(
 			'<tr><th scope="row"><label for="kzsm-%1$s">%2$s</label></th><td>
-				<input type="text" id="kzsm-%1$s" class="regular-text" name="%3$s[%1$s]" value="%4$s">
+				<input type="text" id="kzsm-%1$s" class="regular-text" name="%3$s[%1$s]" value="%4$s" placeholder="%6$s">
 				<p class="description">%5$s</p>
 			</td></tr>',
 			esc_attr( $key ),
 			esc_html( $label ),
 			esc_attr( Settings::OPTION ),
 			esc_attr( $value ),
-			esc_html( $description )
+			esc_html( $description ),
+			esc_attr( $placeholder )
 		);
 	}
 
