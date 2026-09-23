@@ -1551,11 +1551,16 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		private array $props;
 
 		/**
-		 * Whether a status change is refused, as a plugin's save hook can.
+		 * How a status change is refused, if it is.
 		 *
-		 * @var bool
+		 * `save` is a plugin's save hook or the database throwing while the
+		 * order is saved; `edit` is a handler of the manual status-change
+		 * action throwing before the save. WooCommerce answers the two
+		 * differently, and update_status() below follows it.
+		 *
+		 * @var string
 		 */
-		public bool $refuse_status = false;
+		public string $refuse_status = '';
 
 		/**
 		 * Whether showing the order throws, as a plugin's filter can.
@@ -1691,24 +1696,51 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		/**
 		 * Move the order, as WooCommerce's own transition does.
 		 *
+		 * A refusal is answered as WooCommerce answers it. An exception from
+		 * the manual status-change action escapes set_status(), so
+		 * update_status() catches it, adds a note and answers false. An
+		 * exception from the save itself is caught inside save(), which adds
+		 * its own note and returns normally; the transition then fires anyway
+		 * and update_status() answers true. Either way nothing is stored, so
+		 * the order wc_get_order() loads next keeps its old status, while
+		 * this copy carries the new one as WooCommerce's unsaved change.
+		 *
 		 * @param string $status   New status.
 		 * @param string $note     Note recorded with the change.
 		 * @param bool   $manual   Whether a person asked for it.
 		 */
 		public function update_status( $status, $note = '', $manual = false ): bool {
-			/*
-			 * WooCommerce catches an exception thrown while saving the change —
-			 * a plugin refusing it from a save hook, say — logs it, adds a note
-			 * and returns false with the status unchanged.
-			 */
-			if ( $this->refuse_status ) {
-				$this->added_notes[] = array(
-					'note'     => 'Update status event failed.',
-					'customer' => 0,
-					'manual'   => false,
-				);
+			if ( '' !== $this->refuse_status ) {
+				$stored = clone $this;
 
-				return false;
+				$this->props['status'] = (string) $status;
+
+				if ( 'edit' === $this->refuse_status ) {
+					$this->added_notes[] = array(
+						'note'     => 'Update status event failed.',
+						'customer' => 0,
+						'manual'   => false,
+					);
+				} else {
+					$this->added_notes[] = array(
+						'note'     => 'Error saving order ID ' . $this->id . '.',
+						'customer' => 0,
+						'manual'   => false,
+					);
+					$this->transitions[] = array(
+						'status' => $status,
+						'note'   => $note,
+						'manual' => $manual,
+					);
+				}
+
+				$stored->added_notes = $this->added_notes;
+
+				if ( isset( WC_Test_State::$orders[ $this->id ] ) ) {
+					WC_Test_State::$orders[ $this->id ] = $stored;
+				}
+
+				return 'edit' !== $this->refuse_status;
 			}
 
 			$this->transitions[]           = array(

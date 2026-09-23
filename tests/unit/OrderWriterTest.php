@@ -134,18 +134,59 @@ final class OrderWriterTest extends TestCase {
 	}
 
 	/**
-	 * A change WooCommerce did not accept is not reported as made.
+	 * A change WooCommerce did not store is not reported as made.
+	 *
+	 * The case that matters is a refusal from a save hook. WooCommerce catches
+	 * that inside the save and update_status() still answers true, and the
+	 * order in hand carries the new status although nothing was stored. Only
+	 * reading the order again tells the two apart.
+	 *
+	 * @dataProvider provide_refusals
+	 *
+	 * @param string $refusal How the change is refused.
 	 */
-	public function test_a_refused_change_is_reported_as_refused(): void {
+	public function test_a_refused_change_is_reported_as_refused( string $refusal ): void {
 		$order = new WC_Order( 5000, array( 'status' => 'processing' ) );
 
-		$order->refuse_status = true;
+		WC_Test_State::$orders[5000] = $order;
+		$order->refuse_status        = $refusal;
 
 		$result = $this->writer->set_status( $order, 'completed', '' );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'kzsm_order_status_refused', $result->get_error_code() );
-		$this->assertSame( 'processing', $order->get_status() );
+		$this->assertSame( 422, $result->get_error_data()['status'] );
+		$this->assertSame( 'processing', wc_get_order( 5000 )->get_status() );
+	}
+
+	/**
+	 * The two ways WooCommerce refuses a status change.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function provide_refusals(): array {
+		return array(
+			'from a save hook, update_status() answering true' => array( 'save' ),
+			'from the status-change action, update_status() answering false' => array( 'edit' ),
+		);
+	}
+
+	/**
+	 * A change the store carried further than asked was still made.
+	 *
+	 * A store that completes an order the moment it is processing moves it
+	 * on from a status hook. The order no longer holds the status asked for,
+	 * but it did leave the one it was in, so it is not reported as refused.
+	 */
+	public function test_a_change_the_store_carried_further_is_not_refused(): void {
+		$order = new WC_Order( 5000, array( 'status' => 'on-hold' ) );
+		$later = new WC_Order( 5000, array( 'status' => 'completed' ) );
+
+		WC_Test_State::$orders[5000] = $later;
+
+		$result = $this->writer->set_status( $order, 'processing', '' );
+
+		$this->assertSame( $later, $result );
 	}
 
 	/**
