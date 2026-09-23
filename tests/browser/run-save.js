@@ -216,6 +216,42 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('and the categories are ticked as the store filed it') : fail('the category boxes do not match what was stored');
   (await state()) === 'All changes saved' ? pass('with nothing left to save') : fail('after the save the bar said ' + JSON.stringify(await state()));
 
+  // ---- Extra details that could not be read back after a save ----
+  // The save went through, but reading the custom fields back failed, so the
+  // answer leaves them out and says so. The screen keeps what it knew of
+  // them rather than taking every one as empty.
+  await page.goto(BASE + '/manage/products/100/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-cf-material', { timeout: 6000 });
+  const unreadable = async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    Object.assign(payload.data, { customFields: [], customFieldSections: [], customFieldValues: {}, customFieldMedia: {}, customFieldsUnavailable: true });
+    await route.fulfill({ response, json: payload });
+  };
+  await page.route('**/v1/products/100', unreadable);
+  await page.fill('#kzsm-cf-care', 'Wipe clean');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+
+  (await state()) === 'All changes saved'
+    ? pass('a save whose extra details could not be read back leaves the screen saved') : fail('after the save the bar said ' + JSON.stringify(await state()));
+  ((await page.textContent('.kzsm-editor__main').catch(() => '')) || '').includes('could not be read back')
+    ? pass('and says the extra details on screen may not be what is stored') : fail('no warning about the extra details');
+
+  let afterUnread = null;
+  await page.unroute('**/v1/products/100');
+  await page.route('**/v1/products/100', async (route) => {
+    if (route.request().method() === 'PATCH') afterUnread = JSON.parse(route.request().postData() || '{}');
+    await unreadable(route);
+  });
+  await page.fill('#kzsm-name', 'Unread jug');
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForTimeout(700);
+  await page.unroute('**/v1/products/100');
+  afterUnread && afterUnread.name === 'Unread jug' && !('customFields' in afterUnread)
+    ? pass('and the next save sends only what was changed') : fail('the next save sent ' + JSON.stringify(afterUnread));
+
   // ---- A stale screen, changing only a custom field ----
   await page.goto(BASE + '/manage/products/101/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });

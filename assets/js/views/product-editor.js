@@ -1472,8 +1472,25 @@ export default {
 					}
 				} );
 
+				const storedCustom = saved.customFieldValues || {};
+
 				Object.keys( customValues ).forEach( ( key ) => {
-					const stored = ( saved.customFieldValues || {} )[ key ];
+					/*
+					 * A field the answer does not carry could not be read
+					 * back. What it holds is still known: what this save
+					 * sent, or what it held before. Taking "nothing" as its
+					 * value made every filled-in field look changed, and the
+					 * next save of anything sent them all.
+					 */
+					if ( saved.customFieldsUnavailable || ! Object.prototype.hasOwnProperty.call( storedCustom, key ) ) {
+						if ( Object.prototype.hasOwnProperty.call( customChanges, key ) ) {
+							customBaseline[ key ] = copy( customChanges[ key ] );
+						}
+
+						return;
+					}
+
+					const stored = storedCustom[ key ];
 
 					customBaseline[ key ] = copy( stored );
 
@@ -1481,6 +1498,10 @@ export default {
 						customValues[ key ] = copy( stored );
 					}
 				} );
+
+				if ( saved.customFieldsUnavailable && showing ) {
+					replaceChildren( conflictSlot, alert( { tone: 'warning', text: strings.customFieldsNotReadBack } ) );
+				}
 
 				refreshState();
 				toasts.success( strings.productUpdated );

@@ -467,8 +467,20 @@ export default {
 							draft[ key ] = copy( saved[ key ] );
 						}
 					} );
+					const storedCustom = saved.customFieldValues || {};
+
 					Object.keys( custom.values ).forEach( ( key ) => {
-						const stored = ( saved.customFieldValues || {} )[ key ];
+						// Not read back: kept as sent, or as it was, as the
+						// product editor does, rather than taken as empty.
+						if ( saved.customFieldsUnavailable || ! Object.prototype.hasOwnProperty.call( storedCustom, key ) ) {
+							if ( Object.prototype.hasOwnProperty.call( customChanges, key ) ) {
+								customBaseline[ key ] = copy( customChanges[ key ] );
+							}
+
+							return;
+						}
+
+						const stored = storedCustom[ key ];
 
 						customBaseline[ key ] = copy( stored );
 
@@ -476,6 +488,10 @@ export default {
 							custom.values[ key ] = copy( stored );
 						}
 					} );
+
+					if ( saved.customFieldsUnavailable ) {
+						replaceChildren( errorSlot, alert( { tone: 'warning', text: strings.customFieldsNotReadBack } ) );
+					}
 
 					// Drawn again from what was stored, which is what the
 					// variation now counts: its own number, or the product's.
