@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager;
 
+use Kanzoo\StoreManager\Support\Text;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -192,10 +194,10 @@ final class Branding {
 		}
 
 		if ( count( $words ) === 1 ) {
-			return strtoupper( mb_substr( $words[0], 0, 2 ) );
+			return strtoupper( Text::truncate( $words[0], 2 ) );
 		}
 
-		return strtoupper( mb_substr( $words[0], 0, 1 ) . mb_substr( $words[1], 0, 1 ) );
+		return strtoupper( Text::truncate( $words[0], 1 ) . Text::truncate( $words[1], 1 ) );
 	}
 
 	/**
@@ -401,7 +403,7 @@ final class Branding {
 			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
 		}
 
-		if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
+		if ( 1 !== preg_match( '/^[0-9a-f]{6}$/iD', $hex ) ) {
 			return array( 67, 56, 202 );
 		}
 

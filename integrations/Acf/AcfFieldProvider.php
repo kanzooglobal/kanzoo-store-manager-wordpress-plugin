@@ -606,7 +606,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 					$scope = 'product' === $value ? FieldDefinition::SCOPE_PRODUCT : ( 'product_variation' === $value ? FieldDefinition::SCOPE_VARIATION : '' );
 				} elseif ( in_array( $param, array( 'post_taxonomy', 'post_category', 'post_term' ), true ) ) {
 					$scope = 1 === preg_match( '/^(product_cat|product_tag|product_type|product_visibility|product_shipping_class|pa_[a-z0-9_\-]+):/', $value ) ? FieldDefinition::SCOPE_PRODUCT : '';
-				} elseif ( 'post' === $param && ctype_digit( $value ) && function_exists( 'get_post_type' ) ) {
+				} elseif ( 'post' === $param && 1 === preg_match( '/^[0-9]+$/D', $value ) && function_exists( 'get_post_type' ) ) {
 					$type  = (string) get_post_type( (int) $value );
 					$scope = 'product' === $type ? FieldDefinition::SCOPE_PRODUCT : ( 'product_variation' === $type ? FieldDefinition::SCOPE_VARIATION : '' );
 				} elseif ( 0 === strpos( $param, 'product' ) || 0 === strpos( $param, 'woo' ) ) {

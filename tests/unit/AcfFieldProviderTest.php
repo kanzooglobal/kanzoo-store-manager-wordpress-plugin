@@ -844,4 +844,32 @@ final class AcfFieldProviderTest extends TestCase {
 
 		$this->assertIsArray( $inspector->acf_groups() );
 	}
+
+	/**
+	 * A group attached to one product or one variation by its id is found.
+	 *
+	 * ACF stores the id as text. Only whole numbers are ids: anything else,
+	 * including a number with a line break after it, points at nothing.
+	 */
+	public function test_a_group_attached_to_one_post_by_id_is_scoped_to_it(): void {
+		\WC_Test_State::$products[40] = new \WC_Product_Simple( 40 );
+		\WC_Test_State::$products[41] = new \WC_Product_Variation( 41 );
+		$rule                         = static function ( string $value ): array {
+			return array(
+				array(
+					array(
+						'param'    => 'post',
+						'operator' => '==',
+						'value'    => $value,
+					),
+				),
+			);
+		};
+
+		$this->assertSame( array( FieldDefinition::SCOPE_PRODUCT ), AcfFieldProvider::scopes_targeted( $rule( '40' ) ) );
+		$this->assertSame( array( FieldDefinition::SCOPE_VARIATION ), AcfFieldProvider::scopes_targeted( $rule( '41' ) ) );
+		$this->assertSame( array(), AcfFieldProvider::scopes_targeted( $rule( '40abc' ) ) );
+		$this->assertSame( array(), AcfFieldProvider::scopes_targeted( $rule( "40\n" ) ) );
+		$this->assertSame( array(), AcfFieldProvider::scopes_targeted( $rule( '' ) ) );
+	}
 }

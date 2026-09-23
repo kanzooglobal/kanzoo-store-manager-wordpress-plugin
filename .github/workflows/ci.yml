@@ -54,6 +54,17 @@ jobs:
           php tests/rehearsal/uninstall-rehearsal.php
           php tests/rehearsal/uninstall-rehearsal.php multisite
 
+      # mbstring and ctype are optional PHP extensions, and a host built without
+      # them must still boot the plugin. The unit suite runs the text handling
+      # itself without them (WithoutMbstringTest); this boots the whole plugin.
+      - name: Rehearse on a PHP without mbstring or ctype
+        run: |
+          disabled="$(php -r 'echo implode(",", array_merge((array) get_extension_funcs("mbstring"), (array) get_extension_funcs("ctype")));')"
+          php -d "disable_functions=$disabled" tests/rehearsal/rehearse.php without-wc
+          php -d "disable_functions=$disabled" tests/rehearsal/rehearse.php with-wc-frontend
+          php -d "disable_functions=$disabled" tests/rehearsal/rehearse.php with-wc-admin
+          php -d "disable_functions=$disabled" tests/rehearsal/uninstall-rehearsal.php
+
   javascript:
     name: JavaScript
     runs-on: ubuntu-latest

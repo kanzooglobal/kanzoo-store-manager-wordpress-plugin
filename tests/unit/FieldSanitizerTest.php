@@ -176,4 +176,23 @@ final class FieldSanitizerTest extends TestCase {
 
 		$this->assertSame( 'Line one bold', $this->sanitizer->sanitize( $field, 'Line one <strong>bold</strong>' ) );
 	}
+
+	/**
+	 * Markup typed into a formatted field is filtered on the server.
+	 *
+	 * The formatting editor in the portal only produces safe markup, but the
+	 * server cannot know a request came from it. Whatever arrives goes through
+	 * WordPress's post-content filter, as it would for somebody without
+	 * permission to post unfiltered HTML; a plain text area keeps no markup.
+	 */
+	public function test_markup_is_filtered_on_the_server_whatever_sent_it(): void {
+		$typed = '<p>Wash <strong>cold</strong>.</p><script>alert(1)</script>';
+
+		$this->assertSame( '<p>Wash <strong>cold</strong>.</p>', $this->sanitizer->sanitize( $this->field( 'richtext' ), $typed ) );
+		$this->assertSame(
+			'<p>Wash <strong>cold</strong>.</p>',
+			$this->sanitizer->sanitize( $this->field( 'textarea', array( 'validation' => array( 'html' => true ) ) ), $typed )
+		);
+		$this->assertSame( 'Wash cold.alert(1)', $this->sanitizer->sanitize( $this->field( 'textarea' ), $typed ) );
+	}
 }

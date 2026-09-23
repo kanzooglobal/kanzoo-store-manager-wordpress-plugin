@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Fields;
 
 use Kanzoo\StoreManager\Settings;
+use Kanzoo\StoreManager\Support\Text;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -170,9 +171,7 @@ final class FieldApprovals {
 
 			$label = isset( $raw['label'] ) ? sanitize_text_field( (string) $raw['label'] ) : '';
 
-			if ( mb_strlen( $label ) > self::MAX_LABEL ) {
-				$label = mb_substr( $label, 0, self::MAX_LABEL );
-			}
+			$label = Text::truncate( $label, self::MAX_LABEL );
 
 			$section = isset( $raw['section'] ) ? (string) $raw['section'] : '';
 			$order   = $raw['order'] ?? null;

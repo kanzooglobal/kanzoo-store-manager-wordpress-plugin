@@ -11,6 +11,7 @@ namespace Kanzoo\StoreManager\Fields;
 
 use Kanzoo\StoreManager\Media\MediaLibrary;
 use Kanzoo\StoreManager\Media\MediaPresenter;
+use Kanzoo\StoreManager\Support\Text;
 use Kanzoo\StoreManager\Support\Validator;
 
 defined( 'ABSPATH' ) || exit;
@@ -206,14 +207,14 @@ final class FieldSanitizer {
 
 		switch ( $type ) {
 			case 'text':
-				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_TEXT ) {
+				if ( Text::length( (string) $this->scalar( $value ) ) > self::MAX_TEXT ) {
 					return $this->too_long( self::MAX_TEXT );
 				}
 
 				break;
 
 			case 'textarea':
-				if ( mb_strlen( (string) $this->scalar( $value ) ) > self::MAX_LONG_TEXT ) {
+				if ( Text::length( (string) $this->scalar( $value ) ) > self::MAX_LONG_TEXT ) {
 					return $this->too_long( self::MAX_LONG_TEXT );
 				}
 
@@ -339,7 +340,7 @@ final class FieldSanitizer {
 
 		$text = (string) $this->scalar( $value );
 
-		if ( isset( $rules['maxLength'] ) && mb_strlen( $text ) > (int) $rules['maxLength'] ) {
+		if ( isset( $rules['maxLength'] ) && Text::length( $text ) > (int) $rules['maxLength'] ) {
 			return $this->too_long( (int) $rules['maxLength'] );
 		}
 
@@ -440,7 +441,7 @@ final class FieldSanitizer {
 	 * @param int    $length Maximum length.
 	 */
 	private function trim_to( string $value, int $length ): string {
-		return mb_strlen( $value ) > $length ? mb_substr( $value, 0, $length ) : $value;
+		return Text::truncate( $value, $length );
 	}
 
 	/**

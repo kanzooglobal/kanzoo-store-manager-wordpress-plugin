@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Orders;
 
 use Kanzoo\StoreManager\Support\Logger;
+use Kanzoo\StoreManager\Support\Text;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -284,7 +285,7 @@ final class OrderWriter {
 	private function clean_note( string $note ): string {
 		$note = trim( wp_strip_all_tags( $note ) );
 
-		return mb_strlen( $note ) > self::MAX_NOTE ? mb_substr( $note, 0, self::MAX_NOTE ) : $note;
+		return Text::truncate( $note, self::MAX_NOTE );
 	}
 
 	/**
