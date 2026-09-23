@@ -912,6 +912,26 @@ if ( ! function_exists( 'wp_get_current_user' ) ) {
 	}
 }
 
+if ( ! function_exists( 'get_userdata' ) ) {
+	/**
+	 * A user by id: the same user the tests are signed in as.
+	 *
+	 * @param int $id User id.
+	 *
+	 * @return WP_User|false
+	 */
+	function get_userdata( $id ) {
+		if ( (int) $id <= 0 ) {
+			return false;
+		}
+
+		$user     = new WP_User();
+		$user->ID = (int) $id;
+
+		return $user;
+	}
+}
+
 if ( ! function_exists( 'user_can' ) ) {
 	/**
 	 * Whether a user has a capability.

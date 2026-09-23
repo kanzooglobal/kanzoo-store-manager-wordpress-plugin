@@ -168,6 +168,85 @@ if ( ! function_exists( 'is_user_logged_in' ) ) {
 	}
 }
 
+if ( ! function_exists( 'home_url' ) ) {
+	/**
+	 * Stub site address.
+	 *
+	 * @param string $path Path on the site.
+	 */
+	function home_url( string $path = '' ): string {
+		return 'https://shop.test/' . ltrim( $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'trailingslashit' ) ) {
+	/**
+	 * Exactly one trailing slash.
+	 *
+	 * @param string $value Value.
+	 */
+	function trailingslashit( string $value ): string {
+		return rtrim( $value, '/\\' ) . '/';
+	}
+}
+
+if ( ! function_exists( 'user_trailingslashit' ) ) {
+	/**
+	 * A trailing slash, as a permalink structure ending in one gives.
+	 *
+	 * @param string $value Value.
+	 */
+	function user_trailingslashit( string $value ): string {
+		return trailingslashit( $value );
+	}
+}
+
+if ( ! function_exists( 'wp_doing_ajax' ) ) {
+	/**
+	 * Stub AJAX state. Tests set it through the global below.
+	 */
+	function wp_doing_ajax(): bool {
+		return (bool) ( $GLOBALS['kzsm_test_doing_ajax'] ?? false );
+	}
+}
+
+if ( ! function_exists( 'wp_doing_cron' ) ) {
+	/**
+	 * Stub cron state.
+	 */
+	function wp_doing_cron(): bool {
+		return false;
+	}
+}
+
+if ( ! function_exists( 'nocache_headers' ) ) {
+	/**
+	 * Stub cache headers. Nothing to send outside a request.
+	 */
+	function nocache_headers(): void {}
+}
+
+if ( ! class_exists( 'KZSM_Test_Redirect' ) ) {
+	/**
+	 * Thrown by the redirect stub, so a test sees where a redirect went and
+	 * the `exit` after it is never reached.
+	 */
+	final class KZSM_Test_Redirect extends RuntimeException {} // phpcs:ignore
+}
+
+if ( ! function_exists( 'wp_safe_redirect' ) ) {
+	/**
+	 * Stub redirect: stops the code under test and reports the address.
+	 *
+	 * @param string $location Address.
+	 *
+	 * @throws KZSM_Test_Redirect Always.
+	 */
+	function wp_safe_redirect( string $location ): void {
+		throw new KZSM_Test_Redirect( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+}
+
 if ( ! function_exists( 'sanitize_textarea_field' ) ) {
 	/**
 	 * Strip tags and control characters, keeping line breaks.

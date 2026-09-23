@@ -67,6 +67,15 @@ final class AdminAccess {
 			return false;
 		}
 
+		/*
+		 * With the portal switched off, every address in it answers "page not
+		 * found". Sending people there would leave them nowhere to work, so
+		 * they keep wp-admin until it is switched back on.
+		 */
+		if ( ! Settings::get( 'enabled', true ) ) {
+			return false;
+		}
+
 		if ( ! Settings::get( 'block_admin', true ) ) {
 			return false;
 		}
@@ -189,6 +198,11 @@ final class AdminAccess {
 	 */
 	public function filter_login_redirect( $redirect_to, $requested_redirect_to, $user ): string {
 		if ( ! $user instanceof \WP_User ) {
+			return (string) $redirect_to;
+		}
+
+		// A switched-off portal is a page not found; WordPress decides instead.
+		if ( ! Settings::get( 'enabled', true ) ) {
 			return (string) $redirect_to;
 		}
 
