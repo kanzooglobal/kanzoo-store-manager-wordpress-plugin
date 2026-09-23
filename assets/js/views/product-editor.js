@@ -1153,6 +1153,9 @@ export default {
 				! isNew && 'variable' === baseline.type && ! baseline.variationCount
 					? alert( { tone: 'warning', title: strings.noVariationsYetTitle, text: strings.noVariationsYetText } )
 					: null,
+				baseline.customFieldsUnavailable
+					? alert( { tone: 'warning', text: strings.customFieldsUnavailable } )
+					: null,
 				section( { title: strings.sectionGeneral, body: generalCard } ),
 				pricingSection,
 				inventorySection,

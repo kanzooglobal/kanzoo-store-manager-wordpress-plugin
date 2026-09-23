@@ -51,6 +51,14 @@ final class ProductSavePipelineTest extends TestCase {
 	public static bool $break = false;
 
 	/**
+	 * Whether the breaking provider throws every time it is asked about a
+	 * stored product.
+	 *
+	 * @var bool
+	 */
+	public static bool $break_always = false;
+
+	/**
 	 * Reset every double and approve the ACF fields the tests use.
 	 */
 	protected function setUp(): void {
@@ -60,7 +68,8 @@ final class ProductSavePipelineTest extends TestCase {
 		\ACF_Test_State::reset();
 		\WC_Test_State::$options['kzsm_settings'] = array();
 		Settings::flush();
-		self::$break = false;
+		self::$break        = false;
+		self::$break_always = false;
 
 		$GLOBALS['kzsm_test_caps'] = array( 'kzsm_access_manager', 'edit_products', 'publish_products', 'edit_post', 'delete_post', 'assign_product_terms' );
 
@@ -147,6 +156,11 @@ final class ProductSavePipelineTest extends TestCase {
 					ProductSavePipelineTest::$break = false;
 
 					throw new \RuntimeException( 'A field plugin broke.' );
+				}
+
+				// Reading a stored product back, after it has been saved.
+				if ( ProductSavePipelineTest::$break_always && $object_id > 0 ) {
+					throw new \RuntimeException( 'A field plugin is broken.' );
 				}
 
 				return array();
@@ -383,6 +397,27 @@ final class ProductSavePipelineTest extends TestCase {
 		$this->assertStringNotContainsString( 'A field plugin broke', $result->get_error_message(), 'The technical detail stays in the log.' );
 		$this->assertSame( 0, $product->save_count );
 		$this->assertSame( array(), \ACF_Test_State::$written_with );
+	}
+
+	/**
+	 * A save that happened is answered as one, even when the custom fields
+	 * cannot be read back for the answer. A fatal error in its place would say
+	 * the create failed, and trying again would make a second product.
+	 */
+	public function test_a_saved_product_is_answered_even_when_its_custom_fields_cannot_be_read(): void {
+		self::$break_always = true;
+
+		$result = $this->controller()->create_product( $this->request( array( 'name' => 'Linen apron' ) ) );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 201, $result->get_status() );
+
+		$data = $result->get_data()['data'];
+
+		$this->assertSame( 'Linen apron', $data['name'] );
+		$this->assertTrue( $data['customFieldsUnavailable'] );
+		$this->assertSame( array(), $data['customFields'], 'Nothing is offered that could be written blind.' );
+		$this->assertCount( 1, WC_Test_State::$products );
 	}
 
 	/**

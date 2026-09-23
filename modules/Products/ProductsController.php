@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Products;
 
 use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\FieldResponse;
 use Kanzoo\StoreManager\Fields\FieldValues;
 use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Support\Logger;
@@ -107,7 +108,6 @@ final class ProductsController extends AbstractController {
 	 */
 	private function detail_with_fields( \WC_Product $product ): array {
 		$detail = $this->presenter->detail( $product );
-		$fields = $this->fields->payload( $product->get_id() );
 
 		/*
 		 * Attributes travel with the product rather than behind a second
@@ -116,12 +116,7 @@ final class ProductsController extends AbstractController {
 		 */
 		$detail['attributes'] = $this->attributes->for_product( $product );
 
-		$detail['customFields']        = $fields['fields'];
-		$detail['customFieldSections'] = $fields['sections'];
-		$detail['customFieldValues']   = $fields['values'];
-		$detail['customFieldMedia']    = $this->fields->media_for( $fields['values'], $fields['fields'] );
-
-		return $detail;
+		return array_merge( $detail, FieldResponse::for_object( $this->fields, $product->get_id() ) );
 	}
 
 	/**

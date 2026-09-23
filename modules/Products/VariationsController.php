@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Kanzoo\StoreManager\Modules\Products;
 
 use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\FieldResponse;
 use Kanzoo\StoreManager\Fields\FieldValues;
 use Kanzoo\StoreManager\Support\Logger;
 use Kanzoo\StoreManager\Rest\AbstractController;
@@ -514,13 +515,10 @@ final class VariationsController extends AbstractController {
 	 * @return array<string, mixed>
 	 */
 	private function with_fields( \WC_Product_Variation $variation, array $errors = array() ): array {
-		$detail = $this->presenter->detail( $variation );
-		$fields = $this->fields->payload( $variation->get_id(), FieldDefinition::SCOPE_VARIATION );
-
-		$detail['customFields']        = $fields['fields'];
-		$detail['customFieldSections'] = $fields['sections'];
-		$detail['customFieldValues']   = $fields['values'];
-		$detail['customFieldMedia']    = $this->fields->media_for( $fields['values'], $fields['fields'] );
+		$detail = array_merge(
+			$this->presenter->detail( $variation ),
+			FieldResponse::for_object( $this->fields, $variation->get_id(), FieldDefinition::SCOPE_VARIATION )
+		);
 
 		if ( array() !== $errors ) {
 			$detail['fieldErrors'] = $errors;

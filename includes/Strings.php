@@ -583,6 +583,7 @@ final class Strings {
 			'newProductDraftHelp'         => __( 'This will be saved as a draft. Someone with permission to publish can put it on sale.', 'kanzoo-store-manager' ),
 			'priceOutOfDateTitle'         => __( 'This price is out of date', 'kanzoo-store-manager' ),
 			'priceOutOfDateText'          => __( 'The price customers are being charged does not match this product\'s sale dates. Saving the product will put that right.', 'kanzoo-store-manager' ),
+			'customFieldsUnavailable'     => __( 'The extra details for this product could not be loaded, so they are hidden for now. Everything else can be changed and saved as usual.', 'kanzoo-store-manager' ),
 			'conflictTitle'               => __( 'Someone else changed this product', 'kanzoo-store-manager' ),
 			'conflictText'                => __( 'This product was changed somewhere else while you were editing it. Reload the page to see the current version, then make your changes again.', 'kanzoo-store-manager' ),
 			'saveDraft'                   => __( 'Save draft', 'kanzoo-store-manager' ),
