@@ -199,6 +199,37 @@ final class ReportsPresenterTest extends TestCase {
 	}
 
 	/**
+	 * The breakdown adds up on WooCommerce 10.2's refund records too, whose
+	 * refunds figure includes refunded tax and delivery. A fully refunded
+	 * order of 100 plus 20 tax: WooCommerce reports refunds of 120, and the
+	 * tax line is already net of the 20.
+	 */
+	public function test_the_breakdown_adds_up_when_refunds_include_tax(): void {
+		$payload = $this->summary(
+			array(
+				'grossSales' => 100.0,
+				'coupons'    => 0.0,
+				'refunds'    => 120.0,
+				'netRevenue' => 0.0,
+				'taxes'      => 0.0,
+				'shipping'   => 0.0,
+				'totalSales' => 0.0,
+			),
+			array()
+		);
+
+		$lines = array();
+
+		foreach ( $payload['breakdown'] as $line ) {
+			$lines[ $line['key'] ] = $line['value'];
+		}
+
+		$this->assertSame( 100.0, $lines['refunds'] );
+		$this->assertEqualsWithDelta( $lines['netRevenue'], $lines['grossSales'] - $lines['coupons'] - $lines['refunds'], 0.001 );
+		$this->assertEqualsWithDelta( $lines['totalSales'], $lines['netRevenue'] + $lines['taxes'] + $lines['shipping'], 0.001 );
+	}
+
+	/**
 	 * A store with no reporting data gets nulls, not a page of zeroes.
 	 */
 	public function test_no_data_is_reported_as_nothing_rather_than_zero(): void {

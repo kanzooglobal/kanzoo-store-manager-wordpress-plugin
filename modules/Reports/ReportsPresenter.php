@@ -146,6 +146,15 @@ final class ReportsPresenter {
 	 * the client can see where the number came from rather than being asked to
 	 * trust it.
 	 *
+	 * The refunds line is the one exception, and it is taken from the others so
+	 * the table adds up. From WooCommerce 10.2, stores on its newer refund
+	 * records report refunds including the tax and delivery that were refunded.
+	 * Those also come off the tax and delivery lines further down, so showing
+	 * WooCommerce's figure here would take them off twice, and "before
+	 * discounts, less discounts, less refunds" would no longer equal sales. What
+	 * is shown is what came off sales: before discounts, less discounts, less
+	 * sales. On older records that is exactly WooCommerce's own refunds figure.
+	 *
 	 * @param array<string, float|int|null>|null $totals Totals for the period.
 	 *
 	 * @return array<int, array<string, mixed>>|null
@@ -155,25 +164,32 @@ final class ReportsPresenter {
 			return null;
 		}
 
+		$gross   = (float) ( $totals['grossSales'] ?? 0 );
+		$coupons = (float) ( $totals['coupons'] ?? 0 );
+		$net     = (float) ( $totals['netRevenue'] ?? 0 );
+
+		// Rounded, and added to zero, so floating point leaves no -0 behind.
+		$refunds = round( $gross - $coupons - $net, 6 ) + 0.0;
+
 		return array(
 			array(
 				'key'   => 'grossSales',
-				'value' => (float) ( $totals['grossSales'] ?? 0 ),
+				'value' => $gross,
 				'sign'  => '',
 			),
 			array(
 				'key'   => 'coupons',
-				'value' => (float) ( $totals['coupons'] ?? 0 ),
+				'value' => $coupons,
 				'sign'  => '-',
 			),
 			array(
 				'key'   => 'refunds',
-				'value' => (float) ( $totals['refunds'] ?? 0 ),
+				'value' => $refunds,
 				'sign'  => '-',
 			),
 			array(
 				'key'   => 'netRevenue',
-				'value' => (float) ( $totals['netRevenue'] ?? 0 ),
+				'value' => $net,
 				'sign'  => '=',
 			),
 			array(
