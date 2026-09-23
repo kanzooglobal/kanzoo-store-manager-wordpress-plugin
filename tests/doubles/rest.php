@@ -93,6 +93,34 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WP_REST_Server' ) ) {
+	/**
+	 * The method groups routes are registered with.
+	 */
+	class WP_REST_Server { // phpcs:ignore
+		const READABLE  = 'GET';
+		const CREATABLE = 'POST';
+		const EDITABLE  = 'POST, PUT, PATCH';
+		const DELETABLE = 'DELETE';
+	}
+}
+
+if ( ! function_exists( 'register_rest_route' ) ) {
+	/**
+	 * Record a route as WordPress would register it, so a test can reach the
+	 * permission callback WordPress would call.
+	 *
+	 * @param string               $route_namespace Namespace.
+	 * @param string               $route           Route pattern.
+	 * @param array<string, mixed> $args            Endpoints and shared arguments.
+	 */
+	function register_rest_route( $route_namespace, $route, $args = array() ): bool {
+		$GLOBALS['kzsm_test_routes'][ '/' . trim( (string) $route_namespace, '/' ) . $route ] = $args;
+
+		return true;
+	}
+}
+
 if ( ! class_exists( 'WP_REST_Response' ) ) {
 	/**
 	 * A REST response.

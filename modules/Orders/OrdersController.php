@@ -16,14 +16,18 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Serves the orders screens.
  *
- * Authorisation here uses the plural, non-meta capability deliberately, and the
+ * The capability asked for is the plural, non-meta one, deliberately, and the
  * reason is the storage engine. With High-Performance Order Storage on, an
  * order is not a row in `wp_posts`, so `map_meta_cap()` on `edit_shop_order`
  * with an id can resolve to `do_not_allow` on some WooCommerce versions — the
  * check would refuse a person who plainly does have permission, and only on the
  * engine that is harder to test. `edit_shop_orders` behaves identically under
- * both. Object-level validity is enforced separately, by confirming the order
- * loads and is of a type this portal manages.
+ * both.
+ *
+ * The routes for one order still authorise against that order, so its id
+ * reaches the `kanzoo_store_manager_can` filter: a site that limits who may
+ * see which orders can refuse one there. Beyond that, the order has to load,
+ * be a shop order and not be one the portal keeps out of its lists.
  */
 final class OrdersController extends AbstractController {
 
@@ -146,12 +150,12 @@ final class OrdersController extends AbstractController {
 				array(
 					'methods'             => \WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_order' ),
-					'permission_callback' => $this->permission_for( 'orders.read' ),
+					'permission_callback' => $this->permission_for_object( 'orders.read' ),
 				),
 				array(
 					'methods'             => \WP_REST_Server::EDITABLE,
 					'callback'            => array( $this, 'update_order' ),
-					'permission_callback' => $this->permission_for( 'orders.edit' ),
+					'permission_callback' => $this->permission_for_object( 'orders.edit' ),
 				),
 			)
 		);
@@ -171,7 +175,7 @@ final class OrdersController extends AbstractController {
 				array(
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'create_note' ),
-					'permission_callback' => $this->permission_for( 'orders.edit' ),
+					'permission_callback' => $this->permission_for_object( 'orders.edit' ),
 				),
 			)
 		);
@@ -232,8 +236,15 @@ final class OrdersController extends AbstractController {
 		$filters  = array();
 
 		foreach ( $statuses as $key => $label ) {
+			$value = (string) preg_replace( '/^wc-/', '', (string) $key );
+
+			// A filter that could only ever find orders the portal will not open.
+			if ( in_array( $value, OrderQuery::HIDDEN_STATUSES, true ) ) {
+				continue;
+			}
+
 			$filters[] = array(
-				'value' => (string) preg_replace( '/^wc-/', '', (string) $key ),
+				'value' => $value,
 				'label' => (string) $label,
 			);
 		}
@@ -370,12 +381,18 @@ final class OrdersController extends AbstractController {
 		$order = $order_id > 0 ? wc_get_order( $order_id ) : null;
 
 		/*
-		 * The type check is what stands in for an object-level capability
-		 * check here. A refund is also a WC_Order subclass with its own id, and
-		 * an id is not a secret: without this, a request could reach one
-		 * through a screen that only ever shows shop orders.
+		 * A refund is also a WC_Order subclass with its own id, and an id is
+		 * not a secret: without the type check, a request could reach one
+		 * through a screen that only ever shows shop orders. A trashed order
+		 * or a checkout draft is answered the same way, as not there, because
+		 * the lists never show one and a crafted request must not be able to
+		 * move one to processing.
 		 */
-		if ( ! $order instanceof \WC_Order || 'shop_order' !== $order->get_type() ) {
+		if (
+			! $order instanceof \WC_Order
+			|| 'shop_order' !== $order->get_type()
+			|| in_array( $order->get_status(), OrderQuery::HIDDEN_STATUSES, true )
+		) {
 			return $this->error(
 				'kzsm_order_not_found',
 				__( 'We could not find that order.', 'kanzoo-store-manager' ),

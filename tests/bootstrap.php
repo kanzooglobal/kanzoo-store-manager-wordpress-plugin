@@ -37,14 +37,23 @@ if ( ! function_exists( '__' ) ) {
 
 if ( ! function_exists( 'apply_filters' ) ) {
 	/**
-	 * Stub filter application: returns the value unchanged.
+	 * Stub filter application.
 	 *
-	 * @param string $hook  Hook name.
-	 * @param mixed  $value Value.
+	 * Returns the value unchanged unless a test hooked something on through
+	 * `$GLOBALS['kzsm_test_filters'][ $hook ]`, in which case each callback
+	 * runs in turn with the extra arguments, as WordPress passes them.
+	 *
+	 * @param string $hook    Hook name.
+	 * @param mixed  $value   Value.
+	 * @param mixed  ...$args Extra arguments.
 	 *
 	 * @return mixed
 	 */
-	function apply_filters( string $hook, $value ) { // phpcs:ignore
+	function apply_filters( string $hook, $value, ...$args ) { // phpcs:ignore
+		foreach ( $GLOBALS['kzsm_test_filters'][ $hook ] ?? array() as $callback ) {
+			$value = $callback( $value, ...$args );
+		}
+
 		return $value;
 	}
 }
@@ -147,6 +156,15 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	 */
 	function current_user_can( string $capability ): bool {
 		return in_array( $capability, $GLOBALS['kzsm_test_caps'] ?? array(), true );
+	}
+}
+
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+	/**
+	 * Stub sign-in state. Signed in unless a test says otherwise.
+	 */
+	function is_user_logged_in(): bool {
+		return (bool) ( $GLOBALS['kzsm_test_logged_in'] ?? true );
 	}
 }
 
@@ -326,6 +344,7 @@ if ( is_readable( $kzsm_composer ) ) {
 }
 
 require_once __DIR__ . '/doubles/woocommerce.php';
+require_once __DIR__ . '/doubles/woocommerce-utilities.php';
 require_once __DIR__ . '/doubles/acf.php';
 require_once __DIR__ . '/doubles/rest.php';
 

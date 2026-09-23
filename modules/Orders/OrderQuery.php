@@ -28,11 +28,15 @@ defined( 'ABSPATH' ) || exit;
  * implements `query()` on both engines and returns the same `{orders, total}`
  * shape from each.
  *
- * With a search, `search_orders()` on the order data store, which is part of
- * `WC_Order_Data_Store_Interface` and implemented by both. It returns ids and
- * nothing else, so the filtering, ordering and paging that a query would
- * normally do has to happen here. That is why searching is capped: the
- * alternative is loading every order that matched a common word.
+ * With a search, ids first and everything else here. On posts that is
+ * `search_orders()` on the order data store, part of
+ * `WC_Order_Data_Store_Interface`. On the order tables `search_orders()` is
+ * only `wc_get_orders()` with a search term and no limit, so it quietly stops
+ * at WooCommerce's default page of ten; there the same query is made with the
+ * limit this class needs. Either way the result is ids and nothing else, so
+ * the filtering, ordering and paging that a query would normally do has to
+ * happen here. That is why searching is capped: the alternative is loading
+ * every order that matched a common word.
  */
 final class OrderQuery {
 
@@ -53,6 +57,19 @@ final class OrderQuery {
 	 * so rather than pretending the list is complete.
 	 */
 	public const MAX_SEARCH_RESULTS = 500;
+
+	/**
+	 * Statuses whose orders this portal never lists or opens.
+	 *
+	 * A trashed order is on its way out, and a checkout draft is a basket the
+	 * block checkout is still filling in, not an order anybody placed.
+	 * wp-admin keeps both out of its list of orders, and a shopkeeper has
+	 * nothing to do with either: moving one to processing would turn it into
+	 * an order nobody paid for.
+	 *
+	 * @var array<int, string>
+	 */
+	public const HIDDEN_STATUSES = array( 'trash', 'checkout-draft' );
 
 	/**
 	 * Presenter.
@@ -158,8 +175,7 @@ final class OrderQuery {
 	 * @return array{items: array<int, array<string, mixed>>, total: int, truncated: bool}
 	 */
 	private function by_search( string $search, array $args, int $page, int $per_page ): array {
-		$store = \WC_Data_Store::load( 'order' );
-		$ids   = (array) $store->search_orders( $search );
+		$ids = $this->search_ids( $search );
 
 		$truncated = count( $ids ) > self::MAX_SEARCH_RESULTS;
 		$ids       = array_slice( array_values( array_unique( array_map( 'intval', $ids ) ) ), 0, self::MAX_SEARCH_RESULTS );
@@ -181,6 +197,11 @@ final class OrderQuery {
 				continue;
 			}
 
+			/*
+			 * The posts engine's search looks at every order whatever its
+			 * status, the trash included, so the statuses a list may show are
+			 * applied here even when nobody filtered by one.
+			 */
 			if ( array() !== $statuses && ! in_array( 'wc-' . $order->get_status(), $statuses, true ) ) {
 				continue;
 			}
@@ -206,6 +227,57 @@ final class OrderQuery {
 			'total'     => count( $matches ),
 			'truncated' => $truncated,
 		);
+	}
+
+	/**
+	 * The ids of the orders a search matches, newest first where the engine
+	 * allows it.
+	 *
+	 * @param string $search Search term.
+	 *
+	 * @return array<int, mixed>
+	 */
+	private function search_ids( string $search ): array {
+		if ( ! self::order_tables_in_use() ) {
+			return (array) \WC_Data_Store::load( 'order' )->search_orders( $search );
+		}
+
+		/*
+		 * One more than the cap, so the screen can tell a search that found
+		 * exactly the cap from one that found more, and newest first, so what
+		 * falls past the cap is the oldest.
+		 */
+		$ids = wc_get_orders(
+			array(
+				's'       => $search,
+				'type'    => 'shop_order',
+				'return'  => 'ids',
+				'limit'   => self::MAX_SEARCH_RESULTS + 1,
+				'orderby' => 'date',
+				'order'   => 'DESC',
+			)
+		);
+
+		/**
+		 * WooCommerce's own filter on an order-table search, applied here as
+		 * search_orders() would, so a plugin that adds matches to an order
+		 * search — by tracking number, say — still adds them in the portal.
+		 *
+		 * @param array<int, int> $ids    Matching order ids.
+		 * @param string          $search Search term.
+		 */
+		return (array) apply_filters( 'woocommerce_cot_shop_order_search_results', (array) $ids, $search ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's hook, fired as WooCommerce fires it.
+	}
+
+	/**
+	 * Whether WooCommerce's order tables, rather than posts, hold the orders.
+	 *
+	 * Asked of WooCommerce rather than inferred, and false on a WooCommerce too
+	 * old to have the tables at all.
+	 */
+	private static function order_tables_in_use(): bool {
+		return class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' )
+			&& \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
 	}
 
 	/**
@@ -257,23 +329,45 @@ final class OrderQuery {
 	}
 
 	/**
-	 * The statuses a request asked for, prefixed as WooCommerce stores them.
+	 * Every status a list of orders may show, prefixed as WooCommerce stores
+	 * them: WooCommerce's own list, less the hidden ones.
+	 *
+	 * Lists pass this to WooCommerce rather than relying on each engine's
+	 * default, because the defaults differ: the posts engine's includes
+	 * checkout drafts.
+	 *
+	 * @return array<int, string>
+	 */
+	public static function listed_statuses(): array {
+		$known = function_exists( 'wc_get_order_statuses' ) ? array_keys( (array) wc_get_order_statuses() ) : array();
+
+		return array_values(
+			array_diff(
+				$known,
+				array_map(
+					static function ( string $status ): string {
+						return 'wc-' . $status;
+					},
+					self::HIDDEN_STATUSES
+				)
+			)
+		);
+	}
+
+	/**
+	 * The statuses a request may see: the one asked for, when a list may show
+	 * it, and otherwise every one a list may show.
 	 *
 	 * @param array<string, mixed> $args Request arguments.
 	 *
 	 * @return array<int, string>
 	 */
 	private function statuses( array $args ): array {
+		$listed    = self::listed_statuses();
 		$requested = trim( (string) ( $args['status'] ?? '' ) );
+		$key       = 0 === strpos( $requested, 'wc-' ) ? $requested : 'wc-' . $requested;
 
-		if ( '' === $requested ) {
-			return array();
-		}
-
-		$known = function_exists( 'wc_get_order_statuses' ) ? array_keys( (array) wc_get_order_statuses() ) : array();
-		$key   = 0 === strpos( $requested, 'wc-' ) ? $requested : 'wc-' . $requested;
-
-		return in_array( $key, $known, true ) ? array( $key ) : array();
+		return '' !== $requested && in_array( $key, $listed, true ) ? array( $key ) : $listed;
 	}
 
 	/**
