@@ -93,7 +93,24 @@ php tests/rehearsal/rehearse.php with-wc-admin
 php tests/rehearsal/callbacks.php
 php tests/rehearsal/translations.php
 php tests/rehearsal/uninstall-rehearsal.php
+php tests/rehearsal/old-php.php
 ```
+
+`old-php.php` is the one rehearsal meant for a PHP the plugin does not support.
+WordPress will not activate the plugin on PHP older than 7.4. A site that
+already has it active can still be moved to one, and the plugin's classes use
+PHP 7.4 syntax that an older PHP cannot even parse. The main file therefore
+checks the PHP version before it loads any of them. The rehearsal loads the
+main file and `uninstall.php` the way WordPress does:
+
+- On PHP 5.6 to 7.3 the plugin must stop with a notice naming both versions,
+  and uninstalling must still work.
+- On 7.4 and later the plugin must start and show no notice.
+
+CI's *PHP (unsupported)* jobs run it on 5.6, 7.0, 7.1, 7.2 and 7.3. The main
+PHP jobs run it on the supported versions. With the check removed, PHP 7.0
+stops with a parse error in `includes/Autoloader.php` and PHP 7.3 fails five of
+the checks.
 
 It found three things before the plugin was ever installed anywhere:
 

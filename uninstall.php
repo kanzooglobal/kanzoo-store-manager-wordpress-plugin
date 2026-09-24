@@ -28,8 +28,12 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 /**
  * Remove plugin data for the current site.
+ *
+ * No return type: this file has to parse on any PHP WordPress might run it
+ * under, including one older than the plugin supports, or deleting the plugin
+ * there would stop with a fatal error.
  */
-function kzsm_uninstall_site(): void {
+function kzsm_uninstall_site() {
 	delete_option( 'kzsm_settings' );
 	delete_option( 'kzsm_rewrite_version' );
 	delete_option( 'kzsm_activated_at' );

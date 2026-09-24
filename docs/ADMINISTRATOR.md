@@ -14,28 +14,40 @@ store database and changes nothing about how the shop functions.
 
 ## Installing it
 
-Upload the plugin as a zip, the same way as any other WordPress plugin.
+Install the plugin from its release zip, the same way as any other WordPress
+plugin. The zip is named after its version, for example
+`kanzoo-store-manager-1.2.2.zip`, and is attached to each release of the
+plugin.
 
-1. Build the archive with `./bin/build-zip.sh`. It writes
-   `build/kanzoo-store-manager-1.2.1.zip`, named after the version in the plugin,
-   and checks it before it hands it over.
-   **Do not zip the repository folder itself** — that carries the test suite and
-   several gigabytes of development dependencies, none of which belong on a live
-   site.
-2. In WordPress, go to **Plugins → Add New → Upload Plugin**, choose the zip and
-   install it.
-3. Activate it.
+1. In WordPress, go to **Plugins → Add New Plugin**.
+2. Choose **Upload Plugin**.
+3. Select `kanzoo-store-manager-x.x.x.zip`.
+4. Choose **Install Now**.
+5. Choose **Activate**.
+
+Use the release zip itself. A zip of the source repository, including the one
+GitHub offers under **Code → Download ZIP**, is not an installable plugin: it
+carries the test suites and development tooling, and installs under the wrong
+folder name. Making a release zip from the source is described in
+`docs/DEVELOPER.md` in the source repository.
 
 ### Before you activate
 
 Nothing here will stop the plugin working, but knowing it first saves guessing
 later.
 
-- **PHP 7.4 or newer, WordPress 6.0 or newer, WooCommerce 7.1 or newer.** If any
-  of these is too old, or WooCommerce is missing, the plugin does not start and
-  says so in an admin notice naming exactly what is wrong. It never deactivates
-  itself and never produces an error page, so a site mid-way through a
-  WooCommerce update recovers on its own.
+- **PHP 7.4 or newer, WordPress 6.0 or newer, WooCommerce 7.1 or newer.**
+  - On an older PHP or WordPress, WordPress itself refuses to activate the
+    plugin and says why, with its own message.
+  - If a site that already has the plugin active later moves to an older PHP,
+    the plugin stops itself before loading any of its code. It shows an admin
+    notice naming the PHP it needs and the PHP the site has. Nothing else on
+    the site is affected. Moving back to a supported PHP starts it again.
+  - If WooCommerce is missing, inactive or older than 7.1, the plugin does not
+    start and shows an admin notice naming exactly what is wrong.
+
+  In every case it never deactivates itself and never produces an error page,
+  so a site mid-way through a WooCommerce update recovers on its own.
 - **Activating without WooCommerce is safe.** You can install this first and
   WooCommerce second.
 - **Activation changes very little.** It creates the Store Manager role, writes

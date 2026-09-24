@@ -49,8 +49,8 @@ Interface permissions exist only to hide controls; they are never trusted.
 == Installation ==
 
 1. Install and activate WooCommerce.
-2. Upload the plugin to `/wp-content/plugins/kanzoo-store-manager/` and activate
-   it.
+2. Go to **Plugins → Add New Plugin → Upload Plugin**, select
+   `kanzoo-store-manager-x.x.x.zip`, choose **Install Now**, then **Activate**.
 3. Go to **WooCommerce → Store Manager** to set the portal address, branding and
    who may use it.
 4. Give the person who runs the shop the **Store Manager** role.

@@ -53,6 +53,7 @@ jobs:
           php tests/rehearsal/translations.php without-wc
           php tests/rehearsal/uninstall-rehearsal.php
           php tests/rehearsal/uninstall-rehearsal.php multisite
+          php tests/rehearsal/old-php.php
 
       # mbstring and ctype are optional PHP extensions, and a host built without
       # them must still boot the plugin. The unit suite runs the text handling
@@ -64,6 +65,36 @@ jobs:
           php -d "disable_functions=$disabled" tests/rehearsal/rehearse.php with-wc-frontend
           php -d "disable_functions=$disabled" tests/rehearsal/rehearse.php with-wc-admin
           php -d "disable_functions=$disabled" tests/rehearsal/uninstall-rehearsal.php
+
+  # WordPress will not activate the plugin on a PHP older than 7.4, but a site
+  # that already has it active can be moved to one. Its classes cannot even be
+  # parsed there, so the main file must stop first, with a notice, and
+  # uninstall.php must still run. This checks both on the real old PHPs.
+  older-php:
+    name: PHP ${{ matrix.php }} (unsupported)
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['5.6', '7.0', '7.1', '7.2', '7.3']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: The files WordPress loads directly parse
+        run: |
+          php -l kanzoo-store-manager.php
+          php -l uninstall.php
+
+      - name: The plugin stops with a notice and still uninstalls
+        run: php tests/rehearsal/old-php.php
 
   javascript:
     name: JavaScript

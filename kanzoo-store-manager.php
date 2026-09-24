@@ -37,12 +37,46 @@ define( 'KZSM_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
 /**
  * Minimum supported environment.
  *
- * These are checked before any plugin class is loaded so that an unsupported
- * host degrades to an admin notice instead of a fatal error.
+ * WordPress itself refuses to activate the plugin on a PHP older than the
+ * `Requires PHP` header, so an older PHP is only ever met by a site that had
+ * the plugin active and then moved to an older PHP. The plugin's own files use
+ * PHP 7.4 syntax and would fail to parse there before any check inside them
+ * could run, so the PHP version is checked here, in this file, before any of
+ * them is loaded. Everything up to the check is written to parse on PHP 5.6,
+ * the oldest PHP any supported WordPress runs on.
+ *
+ * WordPress and WooCommerce versions are checked later, by Requirements, once
+ * both have loaded.
  */
 define( 'KZSM_MIN_PHP', '7.4' );
 define( 'KZSM_MIN_WP', '6.0' );
 define( 'KZSM_MIN_WC', '7.1' );
+
+if ( version_compare( PHP_VERSION, KZSM_MIN_PHP, '<' ) ) {
+	add_action(
+		'admin_notices',
+		static function () {
+			if ( ! current_user_can( 'activate_plugins' ) ) {
+				return;
+			}
+
+			printf(
+				'<div class="notice notice-error"><p><strong>%s</strong> %s</p></div>',
+				esc_html__( 'Kanzoo Store Manager is inactive.', 'kanzoo-store-manager' ),
+				esc_html(
+					sprintf(
+						/* translators: 1: required PHP version, 2: current PHP version. */
+						__( 'Kanzoo Store Manager requires PHP %1$s or newer. This site is running PHP %2$s.', 'kanzoo-store-manager' ),
+						KZSM_MIN_PHP,
+						PHP_VERSION
+					)
+				)
+			);
+		}
+	);
+
+	return;
+}
 
 require_once KZSM_PLUGIN_DIR . 'includes/Autoloader.php';
 

@@ -106,6 +106,10 @@ names the others.
    credential. Anything that is not a PHP, script, style, SVG, translation,
    JSON or text file fails the build. It prints the zip's SHA-256.
 
+   This zip is the only thing a site should ever be given. A zip of the
+   repository folder, or GitHub's **Code → Download ZIP**, carries the tests
+   and tooling and unpacks under the wrong folder name.
+
    The build is reproducible: file times are set to the commit's time,
    permissions are fixed and entries sorted, so the same commit gives the same
    zip, byte for byte, on any machine with Info-ZIP 3.0. CI's *Installable
