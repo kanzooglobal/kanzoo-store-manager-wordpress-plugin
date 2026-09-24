@@ -142,6 +142,56 @@ if ( 'setup' === $kzsm_stage ) {
 					'label' => 'Internal note',
 					'type'  => 'text',
 				),
+				array(
+					'key'     => 'field_it_finish',
+					'name'    => 'finish',
+					'label'   => 'Finish',
+					'type'    => 'checkbox',
+					'choices' => array(
+						'matte' => 'Matte',
+						'gloss' => 'Gloss',
+						'oiled' => 'Oiled',
+					),
+				),
+				array(
+					'key'   => 'field_it_site',
+					'name'  => 'maker_site',
+					'label' => 'Maker site',
+					'type'  => 'url',
+				),
+				array(
+					'key'   => 'field_it_swatch',
+					'name'  => 'swatch',
+					'label' => 'Swatch',
+					'type'  => 'image',
+				),
+				array(
+					'key'   => 'field_it_photos',
+					'name'  => 'extra_photos',
+					'label' => 'Extra photos',
+					'type'  => 'gallery',
+					'max'   => 3,
+				),
+				array(
+					'key'        => 'field_it_manual',
+					'name'       => 'manual',
+					'label'      => 'Manual',
+					'type'       => 'file',
+					'mime_types' => 'pdf',
+				),
+				array(
+					'key'      => 'field_it_serial',
+					'name'     => 'serial',
+					'label'    => 'Serial',
+					'type'     => 'text',
+					'readonly' => 1,
+				),
+				array(
+					'key'   => 'field_it_origin',
+					'name'  => 'origin',
+					'label' => 'Origin',
+					'type'  => 'text',
+				),
 			),
 		)
 	);
@@ -159,6 +209,70 @@ if ( 'setup' === $kzsm_stage ) {
 	update_field( 'field_it_material', 'ash', $board_id );
 	update_field( 'field_it_batch', 'B-001', $board_id );
 
+	// Values the portal must never touch: one it may not write, and two of
+	// kinds it does not support.
+	$other = new WC_Product_Simple();
+	$other->set_name( 'Ash Board' );
+	$other_id = $other->save();
+
+	update_field( 'field_it_serial', 'SN-0001', $board_id );
+	update_field( 'field_it_origin', 'Devon', $board_id );
+	update_field(
+		'field_it_link',
+		array(
+			'url'    => 'https://shop.example/oak',
+			'title'  => 'Oak',
+			'target' => '',
+		),
+		$board_id
+	);
+	update_field( 'field_it_related', array( $other_id ), $board_id );
+
+	// Files in the library, as an administrator would have uploaded them.
+	wp_set_current_user( 1 );
+
+	$photo  = (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/photo.jpg' );
+	$attach = static function ( string $name, string $contents, string $mime, int $parent_id = 0 ): int {
+		$upload = wp_upload_bits( $name, null, $contents );
+
+		return (int) wp_insert_attachment(
+			array(
+				'post_title'     => $name,
+				'post_mime_type' => $mime,
+				'post_status'    => 'inherit',
+				'post_author'    => 1,
+			),
+			$upload['file'],
+			$parent_id
+		);
+	};
+
+	$draft = wp_insert_post(
+		array(
+			'post_title'  => 'Unpublished page',
+			'post_type'   => 'page',
+			'post_status' => 'draft',
+			'post_author' => 1,
+		)
+	);
+
+	$files = array(
+		'photo_a' => $attach( 'swatch-a.jpg', $photo, 'image/jpeg' ),
+		'photo_b' => $attach( 'swatch-b.jpg', $photo, 'image/jpeg' ),
+		'photo_c' => $attach( 'swatch-c.jpg', $photo, 'image/jpeg' ),
+		'photo_d' => $attach( 'swatch-d.jpg', $photo, 'image/jpeg' ),
+		'private' => $attach( 'draft-photo.jpg', $photo, 'image/jpeg', (int) $draft ),
+		'pdf'     => $attach( 'care-guide.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", 'application/pdf' ),
+		'draft'   => $attach( 'draft-guide.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", 'application/pdf', (int) $draft ),
+		'text'    => $attach( 'notes.txt', 'Plain notes', 'text/plain' ),
+	);
+
+	wp_set_current_user( 0 );
+
+	H::check( ! in_array( 0, $files, true ), 'The library files are in place', $files );
+
+	update_option( 'kzsm_it_acf_files', $files );
+	update_option( 'kzsm_it_acf_other', $other_id );
 	update_option( 'kzsm_it_acf_product', $board_id );
 	H::same( 'S3cret-Trade-Pass', get_field( 'trade_password', $board_id ), 'The product has a stored password value' );
 }
@@ -174,9 +288,15 @@ if ( 'before' === $kzsm_stage ) {
 	// the link and the relationship, which the settings screen never offers.
 	$approvals = array();
 
-	foreach ( array( 'sub', 'care', 'story', 'material', 'gift', 'engraving', 'launch', 'weight', 'email', 'batch', 'password', 'link', 'related' ) as $name ) {
+	foreach ( array( 'sub', 'care', 'story', 'material', 'gift', 'engraving', 'launch', 'weight', 'email', 'batch', 'password', 'link', 'related', 'finish', 'site', 'swatch', 'photos', 'manual', 'serial' ) as $name ) {
 		$approvals[ "acf:field_it_{$name}" ] = array( 'enabled' => true );
 	}
+
+	// Shown, but read-only: the administrator's choice, not ACF's.
+	$approvals['acf:field_it_origin'] = array(
+		'enabled'  => true,
+		'readonly' => true,
+	);
 
 	$settings                    = (array) get_option( 'kzsm_settings', array() );
 	$settings['field_approvals'] = $approvals;
@@ -185,6 +305,8 @@ if ( 'before' === $kzsm_stage ) {
 
 if ( 'after' === $kzsm_stage ) {
 	$board_id = (int) get_option( 'kzsm_it_acf_product' );
+	$other_id = (int) get_option( 'kzsm_it_acf_other' );
+	$files    = (array) get_option( 'kzsm_it_acf_files' );
 	$shown    = H::rest( 'GET', "/products/{$board_id}", $manager );
 	$keys     = array_map(
 		static function ( array $field ): string {
@@ -194,15 +316,28 @@ if ( 'after' === $kzsm_stage ) {
 	);
 	$types    = array_combine( $keys, array_column( (array) $shown['data']['customFields'], 'type' ) );
 
+	$keys_unsorted = $keys;
 	sort( $keys );
 
 	H::same(
-		array( 'batch_code', 'care', 'engraving', 'gift_wrap', 'launch_date', 'maker_email', 'material', 'story', 'sub_title', 'weight_grams' ),
+		array( 'batch_code', 'care', 'engraving', 'extra_photos', 'finish', 'gift_wrap', 'launch_date', 'maker_email', 'maker_site', 'manual', 'material', 'origin', 'serial', 'story', 'sub_title', 'swatch', 'weight_grams' ),
 		$keys,
 		'Exactly the approved, supported fields are shown'
 	);
 	H::same( 'richtext', $types['story'] ?? null, 'A wysiwyg field is offered as formatted text' );
 	H::same( 'date', $types['launch_date'] ?? null, 'A date picker is offered as a date' );
+	H::same( 'checkbox_group', $types['finish'] ?? null, 'A checkbox field is offered as a checklist' );
+	H::same( 'url', $types['maker_site'] ?? null, 'A url field is offered as an address' );
+	H::same( 'image', $types['swatch'] ?? null, 'An image field is offered as a photo' );
+	H::same( 'gallery', $types['extra_photos'] ?? null, 'A gallery field is offered as photos' );
+	H::same( 'file', $types['manual'] ?? null, 'A file field is offered as a file' );
+
+	$editable = array_combine( $keys_unsorted, array_column( (array) $shown['data']['customFields'], 'editable' ) );
+
+	H::same( false, $editable['serial'] ?? null, 'A field ACF marks read-only is shown as read-only' );
+	H::same( false, $editable['origin'] ?? null, 'A field the administrator made read-only is shown as read-only' );
+	H::same( true, $editable['sub_title'] ?? null, 'Other approved fields are editable' );
+	H::same( 'SN-0001', $shown['data']['customFieldValues']['serial'] ?? null, 'A read-only value is shown' );
 
 	$raw = (string) wp_json_encode( $shown['body'] );
 
@@ -244,6 +379,14 @@ if ( 'after' === $kzsm_stage ) {
 					'url'   => 'https://evil.example',
 					'title' => 'x',
 				),
+				'related'        => array( 1 ),
+				'finish'         => array( 'matte', 'oiled' ),
+				'maker_site'     => 'https://maker.example/oak',
+				'swatch'         => $files['photo_a'],
+				'extra_photos'   => array( $files['photo_b'], $files['photo_c'] ),
+				'manual'         => $files['pdf'],
+				'serial'         => 'SN-9999',
+				'origin'         => 'Overwritten',
 			),
 		)
 	);
@@ -267,9 +410,18 @@ if ( 'after' === $kzsm_stage ) {
 	H::check( false === stripos( $story, 'javascript:' ), 'A javascript: link in formatted text is not stored', $story );
 	H::check( false !== strpos( $story, '<p>Made from <em>English oak</em>.</p>' ), 'The formatting itself is kept', $story );
 
+	H::same( array( 'matte', 'oiled' ), get_field( 'finish', $board_id ), 'A checklist is stored as a list of the chosen values' );
+	H::same( 'https://maker.example/oak', get_field( 'maker_site', $board_id ), 'An address is stored' );
+	H::same( $files['photo_a'], (int) get_field( 'swatch', $board_id, false ), 'A photo is stored as its id' );
+	H::same( array( $files['photo_b'], $files['photo_c'] ), array_map( 'intval', (array) get_field( 'extra_photos', $board_id, false ) ), 'A gallery is stored as its ids, in order' );
+	H::same( $files['pdf'], (int) get_field( 'manual', $board_id, false ), 'A file is stored as its id' );
+
 	H::same( 'S3cret-Trade-Pass', get_field( 'trade_password', $board_id ), 'A password field cannot be written from the portal' );
 	H::same( 'Only for the owner', get_field( 'internal_note', $board_id ), 'An unapproved field cannot be written from the portal' );
-	H::check( empty( get_field( 'buy_link', $board_id ) ), 'An unsupported field cannot be written from the portal' );
+	H::same( 'https://shop.example/oak', get_field( 'buy_link', $board_id )['url'] ?? null, 'An unsupported field keeps its value when a save names it' );
+	H::same( array( (string) $other_id ), array_map( 'strval', (array) get_field( 'related', $board_id, false ) ), 'A relationship keeps its value when a save names it' );
+	H::same( 'SN-0001', get_field( 'serial', $board_id ), 'A field ACF marks read-only cannot be written from the portal' );
+	H::same( 'Devon', get_field( 'origin', $board_id ), 'A field the administrator made read-only cannot be written from the portal' );
 	H::same( 'B-001', get_field( 'batch_code', $board_id ), 'A field not in the save keeps its value' );
 	H::same( '40', H::fresh_product( $board_id )->get_regular_price(), 'The product itself is untouched by a custom field save' );
 
@@ -333,6 +485,56 @@ if ( 'after' === $kzsm_stage ) {
 	H::same( array( 'maker_email', 'material', 'sub_title', 'weight_grams' ), array_keys( $field_errors ), 'Every refused field is named at once' );
 	H::same( 'Oak Board', H::fresh_product( $board_id )->get_name(), 'Nothing in a refused save is written' );
 	H::same( 'Handmade in Devon', get_field( 'sub_title', $board_id ), 'A refused custom field keeps its value' );
+
+	// Files the fields must not take, each refused whole.
+	$refusals = array(
+		'a file that is not a photo, as a photo'    => array( 'swatch' => $files['pdf'] ),
+		'a photo from an unpublished page'          => array( 'swatch' => $files['private'] ),
+		'a photo that does not exist'               => array( 'swatch' => 999999 ),
+		'a gallery longer than its limit'           => array( 'extra_photos' => array( $files['photo_a'], $files['photo_b'], $files['photo_c'], $files['photo_d'] ) ),
+		'a gallery with a file that is not a photo' => array( 'extra_photos' => array( $files['photo_a'], $files['pdf'] ) ),
+		'a file of a type the field does not take'  => array( 'manual' => $files['text'] ),
+		'a file from an unpublished page'           => array( 'manual' => $files['draft'] ),
+		'a choice that is not offered'              => array( 'finish' => array( 'matte', 'painted' ) ),
+		'an address that is not one'                => array( 'maker_site' => 'javascript:alert(1)' ),
+	);
+
+	foreach ( $refusals as $what => $fields ) {
+		$current = H::rest( 'GET', "/products/{$board_id}", $manager );
+		$result  = H::rest(
+			'PATCH',
+			"/products/{$board_id}",
+			$manager,
+			array(
+				'version'      => $current['data']['version'] ?? '',
+				'customFields' => $fields,
+			)
+		);
+
+		H::same( 422, $result['status'], "The portal refuses {$what}", $result['body'] );
+		H::same( array_keys( $fields ), array_keys( (array) ( $result['body']['data']['customFields'] ?? array() ) ), "The refusal of {$what} names the field" );
+	}
+
+	H::same( $files['photo_a'], (int) get_field( 'swatch', $board_id, false ), 'A refused photo leaves the stored one' );
+	H::same( array( $files['photo_b'], $files['photo_c'] ), array_map( 'intval', (array) get_field( 'extra_photos', $board_id, false ) ), 'A refused gallery leaves the stored one' );
+	H::same( $files['pdf'], (int) get_field( 'manual', $board_id, false ), 'A refused file leaves the stored one' );
+	H::same( array( 'matte', 'oiled' ), get_field( 'finish', $board_id ), 'A refused checklist leaves the stored one' );
+
+	// Taking a photo off clears the field; the others stay.
+	$current = H::rest( 'GET', "/products/{$board_id}", $manager );
+	$cleared = H::rest(
+		'PATCH',
+		"/products/{$board_id}",
+		$manager,
+		array(
+			'version'      => $current['data']['version'] ?? '',
+			'customFields' => array( 'swatch' => '' ),
+		)
+	);
+
+	H::same( 200, $cleared['status'], 'A photo can be taken off', $cleared['body'] );
+	H::check( empty( get_field( 'swatch', $board_id, false ) ), 'Taking a photo off clears the field' );
+	H::same( $files['pdf'], (int) get_field( 'manual', $board_id, false ), 'Taking a photo off leaves the other fields' );
 
 	// A new product must fill in a required field.
 	$missing = H::rest(

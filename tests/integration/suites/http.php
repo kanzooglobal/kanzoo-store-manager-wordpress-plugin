@@ -172,6 +172,44 @@ check( false === strpos( $home['body'], 'plugins/kanzoo-store-manager/assets' ),
 $shop = http( 'visitor', 'GET', '/shop/' );
 check( 200 === $shop['status'] && false === strpos( $shop['body'], 'plugins/kanzoo-store-manager/assets' ), 'The shop does not load the portal\'s files for a visitor', $shop['status'] );
 
+// Every storefront page a customer passes through, for a visitor and for a
+// store manager browsing the shop: none carries the portal's files or its
+// script's global.
+$product_page = (string) ( http( 'visitor', 'GET', '/wp-json/wc/store/v1/products?per_page=1' )['json'][0]['permalink'] ?? '' );
+$storefront   = array(
+	'the home page'    => '/',
+	'the shop'         => '/shop/',
+	'a product page'   => (string) preg_replace( '#^https?://[^/]+#', '', $product_page ),
+	'the cart'         => '/cart/',
+	'the checkout'     => '/checkout/',
+	'the account page' => '/my-account/',
+);
+
+check( '' !== $product_page, 'A product page is found to check', $product_page );
+
+foreach ( array( 'visitor', 'manager' ) as $who ) {
+	foreach ( $storefront as $what => $storefront_page ) {
+		$shown = http( $who, 'GET', $storefront_page );
+
+		// WooCommerce sends an empty cart's checkout back to the cart.
+		if ( in_array( $shown['status'], array( 301, 302 ), true ) && 0 === strpos( $shown['location'], $kzsm_base ) ) {
+			$shown = http( $who, 'GET', $shown['location'] );
+		}
+
+		check(
+			200 === $shown['status'] && false === strpos( $shown['body'], 'plugins/kanzoo-store-manager/assets' ) && false === strpos( $shown['body'], 'kzsmBoot' ) && false === strpos( $shown['body'], 'kzsm-' ),
+			"{$what} carries nothing of the portal's for a {$who}",
+			$shown['status']
+		);
+	}
+}
+
+// The portal, for its part, carries nothing of the theme's or other plugins':
+// it is its own document and never runs wp_head().
+check( false === strpos( $portal['body'], '/wp-content/themes/' ), 'The portal loads no theme files' );
+check( false === strpos( $portal['body'], 'global-styles-inline-css' ) && false === strpos( $portal['body'], 'wp-block-library' ), 'The portal carries no theme or block styles' );
+check( false === strpos( $portal['body'], 'plugins/woocommerce/assets' ), "The portal loads none of WooCommerce's storefront files" );
+
 // ---- wp-admin -----------------------------------------------------------------
 
 $admin_pages = array(
@@ -183,6 +221,8 @@ $admin_pages = array(
 	'/wp-admin/admin.php?page=wc-settings',
 	'/wp-admin/options-general.php',
 	'/wp-admin/plugins.php',
+	'/wp-admin/themes.php',
+	'/wp-admin/upload.php',
 	'/wp-admin/users.php',
 );
 
@@ -209,6 +249,41 @@ check( 302 === $admin_login['status'], 'An administrator can sign in', $admin_lo
 check( 200 === http( 'admin', 'GET', '/wp-admin/' )['status'], 'An administrator still reaches wp-admin' );
 $settings = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings' );
 check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm' ), 'An administrator reaches the plugin settings', $settings['status'] );
+
+// The rest of wp-admin works for an administrator as it did without the
+// plugin: every screen opens, none is sent to the portal, none shows an
+// error, and none but the plugin's own settings carries its files.
+$administrator_pages = array(
+	'Plugins'     => '/wp-admin/plugins.php',
+	'Themes'      => '/wp-admin/themes.php',
+	'Settings'    => '/wp-admin/options-general.php',
+	'Permalinks'  => '/wp-admin/options-permalink.php',
+	'WooCommerce' => '/wp-admin/admin.php?page=wc-settings',
+	'Orders'      => '/wp-admin/admin.php?page=wc-orders',
+	'Products'    => '/wp-admin/edit.php?post_type=product',
+	'New product' => '/wp-admin/post-new.php?post_type=product',
+	'Coupons'     => '/wp-admin/edit.php?post_type=shop_coupon',
+	'Users'       => '/wp-admin/users.php',
+	'Media'       => '/wp-admin/upload.php',
+	'Profile'     => '/wp-admin/profile.php',
+);
+
+foreach ( $administrator_pages as $screen => $admin_page ) {
+	$opened = http( 'admin', 'GET', $admin_page );
+
+	// WooCommerce's orders screen is a list of posts when orders are stored
+	// as posts, and it sends an administrator there itself.
+	if ( 302 === $opened['status'] && false !== strpos( $admin_page, 'wc-orders' ) && false !== strpos( $opened['location'], 'post_type=shop_order' ) ) {
+		$opened = http( 'admin', 'GET', $opened['location'] );
+	}
+
+	check(
+		200 === $opened['status'] && false === stripos( $opened['body'], 'critical error' ) && false === stripos( $opened['body'], 'Fatal error' ),
+		"An administrator opens {$screen} in wp-admin",
+		$opened['status'] . ' ' . $opened['location']
+	);
+	check( false === strpos( $opened['body'], 'kanzoo-store-manager/assets/js/app.js' ), "{$screen} in wp-admin does not load the portal's script" );
+}
 check( 302 === http( 'manager', 'GET', '/wp-admin/admin.php?page=kzsm-settings' )['status'], 'A store manager does not reach the plugin settings' );
 
 // ---- The REST API needs the nonce, not just the cookie ------------------------
@@ -265,11 +340,7 @@ function upload( string $name, string $contents, string $query = '' ): array {
 	return $result;
 }
 
-$image = imagecreatetruecolor( 40, 30 );
-imagefill( $image, 0, 0, (int) imagecolorallocate( $image, 200, 120, 40 ) );
-ob_start();
-imagejpeg( $image );
-$jpeg = (string) ob_get_clean();
+$jpeg = (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/photo.jpg' );
 
 $photo = upload( 'mug-photo.jpg', $jpeg );
 check( in_array( $photo['status'], array( 200, 201 ), true ) && ! empty( $photo['json']['data']['id'] ), 'A photo can be uploaded', $photo['status'] . ' ' . $photo['body'] );

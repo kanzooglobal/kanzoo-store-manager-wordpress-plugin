@@ -1,7 +1,7 @@
 # Advanced Custom Fields support
 
 Which kinds of ACF field the Store Manager portal can edit, how it stores
-each one, and which kinds it leaves alone. Written against version 1.2.1 of
+each one, and which kinds it leaves alone. Written against version 1.2.2 of
 the plugin and read from `integrations/Acf/AcfFieldProvider.php`. If this
 page and that file disagree, the file is right and this page is out of date.
 

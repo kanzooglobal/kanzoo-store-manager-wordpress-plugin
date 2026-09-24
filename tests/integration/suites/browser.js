@@ -33,6 +33,11 @@ const check = (ok, label, detail) => {
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  // What the window holds before any of the page's scripts run, so that what
+  // they add to it can be told apart.
+  await context.addInitScript(() => {
+    Object.defineProperty(window, '__kzsmBaseline', { value: Object.getOwnPropertyNames(window), enumerable: false });
+  });
   const page = await context.newPage();
 
   const consoleErrors = [];
@@ -192,6 +197,99 @@ const check = (ok, label, detail) => {
     check(await page.inputValue('#kzsm-cf-sub_title').catch(() => '') === 'Edited in the browser', 'The ACF value is still there after a reload');
   }
 
+  // ---- Descriptions written outside the portal ------------------------------
+
+  // Stored straight into the database by products.php, the way an importer or
+  // an administrator allowed unfiltered HTML would leave them.
+  const dialogs = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    dialog.dismiss().catch(() => {});
+  });
+  const productId = async (name) => {
+    const found = await store('products?search=' + encodeURIComponent(name));
+    return (found.find((p) => p.name === name) || {}).id || 0;
+  };
+  const portalApi = (route, options = {}) => page.evaluate(async ({ route, options }) => {
+    const boot = JSON.parse(document.getElementById('kzsm-bootstrap').textContent);
+    const response = await fetch(boot.restUrl + route, {
+      ...options,
+      headers: { 'X-WP-Nonce': boot.nonce, 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+    });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  }, { route, options });
+
+  const hostileId = await productId('Hostile Markup');
+
+  if (check(hostileId > 0, 'The product with hostile markup in its description is in the shop')) {
+    await page.goto(BASE + `/manage/products/${ hostileId }/`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#kzsm-description', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+
+    const ran = await page.evaluate(() => window.__kzsmPwned || 0);
+    check(ran === 0 && dialogs.length === 0, 'Opening it runs none of the scripts, handlers, links or frames stored in it', { ran, dialogs });
+    check(await page.locator('#kzsm-main iframe, #kzsm-main svg[onload], #kzsm-main img[onerror]').count() === 0, 'None of its frames, images or drawings is put in the page');
+    check(await page.locator('#kzsm-description.kzsm-richtext__surface').count() === 0, 'A description the formatting editor cannot hold safely is shown as plain text');
+  }
+
+  const allowedId = await productId('Allowed Markup');
+
+  if (check(allowedId > 0, 'The product with harmless formatting in its description is in the shop')) {
+    await page.goto(BASE + `/manage/products/${ allowedId }/`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#kzsm-description', { timeout: 15000 }).catch(() => {});
+    const surface = page.locator('#kzsm-description.kzsm-richtext__surface');
+
+    if (check(await surface.count() === 1, 'Harmless formatting opens in the formatting editor')) {
+      const shown = await surface.innerHTML();
+      check(/<strong>thrown<\/strong>/.test(shown) && /<li>Oven safe<\/li>/.test(shown) && /href="https:\/\/example\.test\/care"/.test(shown), 'Bold text, a list and a link are shown as formatting', shown.slice(0, 300));
+
+      await surface.click();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type(' Made in Devon.');
+      await page.click('.kzsm-savebar .kzsm-button--primary');
+      await settle();
+
+      const saved = await portalApi(`products/${ allowedId }`);
+      const stored = String(((saved.body || {}).data || {}).description || '');
+      check(stored.includes('Made in Devon.'), 'The edit is saved', stored.slice(0, 300));
+      check(stored.includes('<strong>thrown</strong>') && stored.includes('<li>Oven safe</li>') && stored.includes('href="https://example.test/care"'), 'Saving from the editor keeps the formatting', stored.slice(0, 300));
+    }
+  }
+
+  // ---- The page's globals ----------------------------------------------------
+
+  await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });
+  await settle();
+  const added = await page.evaluate(() => Object.getOwnPropertyNames(window).filter((name) => name !== '__kzsmBaseline' && !window.__kzsmBaseline.includes(name)));
+  check(added.length === 0, 'The portal adds nothing to the page\'s global scope', added);
+
+  // ---- The portal's accessibility on a real store ----------------------------
+
+  const AXE = fs.readFileSync(path.join(__dirname, '../../browser/node_modules/axe-core/axe.min.js'), 'utf8');
+  const axeScreens = [
+    ['dashboard', '/manage/'],
+    ['products', '/manage/products/'],
+    ['a product', `/manage/products/${ teapotId }/`],
+    ['a product with ACF fields', `/manage/products/${ boardId }/`],
+    ['variations', `/manage/products/${ scarfId }/variations/`],
+    ['orders', '/manage/orders/'],
+    ['inventory', '/manage/inventory/'],
+    ['coupons', '/manage/coupons/'],
+    ['customers', '/manage/customers/'],
+    ['reports', '/manage/reports/'],
+    ['account', '/manage/account/'],
+  ];
+
+  for (const [name, route] of axeScreens) {
+    await page.goto(BASE + route, { waitUntil: 'networkidle' });
+    await settle();
+    await page.addScriptTag({ content: AXE });
+    const report = await page.evaluate(async () => await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] } }));
+    const found = report.violations.map((v) => `${ v.id } (${ v.nodes.length }) ${ v.nodes[0].target.join(' ') }`);
+    check(found.length === 0, `${ name } has no accessibility violations on a real store`, found.slice(0, 4));
+  }
+
   // ---- Every main screen, at every width ------------------------------------
 
   const screens = [
@@ -231,17 +329,173 @@ const check = (ok, label, detail) => {
     }
   }
 
-  // ---- A phone's navigation --------------------------------------------------
+  // ---- Phones: the menu, dialogs and the product form ------------------------
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });
-  const toggle = page.locator('[aria-controls="kzsm-sidebar"]').first();
-  if (check(await toggle.isVisible().catch(() => false), 'A phone gets a menu button')) {
+  // Whether a tap at the middle of each element would reach it, rather than
+  // something drawn over it.
+  const untappable = (selector) => page.evaluate((sel) => [...document.querySelectorAll(sel)]
+    .filter((node) => node.offsetParent !== null)
+    .filter((node) => {
+      const box = node.getBoundingClientRect();
+      const x = box.left + Math.min(box.width / 2, 40);
+      const y = box.top + box.height / 2;
+      if (y < 0 || y > window.innerHeight) return false;
+      const hit = document.elementFromPoint(x, y);
+      return !(hit && (hit === node || node.contains(hit)));
+    })
+    .map((node) => node.textContent.trim() || node.outerHTML.slice(0, 60)), selector);
+
+  for (const width of [430, 390, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(BASE + '/manage/', { waitUntil: 'networkidle' });
+    await settle();
+
+    const toggle = page.locator('[aria-controls="kzsm-sidebar"]').first();
+    if (!check(await toggle.isVisible().catch(() => false), `A phone at ${ width }px gets a menu button`)) continue;
+
     await toggle.click();
+    await page.waitForTimeout(350);
+    check(await toggle.getAttribute('aria-expanded') === 'true', `The menu opens at ${ width }px`);
+    const blocked = await untappable('#kzsm-sidebar .kzsm-nav__link');
+    check(blocked.length === 0, `Every menu link at ${ width }px can be tapped`, blocked);
+
+    // A tap beside the menu, on the dimmed page, closes it.
+    await page.mouse.click(width - 6, 420);
+    await page.waitForTimeout(350);
+    check(await toggle.getAttribute('aria-expanded') === 'false' && await page.locator('[data-kzsm-scrim]').isHidden(), `Tapping beside the menu at ${ width }px closes it`);
+
+    await toggle.click();
+    await page.waitForTimeout(350);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(350);
+    check(await toggle.getAttribute('aria-expanded') === 'false', `Escape closes the menu at ${ width }px`);
+
+    await toggle.click();
+    await page.waitForTimeout(350);
     await page.locator('#kzsm-sidebar .kzsm-nav__link[data-path="/orders"]').first().click({ timeout: 5000 }).catch(() => {});
     await page.waitForURL(/\/manage\/orders\/?$/, { timeout: 10000 }).catch(() => {});
-    check(/\/manage\/orders\/?$/.test(page.url()), 'The menu on a phone reaches Orders', page.url());
+    check(/\/manage\/orders\/?$/.test(page.url()), `The menu at ${ width }px reaches Orders`, page.url());
+    check(await toggle.getAttribute('aria-expanded') === 'false', `The menu at ${ width }px closes once a screen is chosen`);
+
+    // A dialog is drawn over everything, the menu included.
+    await page.goto(BASE + '/manage/coupons/', { waitUntil: 'networkidle' });
+    await settle();
+    await page.locator('.kzsm-row-menu > button').first().click({ timeout: 5000 }).catch(() => {});
+    await page.locator('.kzsm-menu:not([hidden]) .kzsm-menu__item--danger').first().click({ timeout: 5000 }).catch(() => {});
+
+    if (check(await page.waitForSelector('.kzsm-modal', { timeout: 5000 }).then(() => true).catch(() => false), `A dialog opens at ${ width }px`)) {
+      const stacking = await page.evaluate(() => {
+        const layer = (node) => {
+          for (let at = node; at && at !== document.body; at = at.parentElement) {
+            const z = getComputedStyle(at).zIndex;
+            if (z !== 'auto') return Number(z);
+          }
+          return 0;
+        };
+        return { dialog: layer(document.querySelector('.kzsm-modal')), menu: layer(document.getElementById('kzsm-sidebar')) };
+      });
+      check(stacking.dialog > stacking.menu, `A dialog at ${ width }px sits above the menu`, stacking);
+      const covered = await untappable('.kzsm-modal button');
+      check(covered.length === 0, `Every button in a dialog at ${ width }px can be tapped`, covered);
+      await page.locator('.kzsm-modal__actions .kzsm-button:not(.kzsm-button--danger)').first().click();
+      await page.waitForTimeout(300);
+      check(await page.locator('.kzsm-modal').count() === 0, `Cancelling the dialog at ${ width }px closes it`);
+    }
   }
+
+  // A product made on a phone, from the form to the shop.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#kzsm-name', { timeout: 15000 });
+  await page.fill('#kzsm-name', 'Phone Teapot');
+  await page.fill('#kzsm-regularPrice', '18.00');
+  await page.fill('#kzsm-cf-batch_code', 'B-PHONE-1').catch(() => {});
+  await page.selectOption('#kzsm-status', 'publish').catch(() => {});
+  const phoneForm = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth }));
+  check(phoneForm.overflow <= 1, 'The product form at 390px has no sideways scroll', phoneForm.overflow);
+  const saveCovered = await untappable('.kzsm-savebar .kzsm-button--primary');
+  check(saveCovered.length === 0, 'The save button at 390px can be tapped', saveCovered);
+  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await page.waitForURL(/\/manage\/products\/\d+\/?$/, { timeout: 20000 }).catch(() => {});
+  await settle();
+  const phoneTeapot = await store('products/' + ((page.url().match(/products\/(\d+)/) || [])[1] || 0)).catch(() => ({}));
+  check(phoneTeapot.name === 'Phone Teapot' && phoneTeapot.prices && phoneTeapot.prices.price === '1800', 'A product made on a phone is in the shop at its price', { name: phoneTeapot.name, prices: phoneTeapot.prices });
+
+  // ---- A customer through the Cart and Checkout blocks -----------------------
+
+  // A separate, signed-out browser: a shopper, with the coupon the portal made
+  // in coupons.php, through the blocks WooCommerce puts on a new store.
+  const shopper = await browser.newContext({ viewport: { width: 1280, height: 950 } });
+  const buyer = await shopper.newPage();
+  const buyerErrors = [];
+  buyer.on('pageerror', (e) => buyerErrors.push(e.message));
+  const checkoutAnswers = [];
+  buyer.on('response', async (r) => {
+    if (r.request().method() === 'POST' && /\/wc\/store\/v1\/checkout/.test(r.url())) {
+      checkoutAnswers.push(r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 300));
+    }
+  });
+  const vaseId = await productId('Glass Vase');
+
+  await buyer.goto(BASE + '/?add-to-cart=' + vaseId, { waitUntil: 'networkidle' });
+  await buyer.goto(BASE + '/cart/', { waitUntil: 'networkidle' });
+  check(await buyer.locator('.wp-block-woocommerce-cart').count() > 0, 'The cart is the Cart block');
+  await buyer.waitForSelector('.wc-block-cart-items, .wc-block-cart__main', { timeout: 20000 }).catch(() => {});
+
+  await buyer.getByRole('button', { name: /add coupons?/i }).first().click({ timeout: 10000 }).catch(() => {});
+  await buyer.getByLabel(/enter code/i).first().fill('SPRING10', { timeout: 10000 }).catch(() => {});
+  await buyer.getByRole('button', { name: /^apply$/i }).first().click({ timeout: 10000 }).catch(() => {});
+  await buyer.waitForSelector('.wc-block-components-totals-discount', { timeout: 20000 }).catch(() => {});
+  const cartDiscount = await buyer.locator('.wc-block-components-totals-discount').first().textContent().catch(() => '');
+  check(/7\.50/.test(cartDiscount), 'The Cart block takes the coupon made in the portal', cartDiscount);
+
+  await buyer.goto(BASE + '/checkout/', { waitUntil: 'networkidle' });
+  check(await buyer.locator('.wp-block-woocommerce-checkout').count() > 0, 'The checkout is the Checkout block');
+  await buyer.waitForSelector('.wc-block-checkout__form, form.wc-block-checkout__form', { timeout: 20000 }).catch(() => {});
+
+  const fillField = async (label, value) => {
+    const box = buyer.getByLabel(label, { exact: true }).first();
+    if (await box.count()) await box.fill(value);
+  };
+
+  await fillField('Email address', 'ada@example.test');
+  await fillField('First name', 'Ada');
+  await fillField('Last name', 'Lovelace');
+  await fillField('Address', '12 Analytical Row');
+  await fillField('City', 'London');
+  // Optional, but WooCommerce's checkout sometimes flags it as invalid when
+  // left empty while it recalculates the address, and refuses the order.
+  await fillField('County (optional)', 'Greater London');
+  await fillField('Postcode', 'SW1A 2AA');
+  await fillField('Phone (optional)', '01234 567891');
+
+  // The totals are filled in once the checkout has worked out shipping.
+  await buyer.waitForFunction(() => /\d/.test((document.querySelector('.wc-block-components-totals-footer-item') || {}).textContent || ''), null, { timeout: 20000 }).catch(() => {});
+  const checkoutTotal = await buyer.locator('.wc-block-components-totals-footer-item').first().textContent().catch(() => '');
+  check(/42\.50/.test(checkoutTotal), 'The Checkout block charges the discounted total', checkoutTotal);
+
+  // Leave the last field and let the checkout send the address first, as a
+  // person does by the time they reach the button. Clicking while that is
+  // still pending sends the address and drops the click.
+  await buyer.keyboard.press('Tab');
+  await buyer.waitForLoadState('networkidle').catch(() => {});
+  await buyer.waitForTimeout(800);
+  await buyer.getByRole('button', { name: /place order/i }).first().click({ timeout: 10000 }).catch(() => {});
+  await buyer.waitForURL(/order-received/, { timeout: 30000 }).catch(() => {});
+  const placedId = Number((buyer.url().match(/order-received\/(\d+)/) || [])[1] || 0);
+  const refusal = placedId ? '' : await buyer.locator('.wc-block-components-notice-banner, .wc-block-components-validation-error').allTextContents().catch(() => []);
+  if (!placedId && SHOTS) await buyer.screenshot({ path: path.join(SHOTS, 'checkout-refused.png'), fullPage: true });
+  check(placedId > 0, 'The customer places the order through the Checkout block', { url: buyer.url(), refusal, answers: checkoutAnswers });
+  check(buyerErrors.length === 0, 'No script errors in the cart or the checkout', buyerErrors.slice(0, 3));
+
+  if (placedId) {
+    const placed = await portalApi(`orders/${ placedId }`);
+    const order = (placed.body || {}).data || {};
+    check(placed.status === 200, 'The order opens in the portal', placed.status);
+    check(Number(order.total) === 42.5 && Number((order.totals || {}).discount) === 7.5, 'The portal shows its discounted total', { total: order.total, totals: order.totals });
+  }
+
+  await shopper.close();
 
   // ---- What loading the portal costs -----------------------------------------
 

@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,38 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.2.2 =
+Compatibility
+* WordPress will not activate the plugin on PHP older than 7.4, but a site
+  that already has it active can later be moved to an older PHP. There, the
+  plugin's own files could not even be read, and loading it stopped with a
+  fatal error before its version check could run. On PHP 7.0 and older
+  WordPress then showed its "critical error" page until its recovery mode
+  paused the plugin. The main file now checks the PHP version before it loads
+  anything else. On an older PHP the plugin shows an administrator a notice
+  naming the PHP it needs and the PHP the site has, and does nothing else.
+  Checked on PHP 5.6, 7.0, 7.1, 7.2 and 7.3.
+* Deleting the plugin on PHP 7.0 or older stopped with a fatal error in its
+  uninstall routine. It now runs on any PHP.
+
+Documentation
+* The administrator guide and this readme install the plugin from its release
+  zip through Plugins, Add New Plugin, Upload Plugin. Building the zip from
+  the source is described only in the developer guide.
+
+Testing
+* The real-store suites now cover every ACF kind the portal edits, read-only
+  and unsupported fields, the whole database record of a product and a
+  variation before and after an edit, a product in three sizes, ids of the
+  wrong kind sent to every route as a store manager and as an administrator,
+  crafted profile and coupon bodies, every storefront page, twelve wp-admin
+  screens for an administrator, stored markup opened in the editor, the
+  portal on phones, accessibility on a real store, and a shopper checking out
+  through the Cart and Checkout blocks with a coupon made in the portal.
+* CI runs them on WordPress 7.1.2 with WooCommerce 11.1.2 on PHP 7.4, 8.0,
+  8.1, 8.2, 8.3 and 8.4, and on the oldest versions the plugin supports,
+  WordPress 6.0.16 with WooCommerce 7.1.1, on PHP 7.4.
 
 = 1.2.1 =
 Compatibility
@@ -283,6 +315,11 @@ Fixed
   storefront cannot be overwritten by a stale figure.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+If the server is ever moved to a PHP older than 7.4, the plugin now stops
+with a notice instead of a fatal error. Nothing else changes for a site on a
+supported PHP.
 
 = 1.2.1 =
 Makes the navigation menu usable on phones and tablets, and explains
