@@ -209,7 +209,7 @@ jobs:
           if-no-files-found: ignore
 
   integration:
-    name: WordPress ${{ matrix.wp }}, WooCommerce ${{ matrix.wc }}, HPOS ${{ matrix.hpos }}, PHP ${{ matrix.php }}
+    name: WordPress ${{ matrix.wp }}, WooCommerce ${{ matrix.wc }}, HPOS ${{ matrix.hpos }}, PHP ${{ matrix.php }}${{ matrix.ini && format(' ({0})', matrix.ini) || '' }}
     runs-on: ubuntu-latest
 
     # Real WordPress, WooCommerce and ACF on SQLite, with the plugin installed
@@ -225,6 +225,7 @@ jobs:
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.3', browser: '1' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'off', php: '8.3', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '', gdb: '1' }
+          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '', ini: 'opcache.jit=disable' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.2', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.1', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.0', browser: '' }
@@ -242,6 +243,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           extensions: sqlite3, pdo_sqlite, gd, curl, zip
+          ini-values: ${{ matrix.ini }}
           coverage: none
 
       - uses: actions/setup-node@v4

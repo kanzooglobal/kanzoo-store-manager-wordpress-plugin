@@ -83,7 +83,7 @@ server_log="$site/wp-content/server.log"
 # KZSM_IT_SERVER_GDB runs the server under gdb, so that if PHP crashes the
 # log ends with where, in PHP's own code, it did.
 if [[ -n "${KZSM_IT_SERVER_GDB:-}" ]] && command -v gdb > /dev/null; then
-	gdb -q -batch -ex run -ex bt -ex 'info sharedlibrary' --args "$( command -v php )" -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$server_log" 2>&1 &
+	gdb -q -batch -ex run -ex 'bt 40' -ex 'info symbol $pc' --args "$( command -v php )" -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$server_log" 2>&1 &
 else
 	php -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$server_log" 2>&1 &
 fi
@@ -102,7 +102,7 @@ record http.php "$output" $?
 # with no answer at all, which would otherwise read as the plugin failing.
 if ! kill -0 "$server" 2> /dev/null; then
 	echo "The web server stopped during the HTTP suite. The end of its log:"
-	tail -60 "$server_log"
+	grep -v -E '^\[.*\] 127\.0\.0\.1:[0-9]+ (Accepted|Closing)$' "$server_log" | tail -60
 	failed_suites+=( "web server" )
 fi
 
