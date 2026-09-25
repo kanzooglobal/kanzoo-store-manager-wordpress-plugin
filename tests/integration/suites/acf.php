@@ -659,7 +659,19 @@ if ( 'reach' === $kzsm_stage ) {
 	H::check( isset( $fields['back_note'] ), 'A group limited to the back end reaches the portal, as it reaches wp-admin', array_keys( $fields ) );
 	H::check( ! isset( $fields['front_note'] ), 'A group limited to the front end does not' );
 	H::check( ! isset( $fields['_trade_code'] ), 'A name the portal refuses is not shown' );
-	H::same( 'Sub-title', $fields['sub_title']['label'] ?? null, 'Of two fields with one name, the portal shows one' );
+	H::same(
+		1,
+		count(
+			array_filter(
+				(array) ( $shown['data']['customFields'] ?? array() ),
+				static function ( array $field ): bool {
+					return 'sub_title' === $field['key'];
+				}
+			)
+		),
+		'Of two approved fields with one name, the portal shows one'
+	);
+	H::check( in_array( $fields['sub_title']['label'] ?? '', array( 'Sub-title', 'Tagline' ), true ), 'And it is one of the two', $fields['sub_title']['label'] ?? null );
 	H::check( ! isset( $fields['admin_only_note'] ), 'A group registered only inside wp-admin is not there for the portal' );
 	H::same( array( 'acf:field_it_admin_only' ), Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider::not_loaded(), 'And the portal notes it for the Extra fields page' );
 	H::check( ! isset( $fields['trade_password'] ), 'The password field is still never shown' );
@@ -677,6 +689,12 @@ if ( 'reach' === $kzsm_stage ) {
 
 	// Nothing stored was touched by reading any of this.
 	H::same( 'S3cret-Trade-Pass', get_field( 'trade_password', $board_id ), 'The stored password is untouched' );
+
+	// The second field named sub_title goes back to unapproved, as the Extra
+	// fields page advises, so the suites after this one edit the field they
+	// always have.
+	unset( $settings['field_approvals']['acf:field_it_sub_again'] );
+	update_option( 'kzsm_settings', $settings );
 }
 
 H::finish();
