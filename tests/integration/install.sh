@@ -133,6 +133,12 @@ wp option update woocommerce_onboarding_profile '{"skipped":true}' --format=json
 wp option update woocommerce_cod_settings '{"enabled":"yes","title":"Cash on delivery"}' --format=json --quiet
 wp eval 'WC_Install::create_pages();'
 
+# A new WooCommerce sends the first administrator into wp-admin within 30
+# seconds of activation to its setup wizard. This store is already set up,
+# as a store owner's would be, so that one-off redirect is dismissed: on a
+# fast machine the HTTP suite reaches wp-admin inside the 30 seconds.
+wp transient delete _wc_activation_redirect --quiet
+
 # Orders in WooCommerce's own tables, or in posts. New installs default to the
 # tables; "off" moves this store back to posts, with nothing left to sync.
 # Before 8.2 HPOS was an experimental feature with a switch of its own, and

@@ -91,6 +91,14 @@ done
 output="$( KZSM_IT_URL="http://127.0.0.1:$port" KZSM_IT_SITE="$site" php "$here/suites/http.php" 2>&1 )"
 record http.php "$output" $?
 
+# PHP's built-in web server can itself crash. Every check after that fails
+# with no answer at all, which would otherwise read as the plugin failing.
+if ! kill -0 "$server" 2> /dev/null; then
+	echo "The web server stopped during the HTTP suite. The end of its log:"
+	tail -20 "$server_log"
+	failed_suites+=( "web server" )
+fi
+
 if [[ -n "${KZSM_IT_BROWSER:-}" ]]; then
 	output="$( cd "$root/tests/browser" && KZSM_IT_URL="http://127.0.0.1:$port" node "$here/suites/browser.js" 2>&1 )"
 	record browser.js "$output" $?

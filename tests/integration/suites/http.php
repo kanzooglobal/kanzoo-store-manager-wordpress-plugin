@@ -246,7 +246,8 @@ check( 302 !== $ajax['status'], 'admin-ajax.php is not redirected, so storefront
 
 $admin_login = sign_in( 'admin', 'admin', 'admin-password' );
 check( 302 === $admin_login['status'], 'An administrator can sign in', $admin_login['status'] );
-check( 200 === http( 'admin', 'GET', '/wp-admin/' )['status'], 'An administrator still reaches wp-admin' );
+$admin_dashboard = http( 'admin', 'GET', '/wp-admin/' );
+check( 200 === $admin_dashboard['status'], 'An administrator still reaches wp-admin', $admin_dashboard['status'] . ' ' . $admin_dashboard['location'] );
 $settings = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings' );
 check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm' ), 'An administrator reaches the plugin settings', $settings['status'] );
 
