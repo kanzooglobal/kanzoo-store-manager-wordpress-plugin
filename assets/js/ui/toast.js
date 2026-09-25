@@ -15,6 +15,12 @@ const DURATIONS = {
 };
 
 /**
+ * How many can be on screen at once. A fourth pushes out the oldest: a stack
+ * of confirmations is read as none of them.
+ */
+const LIMIT = 3;
+
+/**
  * Manages the toast region.
  */
 export class Toasts {
@@ -39,6 +45,7 @@ export class Toasts {
 		}
 
 		const iconName = tone === 'success' ? 'check' : tone === 'error' ? 'error' : 'info';
+		const duration = DURATIONS[ tone ] || DURATIONS.info;
 		let timer = null;
 
 		const dismiss = () => {
@@ -46,6 +53,19 @@ export class Toasts {
 
 			if ( node.parentNode ) {
 				node.parentNode.removeChild( node );
+			}
+		};
+
+		/*
+		 * A toast somebody is reading, or has tabbed into to dismiss, stays
+		 * until they move away: it never vanishes from under the pointer.
+		 */
+		const hold = () => window.clearTimeout( timer );
+		const release = () => {
+			window.clearTimeout( timer );
+
+			if ( ! node.matches( ':hover' ) && ! node.contains( document.activeElement ) ) {
+				timer = window.setTimeout( dismiss, duration );
 			}
 		};
 
@@ -62,9 +82,18 @@ export class Toasts {
 			} )
 		);
 
+		node.addEventListener( 'mouseenter', hold );
+		node.addEventListener( 'focusin', hold );
+		node.addEventListener( 'mouseleave', release );
+		node.addEventListener( 'focusout', () => window.setTimeout( release, 0 ) );
+
+		while ( this.region.children.length >= LIMIT ) {
+			this.region.removeChild( this.region.firstElementChild );
+		}
+
 		this.region.appendChild( node );
 
-		timer = window.setTimeout( dismiss, DURATIONS[ tone ] || DURATIONS.info );
+		timer = window.setTimeout( dismiss, duration );
 	}
 
 	/**

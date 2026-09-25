@@ -13,7 +13,7 @@ import { Router, normalizePath } from './core/router.js';
 import { el, find } from './core/dom.js';
 import { Shell } from './ui/shell.js';
 import { Toasts } from './ui/toast.js';
-import { failureCard, pageHeader } from './ui/components.js';
+import { failureCard, pageHeader, pageSkeleton } from './ui/components.js';
 import notFoundView from './views/not-found.js';
 
 /*
@@ -30,6 +30,26 @@ import notFoundView from './views/not-found.js';
  * The not-found screen is the exception and stays above: a wrong address should
  * not have to wait on the network to say so.
  */
+/**
+ * The shape of each screen, so the placeholder shown while it loads looks like
+ * the page that is coming rather than a generic one.
+ */
+const SHAPES = {
+	dashboard: 'dashboard',
+	reports: 'dashboard',
+	account: 'form',
+	products: 'list',
+	inventory: 'list',
+	orders: 'list',
+	customers: 'list',
+	coupons: 'list',
+	productEditor: 'editor',
+	productOptions: 'editor',
+	productVariations: 'editor',
+	couponEditor: 'editor',
+	orderDetail: 'detail',
+};
+
 const SCREENS = {
 	dashboard: () => import( './views/dashboard.js' ),
 	account: () => import( './views/account.js' ),
@@ -223,7 +243,7 @@ class App {
 		this.shell.setActivePath( path );
 
 		if ( ! options.initial ) {
-			this.shell.render( this.loadingState() );
+			this.shell.render( this.loadingState( path ) );
 		}
 
 		try {
@@ -239,7 +259,6 @@ class App {
 			}
 
 			this.shell.setTitle( view.title ? view.title( this.strings, path ) : '' );
-			this.shell.setActions( view.actions ? view.actions( this.context( controller.signal, path ) ) : null );
 
 			const content = await view.render( this.context( controller.signal, path ) );
 
@@ -310,23 +329,17 @@ class App {
 	}
 
 	/**
-	 * The loading placeholder shown between pages.
+	 * The loading placeholder shown between pages, in the shape of the page on
+	 * its way.
+	 *
+	 * @param {string} path Portal path being opened.
 	 *
 	 * @return {Node} Loading state.
 	 */
-	loadingState() {
-		return el(
-			'div',
-			{ class: 'kzsm-page' },
-			el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--title', 'aria-hidden': 'true' } ),
-			el(
-				'div',
-				{ class: 'kzsm-skeleton-grid', 'aria-hidden': 'true' },
-				Array.from( { length: 4 }, () => el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--card' } ) )
-			),
-			el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--block', 'aria-hidden': 'true' } ),
-			el( 'p', { class: 'kzsm-sr-only', role: 'status' }, this.strings.loading )
-		);
+	loadingState( path ) {
+		const route = this.routes.find( ( candidate ) => candidate.test( path ) );
+
+		return pageSkeleton( ( route && SHAPES[ route.screen ] ) || 'dashboard', this.strings.loading );
 	}
 
 	/**

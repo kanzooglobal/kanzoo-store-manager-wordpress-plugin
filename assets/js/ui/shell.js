@@ -24,7 +24,9 @@ export class Shell {
 		this.main = find( '[data-kzsm-main]' );
 		this.scrim = find( '[data-kzsm-scrim]' );
 		this.titleNode = find( '[data-kzsm-page-title]' );
-		this.actionsNode = find( '[data-kzsm-page-actions]' );
+		this.crumbSection = find( '[data-kzsm-crumb-section]' );
+		this.crumbLink = find( '[data-kzsm-crumb-link]' );
+		this.section = null;
 		this.openNavButton = find( '[data-kzsm-open-nav]' );
 		this.closeNavButton = find( '[data-kzsm-close-nav]' );
 		this.accountTrigger = find( '[data-kzsm-account-trigger]' );
@@ -142,7 +144,11 @@ export class Shell {
 	}
 
 	/**
-	 * Set the page title, in the top bar and in the document title.
+	 * Set the page title: the last step of the breadcrumb, and the document title.
+	 *
+	 * The breadcrumb leads with the section when the page is a record inside it
+	 * (Products / Classic Linen Shirt), and is the section alone on the section's
+	 * own page. The page's heading is its own `h1`, drawn by the screen.
 	 *
 	 * @param {string} title Page title.
 	 */
@@ -153,20 +159,19 @@ export class Shell {
 			this.titleNode.textContent = text;
 		}
 
-		document.title = this.defaultTitle && text !== this.defaultTitle ? `${ text } — ${ this.defaultTitle }` : text;
-	}
+		const section = this.section && this.section.label !== text ? this.section : null;
 
-	/**
-	 * Set the contextual primary action shown in the top bar.
-	 *
-	 * @param {Node|Node[]|null} actions Action nodes.
-	 */
-	setActions( actions ) {
-		if ( ! this.actionsNode ) {
-			return;
+		if ( this.crumbSection && this.crumbLink ) {
+			this.crumbSection.hidden = ! section;
+
+			if ( section ) {
+				this.crumbLink.textContent = section.label;
+				this.crumbLink.setAttribute( 'href', section.href );
+				this.crumbLink.dataset.path = section.path;
+			}
 		}
 
-		replaceChildren( this.actionsNode, actions || null );
+		document.title = this.defaultTitle && text !== this.defaultTitle ? `${ text } — ${ this.defaultTitle }` : text;
 	}
 
 	/**
@@ -175,6 +180,8 @@ export class Shell {
 	 * @param {string} path Portal path.
 	 */
 	setActivePath( path ) {
+		let section = null;
+
 		findAll( '[data-kzsm-nav] .kzsm-nav__link, .kzsm-sidebar__footer .kzsm-nav__link' ).forEach( ( link ) => {
 			const linkPath = link.dataset.path;
 
@@ -191,10 +198,13 @@ export class Shell {
 
 			if ( isActive ) {
 				link.setAttribute( 'aria-current', 'page' );
+				section = { label: link.textContent.trim(), href: link.getAttribute( 'href' ), path: linkPath };
 			} else {
 				link.removeAttribute( 'aria-current' );
 			}
 		} );
+
+		this.section = section;
 	}
 
 	/**

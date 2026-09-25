@@ -51,7 +51,11 @@ final class Strings {
 			'dashboardTitle'              => __( 'Dashboard', 'kanzoo-store-manager' ),
 			'dashboardSubtitle'           => __( 'A live look at your store right now.', 'kanzoo-store-manager' ),
 			/* translators: %s: the person's first name. */
-			'welcomeBack'                 => __( 'Welcome back, %s', 'kanzoo-store-manager' ),
+			'goodMorning'                 => __( 'Good morning, %s', 'kanzoo-store-manager' ),
+			/* translators: %s: the person's first name. */
+			'goodAfternoon'               => __( 'Good afternoon, %s', 'kanzoo-store-manager' ),
+			/* translators: %s: the person's first name. */
+			'goodEvening'                 => __( 'Good evening, %s', 'kanzoo-store-manager' ),
 			'statProducts'                => __( 'Products', 'kanzoo-store-manager' ),
 			'statProductsHint'            => __( 'Live on your store', 'kanzoo-store-manager' ),
 			'statOrdersToFulfil'          => __( 'Orders to fulfil', 'kanzoo-store-manager' ),
@@ -60,11 +64,8 @@ final class Strings {
 			'statLowStockHint'            => __( 'Running down, worth reordering', 'kanzoo-store-manager' ),
 			'statOutOfStock'              => __( 'Out of stock', 'kanzoo-store-manager' ),
 			'statOutOfStockHint'          => __( 'Customers cannot buy these', 'kanzoo-store-manager' ),
-			'quickActions'                => __( 'Quick actions', 'kanzoo-store-manager' ),
 			'addProduct'                  => __( 'Add product', 'kanzoo-store-manager' ),
-			'manageInventory'             => __( 'Manage inventory', 'kanzoo-store-manager' ),
 			'createCoupon'                => __( 'Create coupon', 'kanzoo-store-manager' ),
-			'viewOrders'                  => __( 'View orders', 'kanzoo-store-manager' ),
 
 			// Orders on the dashboard.
 			'recentOrders'                => __( 'Recent orders', 'kanzoo-store-manager' ),

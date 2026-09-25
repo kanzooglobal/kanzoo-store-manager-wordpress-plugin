@@ -1,3303 +1,4177 @@
 /*
- * Kanzoo Store Manager — portal design system.
+ * Kanzoo Store Manager — portal stylesheet.
  *
- * Organised as: tokens, reset, layout, primitives, components, utilities,
- * responsive, motion. Every component draws its spacing, radius, colour and
- * type from the tokens at the top, so the interface stays coherent instead of
- * accumulating one-off styles per screen.
+ * docs/UI-STANDARD-1.3.md is the specification and this file implements it.
+ * There is one file, so one request and no build step. It is divided into
+ * cascade layers, listed here from least to most authority:
  *
- * The accent tokens are written into the document by the server from the
- * administrator's chosen colour, including derived hover, active and contrast
- * values. The fallbacks below keep the stylesheet usable on its own.
+ *   kzsm.tokens      custom properties, and nothing else
+ *   kzsm.base        element reset, focus, icons, accessibility helpers
+ *   kzsm.components  the primitives every screen is composed of
+ *   kzsm.layout      the application shell, the page, the page header, columns
+ *   kzsm.screens     what belongs to one screen and no other
+ *   kzsm.utilities   motion, print and forced colours
+ *
+ * Layout comes after components because it arranges them. The shell hides the
+ * menu button on a desktop, and the save bar narrows its select, and both must
+ * win over the component's own rule.
+ *
+ * A rule in a later layer beats any rule in an earlier one, whatever its
+ * specificity. So a screen can adjust a component without an arms race of
+ * selectors, and the reset can never out-rank a component again. The brand
+ * colours the server prints (Assets::brand_css) are unlayered, so they win over
+ * the defaults below, which is what they are for.
  */
 
+@layer kzsm.tokens, kzsm.base, kzsm.components, kzsm.layout, kzsm.screens, kzsm.utilities;
+
 /* ==========================================================================
-   1. Tokens
+   Tokens
    ========================================================================== */
 
-:root {
-	/* Brand — overridden inline by the server. */
-	--kzsm-accent: #4338ca;
-	--kzsm-accent-rgb: 67 56 202;
-	--kzsm-accent-hover: #3b31b2;
-	--kzsm-accent-active: #342b9d;
-	--kzsm-accent-soft: rgb(67 56 202 / 0.10);
-	--kzsm-accent-softer: rgb(67 56 202 / 0.06);
-	--kzsm-accent-ring: rgb(67 56 202 / 0.35);
-	--kzsm-accent-contrast: #ffffff;
-
-	/*
-	 * The accent as text. A brand colour has to be seen as a fill and read as
-	 * text, and those need different amounts of contrast, so the two are
-	 * separate tokens. The server derives this one from the chosen colour and
-	 * overrides the value below, for light and dark separately.
-	 */
-	--kzsm-accent-text: #4338ca;
-	--kzsm-accent-edge: #4338ca;
-
-	/* Neutrals. */
-	--kzsm-canvas: #f6f7f9;
-	--kzsm-surface: #ffffff;
-	--kzsm-surface-raised: #ffffff;
-	--kzsm-surface-sunken: #f1f3f6;
-	--kzsm-surface-hover: #f4f5f8;
-	--kzsm-border: #e2e5ea;
-	--kzsm-border-strong: #cbd1da;
-	--kzsm-text: #12161f;
-	--kzsm-text-muted: #5c6575;
-	/*
-	 * Measured, not chosen by eye. The previous value read at 3.1:1 against a
-	 * sunken panel, under the 4.5 that text this size needs, and it is the
-	 * colour of every hint, column heading and meta line in the portal.
-	 */
-	--kzsm-text-subtle: #667080;
-	--kzsm-text-inverse: #ffffff;
-
-	/* Status. */
-	--kzsm-success: #18794e;
-	--kzsm-success-bg: #e6f6ee;
-	--kzsm-warning: #9a5b00;
-	--kzsm-warning-bg: #fdf1e0;
-	--kzsm-danger: #b3251e;
-	--kzsm-danger-bg: #fdeceb;
-	--kzsm-info: #1a5fb4;
-	--kzsm-info-bg: #e8f0fb;
-
-	/* Spacing scale (4px base). */
-	--kzsm-space-1: 4px;
-	--kzsm-space-2: 8px;
-	--kzsm-space-3: 12px;
-	--kzsm-space-4: 16px;
-	--kzsm-space-5: 20px;
-	--kzsm-space-6: 24px;
-	--kzsm-space-8: 32px;
-	--kzsm-space-10: 40px;
-	--kzsm-space-12: 48px;
-	--kzsm-space-16: 64px;
-
-	/* Radii. */
-	--kzsm-radius-sm: 6px;
-	--kzsm-radius: 10px;
-	--kzsm-radius-lg: 14px;
-	--kzsm-radius-xl: 20px;
-	--kzsm-radius-pill: 999px;
-
-	/* Elevation. */
-	--kzsm-shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
-	--kzsm-shadow: 0 1px 3px rgb(16 24 40 / 0.08), 0 1px 2px rgb(16 24 40 / 0.04);
-	--kzsm-shadow-md: 0 4px 12px rgb(16 24 40 / 0.08), 0 2px 4px rgb(16 24 40 / 0.04);
-	--kzsm-shadow-lg: 0 16px 40px rgb(16 24 40 / 0.14), 0 4px 10px rgb(16 24 40 / 0.06);
-
-	/* Type. */
-	--kzsm-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-	--kzsm-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-	--kzsm-text-xs: 0.75rem;
-	--kzsm-text-sm: 0.8125rem;
-	--kzsm-text-base: 0.875rem;
-	--kzsm-text-md: 0.9375rem;
-	--kzsm-text-lg: 1.0625rem;
-	--kzsm-text-xl: 1.25rem;
-	--kzsm-text-2xl: 1.5rem;
-	--kzsm-text-3xl: 1.875rem;
-
-	/* Sizing. */
-	--kzsm-control-height: 38px;
-	--kzsm-control-height-sm: 32px;
-	--kzsm-control-height-lg: 44px;
-	--kzsm-sidebar-width: 248px;
-	--kzsm-topbar-height: 60px;
-	--kzsm-page-max: 1240px;
-
-	/* Motion. */
-	--kzsm-ease: cubic-bezier(0.32, 0.72, 0, 1);
-	--kzsm-duration: 160ms;
-
-	/* Layers. The sidebar sits above the scrim: on a phone the scrim dims
-	   the page behind the open menu, and a scrim above the menu took every
-	   tap meant for it, so the menu opened and could only be closed. */
-	--kzsm-z-scrim: 45;
-	--kzsm-z-sidebar: 50;
-	--kzsm-z-topbar: 30;
-	--kzsm-z-menu: 60;
-	--kzsm-z-modal-scrim: 65;
-	--kzsm-z-modal: 70;
-	--kzsm-z-toast: 80;
-}
-
-@media (prefers-color-scheme: dark) {
+@layer kzsm.tokens {
 	:root {
-		--kzsm-canvas: #0d1017;
-		--kzsm-surface: #151a23;
-		--kzsm-surface-raised: #1a202b;
-		--kzsm-surface-sunken: #11151d;
-		--kzsm-surface-hover: #1e242f;
-		--kzsm-border: #262d3a;
-		--kzsm-border-strong: #39424f;
-		--kzsm-text: #eef1f6;
-		--kzsm-text-muted: #a3adbd;
-		--kzsm-text-subtle: #808b9c;
-		--kzsm-text-inverse: #0d1017;
+		/*
+		 * Brand. The server overrides all of these from the store's colour,
+		 * derived hover, active, text and edge values included. The values
+		 * here are the fallbacks.
+		 *
+		 * A brand colour has to be seen as a fill and read as text, and those
+		 * need different amounts of contrast. So the accent as text
+		 * (`-text`) and as a visible edge on a pale fill (`-edge`) are separate
+		 * tokens, derived for light and dark separately.
+		 */
+		--kzsm-accent: #4338ca;
+		--kzsm-accent-rgb: 67 56 202;
+		--kzsm-accent-hover: #3b31b2;
+		--kzsm-accent-active: #342b9d;
+		--kzsm-accent-soft: rgb(67 56 202 / 0.10);
+		--kzsm-accent-softer: rgb(67 56 202 / 0.06);
+		--kzsm-accent-ring: rgb(67 56 202 / 0.35);
+		--kzsm-accent-contrast: #ffffff;
+		--kzsm-accent-text: #4338ca;
+		--kzsm-accent-edge: #4338ca;
 
-		--kzsm-success: #63d29b;
-		--kzsm-success-bg: #10291e;
-		--kzsm-warning: #f0b45e;
-		--kzsm-warning-bg: #2c1f0c;
-		--kzsm-danger: #f6837c;
-		--kzsm-danger-bg: #2d1414;
-		--kzsm-info: #7eb0f0;
-		--kzsm-info-bg: #12203a;
-
-		--kzsm-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
-		--kzsm-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
-		--kzsm-shadow-md: 0 6px 16px rgb(0 0 0 / 0.45);
-		--kzsm-shadow-lg: 0 20px 48px rgb(0 0 0 / 0.55);
+		/* Neutrals. Every text colour was measured against every surface it sits on. */
+		--kzsm-canvas: #f6f7f9;
+		--kzsm-sidebar: var(--kzsm-canvas);
+		--kzsm-surface: #ffffff;
+		--kzsm-surface-raised: #ffffff;
+		--kzsm-surface-sunken: #f1f3f6;
+		--kzsm-surface-hover: #f4f5f8;
+		--kzsm-surface-selected: var(--kzsm-accent-softer);
+		--kzsm-chrome-hover: rgb(18 22 31 / 0.05);
+		--kzsm-border: #e2e5ea;
+		--kzsm-border-subtle: #eceef2;
+		--kzsm-border-strong: #cbd1da;
+		--kzsm-border-hover: #aeb6c2;
+		--kzsm-text: #12161f;
+		--kzsm-text-muted: #5c6575;
 
 		/*
-		 * The default accent is too dark to read as text on this canvas: it
-		 * measures 2.2:1 against the surface, well under the 4.5:1 body text
-		 * needs. The server overrides this from the store's own colour; the
-		 * value here is the same derivation applied to the default.
+		 * Measured, not chosen by eye. An earlier value read 3.1:1 against a
+		 * sunken panel, under the 4.5:1 that text this size needs. This is the
+		 * colour of every hint, column heading and meta line in the portal.
 		 */
-		--kzsm-accent-text: #867fdd;
-		--kzsm-accent-edge: #5c53d1;
+		--kzsm-text-subtle: #667080;
+		--kzsm-text-inverse: #ffffff;
+		--kzsm-focus: var(--kzsm-accent);
+		--kzsm-scrim: rgb(9 12 18 / 0.45);
+
+		/* Status. */
+		--kzsm-success: #18794e;
+		--kzsm-success-bg: #e6f6ee;
+		--kzsm-warning: #9a5b00;
+		--kzsm-warning-bg: #fdf1e0;
+		--kzsm-danger: #b3251e;
+		--kzsm-danger-bg: #fdeceb;
+		--kzsm-danger-ring: rgb(179 37 30 / 0.22);
+		--kzsm-danger-solid: #b3251e;
+		--kzsm-danger-contrast: #ffffff;
+		--kzsm-info: #1a5fb4;
+		--kzsm-info-bg: #e8f0fb;
+
+		/* Spacing, on a 4px base. Nothing else is used. */
+		--kzsm-space-1: 4px;
+		--kzsm-space-2: 8px;
+		--kzsm-space-3: 12px;
+		--kzsm-space-4: 16px;
+		--kzsm-space-5: 20px;
+		--kzsm-space-6: 24px;
+		--kzsm-space-8: 32px;
+		--kzsm-space-10: 40px;
+		--kzsm-space-12: 48px;
+		--kzsm-space-16: 64px;
+
+		/* Radius: badges and thumbnails, controls, cards and menus, dialogs. */
+		--kzsm-radius-sm: 6px;
+		--kzsm-radius: 8px;
+		--kzsm-radius-lg: 12px;
+		--kzsm-radius-xl: 16px;
+		--kzsm-radius-pill: 999px;
+
+		/* Elevation. Borders separate surfaces. Shadows are for what floats. */
+		--kzsm-shadow-xs: 0 1px 2px rgb(16 24 40 / 0.04);
+		--kzsm-shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
+		--kzsm-shadow-md: 0 8px 24px rgb(16 24 40 / 0.10), 0 2px 6px rgb(16 24 40 / 0.05);
+		--kzsm-shadow-lg: 0 24px 48px rgb(16 24 40 / 0.16), 0 6px 14px rgb(16 24 40 / 0.07);
+
+		/* Type. The system font: nothing is downloaded. */
+		--kzsm-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+		--kzsm-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+		--kzsm-text-xs: 0.75rem;
+		--kzsm-text-sm: 0.8125rem;
+		--kzsm-text-base: 0.875rem;
+		--kzsm-text-md: 0.9375rem;
+		--kzsm-text-lg: 1rem;
+		--kzsm-text-xl: 1.25rem;
+		--kzsm-text-2xl: 1.375rem;
+		--kzsm-text-3xl: 1.625rem;
+
+		/* Type roles, as `font` shorthands: see the standard, section 3. */
+		--kzsm-type-page-title: 600 var(--kzsm-text-2xl) / 1.27 var(--kzsm-font);
+		--kzsm-type-section-title: 600 var(--kzsm-text-lg) / 1.375 var(--kzsm-font);
+		--kzsm-type-card-title: 600 var(--kzsm-text-base) / 1.43 var(--kzsm-font);
+		--kzsm-type-body: 400 var(--kzsm-text-base) / 1.5 var(--kzsm-font);
+		--kzsm-type-body-sm: 400 var(--kzsm-text-sm) / 1.46 var(--kzsm-font);
+		--kzsm-type-label: 500 var(--kzsm-text-sm) / 1.385 var(--kzsm-font);
+		--kzsm-type-caption: 400 var(--kzsm-text-xs) / 1.33 var(--kzsm-font);
+		--kzsm-type-stat: 600 var(--kzsm-text-3xl) / 1.15 var(--kzsm-font);
+
+		/* Sizing. */
+		--kzsm-control-height: 36px;
+		--kzsm-control-height-sm: 32px;
+		--kzsm-control-height-lg: 40px;
+		--kzsm-sidebar-width: 240px;
+		--kzsm-topbar-height: 56px;
+		--kzsm-page-max: 1200px;
+		--kzsm-form-max: 760px;
+		--kzsm-editor-side: 320px;
+		--kzsm-page-pad-x: var(--kzsm-space-8);
+
+		/* Motion. */
+		--kzsm-ease: cubic-bezier(0.2, 0, 0, 1);
+		--kzsm-duration-fast: 120ms;
+		--kzsm-duration: 160ms;
+		--kzsm-duration-slow: 220ms;
+
+		/*
+		 * Layers. The sidebar sits above the scrim. On a phone the scrim dims
+		 * the page behind the open menu. A scrim above the menu took every tap
+		 * meant for it, so the menu opened and could only be closed.
+		 */
+		--kzsm-z-scrim: 45;
+		--kzsm-z-sidebar: 50;
+		--kzsm-z-topbar: 30;
+		--kzsm-z-menu: 60;
+		--kzsm-z-modal-scrim: 65;
+		--kzsm-z-modal: 70;
+		--kzsm-z-toast: 80;
+	}
+
+	/* A finger needs a bigger target than a pointer. */
+	@media (pointer: coarse) {
+		:root {
+			--kzsm-control-height: 40px;
+			--kzsm-control-height-sm: 36px;
+			--kzsm-control-height-lg: 44px;
+		}
+	}
+
+	@media (max-width: 1024px) {
+		:root {
+			--kzsm-page-pad-x: var(--kzsm-space-6);
+		}
+	}
+
+	@media (max-width: 640px) {
+		:root {
+			--kzsm-page-pad-x: var(--kzsm-space-4);
+		}
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--kzsm-canvas: #0d1017;
+			--kzsm-surface: #151a23;
+			--kzsm-surface-raised: #1a202b;
+			--kzsm-surface-sunken: #11151d;
+			--kzsm-surface-hover: #1b212c;
+			--kzsm-surface-selected: rgb(var(--kzsm-accent-rgb) / 0.14);
+			--kzsm-chrome-hover: rgb(255 255 255 / 0.06);
+			--kzsm-border: #262d3a;
+			--kzsm-border-subtle: #1f2531;
+			--kzsm-border-strong: #39424f;
+			--kzsm-border-hover: #4d5767;
+			--kzsm-text: #eef1f6;
+			--kzsm-text-muted: #a3adbd;
+			--kzsm-text-subtle: #808b9c;
+			--kzsm-text-inverse: #0d1017;
+			--kzsm-scrim: rgb(0 0 0 / 0.6);
+
+			--kzsm-success: #63d29b;
+			--kzsm-success-bg: #10291e;
+			--kzsm-warning: #f0b45e;
+			--kzsm-warning-bg: #2c1f0c;
+			--kzsm-danger: #f6837c;
+			--kzsm-danger-bg: #2d1414;
+			--kzsm-danger-ring: rgb(246 131 124 / 0.30);
+
+			/*
+			 * The danger text colour is pale in the dark, and white on a pale
+			 * red fill reads at 2.5:1. A filled danger button keeps a deep red
+			 * of its own, which carries white at 5.3:1.
+			 */
+			--kzsm-danger-solid: #c9302a;
+			--kzsm-info: #7eb0f0;
+			--kzsm-info-bg: #12203a;
+
+			--kzsm-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.30);
+			--kzsm-shadow-sm: 0 1px 3px rgb(0 0 0 / 0.40);
+			--kzsm-shadow-md: 0 10px 28px rgb(0 0 0 / 0.50), 0 2px 6px rgb(0 0 0 / 0.30);
+			--kzsm-shadow-lg: 0 24px 56px rgb(0 0 0 / 0.60), 0 6px 14px rgb(0 0 0 / 0.30);
+
+			/*
+			 * The default accent is too dark to read as text on this canvas. It
+			 * measures 2.2:1 against the surface, well under the 4.5:1 body text
+			 * needs. The server overrides this from the store's own colour, and
+			 * the value here is the same derivation applied to the default.
+			 */
+			--kzsm-accent-text: #867fdd;
+			--kzsm-accent-edge: #5c53d1;
+		}
 	}
 }
 
 /* ==========================================================================
-   2. Reset
+   Base
    ========================================================================== */
 
-.kzsm-html {
-	-webkit-text-size-adjust: 100%;
-	text-size-adjust: 100%;
-}
-
-.kzsm-body {
-	margin: 0;
-	background: var(--kzsm-canvas);
-	color: var(--kzsm-text);
-	font-family: var(--kzsm-font);
-	font-size: var(--kzsm-text-base);
-	line-height: 1.5;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
-}
-
-/*
- * The whole element reset is wrapped in :where(), so every rule in it carries
- * zero specificity. A plain `.kzsm-body button` selector is a class plus a type
- * and therefore out-specifies every single-class component rule, which is how
- * `color: inherit` came to repaint the text on every primary button: the
- * Publish button rendered near-black on indigo at 2.3:1. A reset that a
- * component cannot override is not a reset. Components must always win.
- */
-:where(.kzsm-body *, .kzsm-body *::before, .kzsm-body *::after) {
-	box-sizing: border-box;
-}
-
-:where(.kzsm-body h1, .kzsm-body h2, .kzsm-body h3, .kzsm-body h4, .kzsm-body p, .kzsm-body figure) {
-	margin: 0;
-}
-
-:where(.kzsm-body ul, .kzsm-body ol) {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-:where(.kzsm-body a) {
-	color: var(--kzsm-accent-text);
-	text-decoration: none;
-}
-
-:where(.kzsm-body a:hover) {
-	text-decoration: underline;
-}
-
-:where(.kzsm-body img) {
-	max-width: 100%;
-	height: auto;
-}
-
-:where(.kzsm-body button) {
-	font: inherit;
-	color: inherit;
-}
-
-.kzsm-sprite {
-	display: none;
-}
-
-/*
- * The `hidden` attribute is only a user-agent `display: none`, so any author
- * rule that sets `display` beats it. Several components here set `display`, so
- * `hidden` has to be enforced or a hidden field quietly stays on screen.
- */
-.kzsm-body [hidden] {
-	display: none !important;
-}
-
-.kzsm-body :focus-visible {
-	outline: 2px solid var(--kzsm-accent);
-	outline-offset: 2px;
-	border-radius: var(--kzsm-radius-sm);
-}
-
-.kzsm-sr-only {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	padding: 0;
-	margin: -1px;
-	overflow: hidden;
-	clip: rect(0, 0, 0, 0);
-	white-space: nowrap;
-	border: 0;
-}
-
-.kzsm-skip-link {
-	position: absolute;
-	left: var(--kzsm-space-4);
-	top: -100px;
-	z-index: 100;
-	padding: var(--kzsm-space-3) var(--kzsm-space-4);
-	background: var(--kzsm-surface);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	box-shadow: var(--kzsm-shadow-md);
-	transition: top var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-skip-link:focus {
-	top: var(--kzsm-space-4);
-}
-
-.kzsm-icon {
-	width: 20px;
-	height: 20px;
-	flex: none;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.7;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.kzsm-icon--sm {
-	width: 16px;
-	height: 16px;
-	stroke-width: 1.85;
-}
-
-.kzsm-icon--lg {
-	width: 24px;
-	height: 24px;
-	stroke-width: 1.6;
-}
-
-/* ==========================================================================
-   3. Layout
-   ========================================================================== */
-
-.kzsm-app {
-	display: grid;
-	grid-template-columns: var(--kzsm-sidebar-width) minmax(0, 1fr);
-	min-height: 100vh;
-	min-height: 100dvh;
-}
-
-.kzsm-sidebar {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-	position: sticky;
-	top: 0;
-	height: 100vh;
-	height: 100dvh;
-	padding: var(--kzsm-space-4) var(--kzsm-space-3);
-	background: var(--kzsm-surface);
-	border-right: 1px solid var(--kzsm-border);
-	z-index: var(--kzsm-z-sidebar);
-}
-
-.kzsm-sidebar__brand {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--kzsm-space-2);
-	padding: var(--kzsm-space-2);
-	margin-bottom: var(--kzsm-space-2);
-}
-
-.kzsm-brand {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	min-width: 0;
-	color: var(--kzsm-text);
-}
-
-.kzsm-brand__logo {
-	max-height: 34px;
-	max-width: 150px;
-	width: auto;
-	object-fit: contain;
-}
-
-/*
- * A store with two logos has both in the document and the browser shows the
- * one that suits the background it is drawing. A store with one has only that
- * one, and neither rule applies to it.
- */
-.kzsm-brand__logo--dark {
-	display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-	.kzsm-brand__logo--light {
-		display: none;
-	}
-
-	.kzsm-brand__logo--dark {
-		display: block;
-	}
-}
-
-.kzsm-brand__mark {
-	display: grid;
-	place-items: center;
-	width: 34px;
-	height: 34px;
-	flex: none;
-	background: var(--kzsm-accent);
-	color: var(--kzsm-accent-contrast);
-	border-radius: var(--kzsm-radius);
-	font-size: var(--kzsm-text-sm);
-	font-weight: 650;
-	letter-spacing: 0.02em;
-}
-
-.kzsm-brand__text {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-
-.kzsm-brand__store {
-	font-size: var(--kzsm-text-base);
-	font-weight: 600;
-	line-height: 1.25;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.kzsm-brand__portal {
-	font-size: var(--kzsm-text-xs);
-	color: var(--kzsm-text-subtle);
-	line-height: 1.3;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.kzsm-icon-button.kzsm-sidebar__close {
-	display: none;
-}
-
-.kzsm-nav {
-	flex: 1;
-	overflow-y: auto;
-}
-
-.kzsm-nav__list {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.kzsm-nav__link {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	border-radius: var(--kzsm-radius);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-md);
-	font-weight: 500;
-	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-nav__link:hover {
-	background: var(--kzsm-surface-hover);
-	color: var(--kzsm-text);
-}
-
-.kzsm-nav__link.is-active {
-	background: var(--kzsm-accent-soft);
-	color: var(--kzsm-accent-text);
-	font-weight: 600;
-}
-
-.kzsm-sidebar__footer {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding-top: var(--kzsm-space-3);
-	border-top: 1px solid var(--kzsm-border);
-}
-
-.kzsm-shell {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-
-.kzsm-topbar {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	position: sticky;
-	top: 0;
-	min-height: var(--kzsm-topbar-height);
-	padding: var(--kzsm-space-3) var(--kzsm-space-6);
-	background: color-mix(in srgb, var(--kzsm-canvas) 85%, transparent);
-	backdrop-filter: saturate(180%) blur(12px);
-	border-bottom: 1px solid var(--kzsm-border);
-	z-index: var(--kzsm-z-topbar);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-	.kzsm-topbar {
-		background: var(--kzsm-canvas);
-	}
-}
-
-.kzsm-icon-button.kzsm-topbar__menu {
-	display: none;
-}
-
-.kzsm-topbar__heading {
-	flex: 1;
-	min-width: 0;
-}
-
-.kzsm-topbar__title {
-	font-size: var(--kzsm-text-lg);
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.kzsm-topbar__actions {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-topbar__actions:empty {
-	display: none;
-}
-
-.kzsm-main {
-	flex: 1;
-	min-width: 0;
-}
-
-.kzsm-main:focus {
-	outline: none;
-}
-
-.kzsm-page {
-	max-width: var(--kzsm-page-max);
-	margin: 0 auto;
-	padding: var(--kzsm-space-8) var(--kzsm-space-6) var(--kzsm-space-16);
-}
-
-/* Forms and prose read badly at full dashboard width. */
-.kzsm-page--narrow {
-	max-width: 780px;
-}
-
-.kzsm-page__header {
-	margin-bottom: var(--kzsm-space-6);
-}
-
-.kzsm-page__lede {
-	margin-bottom: var(--kzsm-space-6);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-md);
-	max-width: 62ch;
-}
-
-.kzsm-page__title {
-	font-size: var(--kzsm-text-2xl);
-	font-weight: 650;
-	letter-spacing: -0.02em;
-}
-
-.kzsm-page__subtitle {
-	margin-top: var(--kzsm-space-1);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-md);
-}
-
-.kzsm-section {
-	margin-top: var(--kzsm-space-8);
-}
-
-.kzsm-section__header {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--kzsm-space-4);
-	margin-bottom: var(--kzsm-space-4);
-}
-
-.kzsm-section__title {
-	font-size: var(--kzsm-text-lg);
-	font-weight: 600;
-	letter-spacing: -0.01em;
-}
-
-.kzsm-stack {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-4);
-}
-
-.kzsm-row {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-}
-
-.kzsm-grid {
-	display: grid;
-	gap: var(--kzsm-space-4);
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-}
-
-.kzsm-columns {
-	display: grid;
-	gap: var(--kzsm-space-6);
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-	align-items: start;
-}
-
-/* Two equal fields side by side, stacking on narrow screens. */
-.kzsm-form-row {
-	display: grid;
-	gap: var(--kzsm-space-4);
-	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
-/* Standalone pages (access denied). */
-
-.kzsm-body--centered {
-	display: grid;
-	place-items: center;
-	min-height: 100vh;
-	min-height: 100dvh;
-	padding: var(--kzsm-space-6);
-}
-
-.kzsm-standalone__card {
-	max-width: 460px;
-	padding: var(--kzsm-space-10);
-	background: var(--kzsm-surface);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-xl);
-	box-shadow: var(--kzsm-shadow-md);
-	text-align: center;
-}
-
-.kzsm-standalone__icon {
-	color: var(--kzsm-text-subtle);
-	margin-bottom: var(--kzsm-space-4);
-}
-
-.kzsm-standalone__card h1 {
-	font-size: var(--kzsm-text-xl);
-	font-weight: 650;
-	letter-spacing: -0.02em;
-	margin-bottom: var(--kzsm-space-3);
-}
-
-.kzsm-standalone__card p {
-	color: var(--kzsm-text-muted);
-	margin-bottom: var(--kzsm-space-6);
-}
-
-.kzsm-standalone__actions {
-	display: flex;
-	gap: var(--kzsm-space-3);
-	justify-content: center;
-	flex-wrap: wrap;
-}
-
-.kzsm-noscript {
-	padding: var(--kzsm-space-4);
-	background: var(--kzsm-warning-bg);
-	color: var(--kzsm-warning);
-	text-align: center;
-}
-
-/* ==========================================================================
-   4. Primitives — buttons
-   ========================================================================== */
-
-.kzsm-button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--kzsm-space-2);
-	min-height: var(--kzsm-control-height);
-	padding: 0 var(--kzsm-space-4);
-	border: 1px solid transparent;
-	border-radius: var(--kzsm-radius);
-	background: var(--kzsm-surface);
-	color: var(--kzsm-text);
-	font-size: var(--kzsm-text-base);
-	font-weight: 550;
-	line-height: 1;
-	text-decoration: none;
-	cursor: pointer;
-	white-space: nowrap;
-	transition: background var(--kzsm-duration) var(--kzsm-ease), border-color var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease), box-shadow var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-button[disabled],
-.kzsm-button[aria-disabled="true"] {
-	opacity: 0.55;
-	cursor: not-allowed;
-}
-
-/*
- * The border carries its own colour rather than matching the fill. A brand
- * colour pale enough to disappear into the card behind it would otherwise
- * leave a button with no findable edge; when the fill already stands apart,
- * the two colours are the same and nothing shows.
- */
-.kzsm-button--primary {
-	background: var(--kzsm-accent);
-	border-color: var(--kzsm-accent-edge);
-	color: var(--kzsm-accent-contrast);
-	box-shadow: var(--kzsm-shadow-sm);
-}
-
-.kzsm-button--primary:not([disabled]):hover {
-	background: var(--kzsm-accent-hover);
-}
-
-.kzsm-button--primary:not([disabled]):active {
-	background: var(--kzsm-accent-active);
-}
-
-.kzsm-button--secondary {
-	background: var(--kzsm-surface);
-	border-color: var(--kzsm-border-strong);
-	color: var(--kzsm-text);
-	box-shadow: var(--kzsm-shadow-sm);
-}
-
-.kzsm-button--secondary:not([disabled]):hover {
-	background: var(--kzsm-surface-hover);
-}
-
-.kzsm-button--ghost {
-	background: transparent;
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-button--ghost:not([disabled]):hover {
-	background: var(--kzsm-surface-hover);
-	color: var(--kzsm-text);
-}
-
-.kzsm-button--danger {
-	background: var(--kzsm-danger);
-	border-color: var(--kzsm-danger);
-	color: #ffffff;
-}
-
-.kzsm-button--danger:not([disabled]):hover {
-	filter: brightness(0.93);
-}
-
-.kzsm-button--sm {
-	min-height: var(--kzsm-control-height-sm);
-	padding: 0 var(--kzsm-space-3);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-button--lg {
-	min-height: var(--kzsm-control-height-lg);
-	padding: 0 var(--kzsm-space-5);
-	font-size: var(--kzsm-text-md);
-}
-
-.kzsm-button--block {
-	width: 100%;
-}
-
-.kzsm-button.is-busy {
-	position: relative;
-	color: transparent;
-	pointer-events: none;
-}
-
-.kzsm-button.is-busy::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	margin: auto;
-	width: 16px;
-	height: 16px;
-	border: 2px solid currentColor;
-	border-top-color: transparent;
-	border-radius: 50%;
-	color: var(--kzsm-accent-contrast);
-	animation: kzsm-spin 700ms linear infinite;
-}
-
-.kzsm-button--secondary.is-busy::after,
-.kzsm-button--ghost.is-busy::after {
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-icon-button {
-	display: inline-grid;
-	place-items: center;
-	width: var(--kzsm-control-height);
-	height: var(--kzsm-control-height);
-	padding: 0;
-	border: 1px solid transparent;
-	border-radius: var(--kzsm-radius);
-	background: transparent;
-	color: var(--kzsm-text-muted);
-	cursor: pointer;
-	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-icon-button:hover {
-	background: var(--kzsm-surface-hover);
-	color: var(--kzsm-text);
-}
-
-/* ==========================================================================
-   5. Primitives — forms
-   ========================================================================== */
-
-.kzsm-field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-label {
-	font-size: var(--kzsm-text-base);
-	font-weight: 550;
-	color: var(--kzsm-text);
-}
-
-.kzsm-label__optional {
-	margin-left: var(--kzsm-space-1);
-	font-weight: 400;
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-input,
-.kzsm-textarea,
-.kzsm-select {
-	width: 100%;
-	min-height: var(--kzsm-control-height);
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	border: 1px solid var(--kzsm-border-strong);
-	border-radius: var(--kzsm-radius);
-	background: var(--kzsm-surface);
-	color: var(--kzsm-text);
-	font-family: inherit;
-	font-size: var(--kzsm-text-base);
-	line-height: 1.45;
-	transition: border-color var(--kzsm-duration) var(--kzsm-ease), box-shadow var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-input::placeholder,
-.kzsm-textarea::placeholder {
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-input:focus,
-.kzsm-textarea:focus,
-.kzsm-select:focus {
-	outline: none;
-	border-color: var(--kzsm-accent);
-	box-shadow: 0 0 0 3px var(--kzsm-accent-ring);
-}
-
-.kzsm-input[disabled],
-.kzsm-textarea[disabled],
-.kzsm-select[disabled] {
-	background: var(--kzsm-surface-sunken);
-	color: var(--kzsm-text-subtle);
-	cursor: not-allowed;
-}
-
-.kzsm-input[aria-invalid="true"],
-.kzsm-textarea[aria-invalid="true"],
-.kzsm-select[aria-invalid="true"] {
-	border-color: var(--kzsm-danger);
-}
-
-.kzsm-input[aria-invalid="true"]:focus,
-.kzsm-textarea[aria-invalid="true"]:focus {
-	box-shadow: 0 0 0 3px rgb(179 37 30 / 0.22);
-}
-
-.kzsm-textarea {
-	min-height: 96px;
-	resize: vertical;
-}
-
-.kzsm-select {
-	appearance: none;
-	padding-right: var(--kzsm-space-8);
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6575' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
-	background-repeat: no-repeat;
-	background-position: right var(--kzsm-space-3) center;
-	background-size: 16px 16px;
-}
-
-.kzsm-help {
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-error {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--kzsm-space-1);
-	font-size: var(--kzsm-text-sm);
-	font-weight: 500;
-	color: var(--kzsm-danger);
-}
-
-.kzsm-checkbox,
-.kzsm-radio {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--kzsm-space-3);
-	cursor: pointer;
-}
-
-.kzsm-checkbox input,
-.kzsm-radio input {
-	width: 18px;
-	height: 18px;
-	margin: 1px 0 0;
-	flex: none;
-	accent-color: var(--kzsm-accent);
-	cursor: pointer;
-}
-
-.kzsm-checkbox__text {
-	font-size: var(--kzsm-text-base);
-}
-
-.kzsm-checkbox__description {
-	display: block;
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-toggle {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	cursor: pointer;
-}
-
-.kzsm-toggle input {
-	position: absolute;
-	opacity: 0;
-	width: 0;
-	height: 0;
-}
-
-.kzsm-toggle__track {
-	position: relative;
-	width: 38px;
-	height: 22px;
-	flex: none;
-	border-radius: var(--kzsm-radius-pill);
-	background: var(--kzsm-border-strong);
-	transition: background var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-toggle__track::after {
-	content: "";
-	position: absolute;
-	top: 3px;
-	left: 3px;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: #ffffff;
-	box-shadow: var(--kzsm-shadow-sm);
-	transition: transform var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-toggle input:checked + .kzsm-toggle__track {
-	background: var(--kzsm-accent);
-}
-
-.kzsm-toggle input:checked + .kzsm-toggle__track::after {
-	transform: translateX(16px);
-}
-
-.kzsm-toggle input:focus-visible + .kzsm-toggle__track {
-	outline: 2px solid var(--kzsm-accent);
-	outline-offset: 2px;
-}
-
-.kzsm-search {
-	position: relative;
-	display: flex;
-	align-items: center;
-}
-
-.kzsm-search .kzsm-icon {
-	position: absolute;
-	left: var(--kzsm-space-3);
-	color: var(--kzsm-text-subtle);
-	pointer-events: none;
-}
-
-.kzsm-search .kzsm-input {
-	padding-left: var(--kzsm-space-10);
-}
-
-/* ==========================================================================
-   6. Components — surfaces
-   ========================================================================== */
-
-.kzsm-card {
-	background: var(--kzsm-surface);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-lg);
-	box-shadow: var(--kzsm-shadow-sm);
-}
-
-.kzsm-card__header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--kzsm-space-4);
-	padding: var(--kzsm-space-4) var(--kzsm-space-5);
-	border-bottom: 1px solid var(--kzsm-border);
-}
-
-.kzsm-card__title {
-	font-size: var(--kzsm-text-md);
-	font-weight: 600;
-}
-
-.kzsm-card__body {
-	padding: var(--kzsm-space-5);
-}
-
-.kzsm-card__body--flush {
-	padding: 0;
-}
-
-.kzsm-card__footer {
-	padding: var(--kzsm-space-3) var(--kzsm-space-5);
-	border-top: 1px solid var(--kzsm-border);
-	background: var(--kzsm-surface-sunken);
-	border-radius: 0 0 var(--kzsm-radius-lg) var(--kzsm-radius-lg);
-}
-
-.kzsm-stat {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-	padding: var(--kzsm-space-5);
-	background: var(--kzsm-surface);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-lg);
-	box-shadow: var(--kzsm-shadow-sm);
-}
-
-.kzsm-stat__label {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-	font-size: var(--kzsm-text-sm);
-	font-weight: 550;
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-stat__value {
-	font-size: var(--kzsm-text-3xl);
-	font-weight: 650;
-	letter-spacing: -0.03em;
-	line-height: 1.1;
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-stat__hint {
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-stat--warning .kzsm-stat__value {
-	color: var(--kzsm-warning);
-}
-
-.kzsm-stat--danger .kzsm-stat__value {
-	color: var(--kzsm-danger);
-}
-
-/* ==========================================================================
-   7. Components — table
-   ========================================================================== */
-
-.kzsm-table-wrap {
-	overflow-x: auto;
-	-webkit-overflow-scrolling: touch;
-
-	/*
-	 * A containing block for the absolutely-positioned descendants a table
-	 * carries -- the visually-hidden labels on the image and actions columns.
-	 * Without it their containing block is the page itself, so a table wider
-	 * than the screen places them past its edge and the whole document gains a
-	 * horizontal scrollbar, even though the table's own overflow is contained.
-	 * On a phone that put the products list 260px out.
-	 */
-	position: relative;
-}
-
-.kzsm-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: var(--kzsm-text-base);
-}
-
-.kzsm-table th {
-	padding: var(--kzsm-space-3) var(--kzsm-space-5);
-	text-align: left;
-	font-size: var(--kzsm-text-xs);
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--kzsm-text-subtle);
-	border-bottom: 1px solid var(--kzsm-border);
-	white-space: nowrap;
-}
-
-.kzsm-table td {
-	padding: var(--kzsm-space-3) var(--kzsm-space-5);
-	border-bottom: 1px solid var(--kzsm-border);
-	vertical-align: middle;
-}
-
-.kzsm-table tbody tr:last-child td {
-	border-bottom: 0;
-}
-
-.kzsm-table tbody tr:hover {
-	background: var(--kzsm-surface-hover);
-}
-
-.kzsm-table__numeric {
-	text-align: right;
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-table__nowrap {
-	white-space: nowrap;
-}
-
-/*
- * Column priority. A table wide enough for a desktop pushes its most useful
- * columns off the side of a phone, and horizontal scrolling hides them rather
- * than solving it. Secondary columns step out of the way instead, so price,
- * stock and status stay on screen where they are needed most.
- */
-@media (max-width: 1100px) {
-	.kzsm-col-hide-lg {
-		display: none;
-	}
-}
-
-@media (max-width: 900px) {
-	.kzsm-col-hide-md {
-		display: none;
-	}
-}
-
-@media (max-width: 560px) {
-	.kzsm-col-hide-sm {
-		display: none;
-	}
-}
-
-/* The column carrying the row's identity needs room before anything else. */
-.kzsm-col-wide {
-	min-width: 12rem;
-}
-
-/*
- * A reference code such as WS-0121 must not break at its hyphen, which is
- * where CSS would otherwise choose to wrap it.
- */
-.kzsm-table__meta--code {
-	white-space: nowrap;
-}
-
-.kzsm-table__primary {
-	font-weight: 550;
-	color: var(--kzsm-text);
-}
-
-/*
- * The thing that opens the record has to look like it opens the record.
- *
- * `.kzsm-table__primary` is a class, and so out-specifies the zero-specificity
- * anchor reset above: an order number inherited body text colour with no
- * underline, which made it indistinguishable from the customer name beside it.
- * A store manager reported being unable to open an order at all, on a list
- * where every order number was already a link.
- */
-a.kzsm-table__primary {
-	color: var(--kzsm-accent-text);
-}
-
-a.kzsm-table__primary:hover,
-a.kzsm-table__primary:focus-visible {
-	text-decoration: underline;
-}
-
-/*
- * A row that opens a record says so under the pointer. The hover tint above
- * already lights the row up; this is what tells you the light means something.
- */
-.kzsm-table__row--opens {
-	cursor: pointer;
-}
-
-.kzsm-table__meta {
-	display: block;
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-thumb {
-	width: 40px;
-	height: 40px;
-	flex: none;
-	border-radius: var(--kzsm-radius-sm);
-	background: var(--kzsm-surface-sunken);
-	object-fit: cover;
-	display: grid;
-	place-items: center;
-	color: var(--kzsm-text-subtle);
-	overflow: hidden;
-}
-
-.kzsm-media-cell {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	min-width: 0;
-}
-
-/* ==========================================================================
-   8. Components — badges
-   ========================================================================== */
-
-.kzsm-badge {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--kzsm-space-1);
-	padding: 3px var(--kzsm-space-2);
-	border-radius: var(--kzsm-radius-pill);
-	background: var(--kzsm-surface-sunken);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-xs);
-	font-weight: 600;
-	line-height: 1.45;
-	white-space: nowrap;
-}
-
-.kzsm-badge--success {
-	background: var(--kzsm-success-bg);
-	color: var(--kzsm-success);
-}
-
-.kzsm-badge--warning {
-	background: var(--kzsm-warning-bg);
-	color: var(--kzsm-warning);
-}
-
-.kzsm-badge--danger {
-	background: var(--kzsm-danger-bg);
-	color: var(--kzsm-danger);
-}
-
-.kzsm-badge--info {
-	background: var(--kzsm-info-bg);
-	color: var(--kzsm-info);
-}
-
-.kzsm-badge__dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: currentColor;
-}
-
-/* ==========================================================================
-   9. Components — alerts, empty and loading states
-   ========================================================================== */
-
-.kzsm-alert {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--kzsm-space-3);
-	padding: var(--kzsm-space-4);
-	border: 1px solid transparent;
-	border-radius: var(--kzsm-radius);
-	font-size: var(--kzsm-text-base);
-}
-
-.kzsm-alert__body {
-	min-width: 0;
-}
-
-.kzsm-alert__title {
-	font-weight: 600;
-	margin-bottom: 2px;
-}
-
-.kzsm-alert--info {
-	background: var(--kzsm-info-bg);
-	color: var(--kzsm-info);
-}
-
-.kzsm-alert--warning {
-	background: var(--kzsm-warning-bg);
-	color: var(--kzsm-warning);
-}
-
-.kzsm-alert--danger {
-	background: var(--kzsm-danger-bg);
-	color: var(--kzsm-danger);
-}
-
-.kzsm-alert--success {
-	background: var(--kzsm-success-bg);
-	color: var(--kzsm-success);
-}
-
-.kzsm-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	padding: var(--kzsm-space-12) var(--kzsm-space-6);
-	text-align: center;
-}
-
-.kzsm-empty__icon {
-	display: grid;
-	place-items: center;
-	width: 52px;
-	height: 52px;
-	border-radius: var(--kzsm-radius-lg);
-	background: var(--kzsm-surface-sunken);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-empty__title {
-	font-size: var(--kzsm-text-md);
-	font-weight: 600;
-}
-
-.kzsm-empty__text {
-	max-width: 42ch;
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-skeleton {
-	position: relative;
-	overflow: hidden;
-	background: var(--kzsm-surface-sunken);
-	border-radius: var(--kzsm-radius);
-}
-
-.kzsm-skeleton::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	transform: translateX(-100%);
-	background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
-	animation: kzsm-shimmer 1.4s infinite;
-}
-
-@media (prefers-color-scheme: dark) {
-	.kzsm-skeleton::after {
-		background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent);
-	}
-}
-
-.kzsm-skeleton--title {
-	width: 240px;
-	height: 28px;
-	margin-bottom: var(--kzsm-space-6);
-}
-
-.kzsm-skeleton--card {
-	height: 110px;
-	border-radius: var(--kzsm-radius-lg);
-}
-
-.kzsm-skeleton--block {
-	height: 260px;
-	margin-top: var(--kzsm-space-6);
-	border-radius: var(--kzsm-radius-lg);
-}
-
-.kzsm-skeleton--row {
-	height: 16px;
-}
-
-.kzsm-skeleton-grid {
-	display: grid;
-	gap: var(--kzsm-space-4);
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-}
-
-.kzsm-loading-text {
-	margin-top: var(--kzsm-space-4);
-	color: var(--kzsm-text-subtle);
-	font-size: var(--kzsm-text-sm);
-	text-align: center;
-}
-
-.kzsm-spinner {
-	width: 18px;
-	height: 18px;
-	border: 2px solid var(--kzsm-border-strong);
-	border-top-color: var(--kzsm-accent);
-	border-radius: 50%;
-	animation: kzsm-spin 700ms linear infinite;
-}
-
-/* ==========================================================================
-   10. Components — menus, dialogs, toasts
-   ========================================================================== */
-
-.kzsm-account {
-	position: relative;
-}
-
-.kzsm-account__trigger {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-	min-height: var(--kzsm-control-height);
-	padding: 0 var(--kzsm-space-2);
-	border: 1px solid transparent;
-	border-radius: var(--kzsm-radius);
-	background: transparent;
-	color: var(--kzsm-text);
-	font-size: var(--kzsm-text-base);
-	font-weight: 550;
-	cursor: pointer;
-	transition: background var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-account__trigger:hover {
-	background: var(--kzsm-surface-hover);
-}
-
-.kzsm-account__name {
-	max-width: 160px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.kzsm-avatar {
-	width: 28px;
-	height: 28px;
-	flex: none;
-	border-radius: 50%;
-	object-fit: cover;
-	background: var(--kzsm-surface-sunken);
-}
-
-/*
- * Fixed, not absolute: an open menu is moved to the document body and placed
- * against its trigger's viewport rectangle, so it cannot be clipped by a
- * scrolling ancestor such as the table wrapper. JavaScript sets top and left.
- */
-.kzsm-menu {
-	position: fixed;
-	min-width: 210px;
-	padding: var(--kzsm-space-1);
-	background: var(--kzsm-surface-raised);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	box-shadow: var(--kzsm-shadow-lg);
-	z-index: var(--kzsm-z-menu);
-}
-
-.kzsm-menu[hidden] {
-	display: none;
-}
-
-.kzsm-menu__item {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	width: 100%;
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	border: 0;
-	border-radius: var(--kzsm-radius-sm);
-	background: transparent;
-	color: var(--kzsm-text);
-	font-size: var(--kzsm-text-base);
-	text-align: left;
-	cursor: pointer;
-}
-
-.kzsm-menu__item:hover {
-	background: var(--kzsm-surface-hover);
-}
-
-.kzsm-menu__item--danger {
-	color: var(--kzsm-danger);
-}
-
-.kzsm-menu__separator {
-	height: 1px;
-	margin: var(--kzsm-space-1) 0;
-	background: var(--kzsm-border);
-}
-
-.kzsm-scrim {
-	position: fixed;
-	inset: 0;
-	background: rgb(9 12 18 / 0.45);
-	z-index: var(--kzsm-z-scrim);
-}
-
-.kzsm-scrim--modal {
-	/* A dialog dims everything behind it, the sidebar and open menus included. */
-	z-index: var(--kzsm-z-modal-scrim);
-}
-
-.kzsm-scrim[hidden] {
-	display: none;
-}
-
-.kzsm-modal {
-	position: fixed;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	padding: var(--kzsm-space-4);
-	z-index: var(--kzsm-z-modal);
-}
-
-.kzsm-modal__panel {
-	width: min(480px, 100%);
-	max-height: calc(100dvh - 2 * var(--kzsm-space-8));
-	overflow-y: auto;
-	padding: var(--kzsm-space-6);
-	background: var(--kzsm-surface-raised);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-xl);
-	box-shadow: var(--kzsm-shadow-lg);
-}
-
-/* The image picker needs room for a grid; a confirmation does not. */
-.kzsm-modal__panel--wide {
-	width: min(920px, 100%);
-}
-
-.kzsm-modal__title {
-	font-size: var(--kzsm-text-lg);
-	font-weight: 650;
-	letter-spacing: -0.01em;
-	margin-bottom: var(--kzsm-space-2);
-}
-
-.kzsm-modal__text {
-	color: var(--kzsm-text-muted);
-	margin-bottom: var(--kzsm-space-6);
-}
-
-.kzsm-modal__actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-}
-
-.kzsm-toasts {
-	position: fixed;
-	right: var(--kzsm-space-4);
-	bottom: var(--kzsm-space-4);
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-	width: min(360px, calc(100vw - 2 * var(--kzsm-space-4)));
-	z-index: var(--kzsm-z-toast);
-	pointer-events: none;
-}
-
-.kzsm-toast {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--kzsm-space-3);
-	padding: var(--kzsm-space-3) var(--kzsm-space-4);
-	background: var(--kzsm-surface-raised);
-	border: 1px solid var(--kzsm-border);
-	border-left: 3px solid var(--kzsm-text-subtle);
-	border-radius: var(--kzsm-radius);
-	box-shadow: var(--kzsm-shadow-lg);
-	pointer-events: auto;
-	animation: kzsm-toast-in 200ms var(--kzsm-ease);
-}
-
-.kzsm-toast--success {
-	border-left-color: var(--kzsm-success);
-}
-
-.kzsm-toast--success .kzsm-toast__icon {
-	color: var(--kzsm-success);
-}
-
-.kzsm-toast--error {
-	border-left-color: var(--kzsm-danger);
-}
-
-.kzsm-toast--error .kzsm-toast__icon {
-	color: var(--kzsm-danger);
-}
-
-.kzsm-toast--info .kzsm-toast__icon {
-	color: var(--kzsm-info);
-}
-
-.kzsm-toast__body {
-	flex: 1;
-	min-width: 0;
-	font-size: var(--kzsm-text-base);
-}
-
-.kzsm-toast__close {
-	width: 24px;
-	height: 24px;
-	margin: -2px -4px 0 0;
-}
-
-.kzsm-tooltip {
-	position: relative;
-}
-
-.kzsm-tooltip__bubble {
-	position: absolute;
-	bottom: calc(100% + 6px);
-	left: 50%;
-	transform: translateX(-50%);
-	padding: var(--kzsm-space-1) var(--kzsm-space-2);
-	background: var(--kzsm-text);
-	color: var(--kzsm-text-inverse);
-	border-radius: var(--kzsm-radius-sm);
-	font-size: var(--kzsm-text-xs);
-	white-space: nowrap;
-	pointer-events: none;
-	opacity: 0;
-	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-tooltip:hover .kzsm-tooltip__bubble,
-.kzsm-tooltip:focus-within .kzsm-tooltip__bubble {
-	opacity: 1;
-}
-
-/* ==========================================================================
-   11. Components — list screens
-   ========================================================================== */
-
-.kzsm-toolbar {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-	margin-bottom: var(--kzsm-space-4);
-}
-
-.kzsm-toolbar__search {
-	flex: 1 1 260px;
-	min-width: 200px;
-}
-
-.kzsm-toolbar__filters {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-	flex-wrap: wrap;
-}
-
-.kzsm-toolbar__filters .kzsm-select {
-	width: auto;
-	min-width: 140px;
-	font-size: var(--kzsm-text-sm);
-	min-height: var(--kzsm-control-height-sm);
-	padding-block: 0;
-}
-
-.kzsm-toolbar__count {
-	margin-left: auto;
-	color: var(--kzsm-text-subtle);
-	font-size: var(--kzsm-text-sm);
-	white-space: nowrap;
-}
-
-/* A sortable column header is a button, so it is reachable from the keyboard. */
-.kzsm-sort {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--kzsm-space-1);
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	letter-spacing: inherit;
-	text-transform: inherit;
-	cursor: pointer;
-}
-
-.kzsm-sort:hover {
-	color: var(--kzsm-text);
-}
-
-.kzsm-sort__arrow {
-	opacity: 0;
-	transition: opacity var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-sort[data-sort="ascending"] .kzsm-sort__arrow,
-.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow,
-.kzsm-sort:hover .kzsm-sort__arrow {
-	opacity: 1;
-}
-
-.kzsm-sort[data-sort="ascending"],
-.kzsm-sort[data-sort="descending"] {
-	color: var(--kzsm-text);
-}
-
-.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow {
-	transform: rotate(180deg);
-}
-
-.kzsm-table__actions {
-	width: 1%;
-	text-align: right;
-	white-space: nowrap;
-}
-
-.kzsm-row-menu {
-	position: relative;
-	display: inline-block;
-}
-
-.kzsm-pagination {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-}
-
-.kzsm-pagination__status {
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-sm);
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-pagination__controls {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-}
-
-/* ==========================================================================
-   12. Components — editor screens
-   ========================================================================== */
-
-.kzsm-editor {
-	display: grid;
-	gap: var(--kzsm-space-6);
-	grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-	align-items: start;
-	padding-bottom: var(--kzsm-space-16);
-}
-
-.kzsm-editor__main,
-.kzsm-editor__side {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-5);
-	min-width: 0;
-}
-
-.kzsm-editor__side {
-	position: sticky;
-	top: calc(var(--kzsm-topbar-height) + var(--kzsm-space-5));
-}
-
-/* The columns space themselves with gap, so section margins double up. */
-.kzsm-editor__main > .kzsm-section,
-.kzsm-editor__side > .kzsm-section {
-	margin-top: 0;
-}
-
-.kzsm-backlink {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--kzsm-space-1);
-	margin-bottom: var(--kzsm-space-2);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-sm);
-	font-weight: 550;
-}
-
-.kzsm-backlink:hover {
-	color: var(--kzsm-text);
-	text-decoration: none;
-}
-
-.kzsm-fieldset {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-4);
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.kzsm-field-pair {
-	display: grid;
-	gap: var(--kzsm-space-4);
-	grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-}
-
-/* A control with a fixed prefix or suffix, such as a currency symbol. */
-.kzsm-input-group {
-	display: flex;
-	align-items: stretch;
-}
-
-.kzsm-input-group__addon {
-	display: grid;
-	place-items: center;
-	padding-inline: var(--kzsm-space-3);
-	border: 1px solid var(--kzsm-border-strong);
-	border-right: 0;
-	border-radius: var(--kzsm-radius) 0 0 var(--kzsm-radius);
-	background: var(--kzsm-surface-sunken);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-sm);
-	white-space: nowrap;
-}
-
-.kzsm-input-group .kzsm-input {
-	border-radius: 0 var(--kzsm-radius) var(--kzsm-radius) 0;
-}
-
-/* Keep the focus ring above the addon border. */
-.kzsm-input-group .kzsm-input:focus {
-	position: relative;
-	z-index: 1;
-}
-
-.kzsm-checkbox-list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-	max-height: 260px;
-	overflow-y: auto;
-	padding: var(--kzsm-space-3);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	background: var(--kzsm-surface-sunken);
-}
-
-.kzsm-checkbox-list__item--child {
-	padding-left: var(--kzsm-space-5);
-}
-
-.kzsm-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-chips:empty {
-	display: none;
-}
-
-.kzsm-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--kzsm-space-1);
-	padding: 3px 3px 3px var(--kzsm-space-3);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-pill);
-	background: var(--kzsm-surface-sunken);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-chip__remove {
-	display: grid;
-	place-items: center;
-	width: 20px;
-	height: 20px;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background: none;
-	color: var(--kzsm-text-subtle);
-	cursor: pointer;
-}
-
-.kzsm-chip__remove:hover {
-	background: var(--kzsm-border);
-	color: var(--kzsm-text);
-}
-
-/*
- * The stock screen's save bar carries a message above the row of controls, so
- * the two are wrapped together and the wrapper is what sticks.
- */
-.kzsm-stock-savebar {
-	position: sticky;
-	bottom: 0;
-	z-index: var(--kzsm-z-topbar);
-}
-
-.kzsm-stock-savebar .kzsm-savebar {
-	position: static;
-	margin-top: 0;
-}
-
-/*
- * A control inside the save bar sits next to the buttons rather than filling
- * the row. `.kzsm-select` is full-width by default, which is right in a form
- * and wrong here: it pushes every button onto a second line and doubles the
- * height of a bar that is pinned over the table it belongs to.
- */
-.kzsm-savebar .kzsm-select {
-	width: auto;
-	min-width: 11rem;
-	flex: 0 0 auto;
-}
-
-/*
- * The description editor: a formatting bar over an editable surface that looks
- * like the text box it replaces, so nothing about the form jumps when a product
- * turns out to be one this cannot format.
- */
-.kzsm-richtext {
-	border: 1px solid var(--kzsm-border-strong);
-	border-radius: var(--kzsm-radius);
-	background: var(--kzsm-surface);
-	overflow: hidden;
-}
-
-.kzsm-richtext--plain {
-	border: 0;
-	background: none;
-	overflow: visible;
-}
-
-.kzsm-richtext__toolbar {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-1);
-	padding: var(--kzsm-space-2);
-	border-bottom: 1px solid var(--kzsm-border);
-	background: var(--kzsm-surface-sunken);
-}
-
-.kzsm-richtext__tool {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 2rem;
-	height: 2rem;
-	padding: 0;
-	border: 1px solid transparent;
-	border-radius: var(--kzsm-radius-sm);
-	background: none;
-	color: var(--kzsm-text-muted);
-	cursor: pointer;
-	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-richtext__tool:hover:not(:disabled) {
-	background: var(--kzsm-accent-softer);
-	color: var(--kzsm-text);
-}
-
-.kzsm-richtext__tool.is-active {
-	background: var(--kzsm-accent-soft);
-	border-color: var(--kzsm-accent-edge);
-	color: var(--kzsm-accent-text);
-}
-
-.kzsm-richtext__tool:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-
-.kzsm-richtext__source {
-	margin-left: auto;
-	padding: var(--kzsm-space-1) var(--kzsm-space-2);
-	border: 0;
-	border-radius: var(--kzsm-radius-sm);
-	background: none;
-	color: var(--kzsm-text-muted);
-	font-family: inherit;
-	font-size: var(--kzsm-text-sm);
-	cursor: pointer;
-}
-
-.kzsm-richtext__source:hover {
-	color: var(--kzsm-text);
-	background: var(--kzsm-accent-softer);
-}
-
-.kzsm-richtext__surface {
-	padding: var(--kzsm-space-3);
-	color: var(--kzsm-text);
-	font-size: var(--kzsm-text-base);
-	line-height: 1.6;
-	overflow-wrap: break-word;
-}
-
-.kzsm-richtext__surface:focus {
-	outline: none;
-	box-shadow: inset 0 0 0 2px var(--kzsm-accent-ring);
-}
-
-/*
- * The surface shows the shop's own content, so it has to style the elements
- * that content is made of. Scoped here rather than left to the reset, which is
- * `:where()` and deliberately carries no specificity at all.
- */
-.kzsm-richtext__surface :where(p) { margin: 0 0 var(--kzsm-space-3); }
-.kzsm-richtext__surface :where(p:last-child) { margin-bottom: 0; }
-.kzsm-richtext__surface :where(h2, h3, h4) { margin: var(--kzsm-space-4) 0 var(--kzsm-space-2); font-weight: 600; }
-.kzsm-richtext__surface :where(h2) { font-size: var(--kzsm-text-lg); }
-.kzsm-richtext__surface :where(h3, h4) { font-size: var(--kzsm-text-base); }
-.kzsm-richtext__surface :where(ul, ol) { margin: 0 0 var(--kzsm-space-3); padding-left: var(--kzsm-space-5); }
-.kzsm-richtext__surface :where(li) { margin-bottom: var(--kzsm-space-1); }
-.kzsm-richtext__surface :where(a) { color: var(--kzsm-accent-text); text-decoration: underline; }
-.kzsm-richtext__surface :where(strong, b) { font-weight: 650; }
-.kzsm-richtext__surface :where(blockquote) {
-	margin: 0 0 var(--kzsm-space-3);
-	padding-left: var(--kzsm-space-3);
-	border-left: 3px solid var(--kzsm-border-strong);
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-richtext .kzsm-textarea {
-	border: 0;
-	border-radius: 0;
-	font-family: var(--kzsm-font-mono);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-richtext .kzsm-textarea:focus {
-	box-shadow: inset 0 0 0 2px var(--kzsm-accent-ring);
-}
-
-/* Export and import sit with the filters, because what they act on is filtered. */
-.kzsm-toolbar__spreadsheet {
-	display: flex;
-	gap: var(--kzsm-space-2);
-}
-
-/* What a spreadsheet would change, row by row, before anything is written. */
-.kzsm-import__changes {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	gap: var(--kzsm-space-1);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-import__changes s {
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-import__problem {
-	color: var(--kzsm-warning-text, var(--kzsm-text-muted));
-	font-size: var(--kzsm-text-sm);
-}
-
-/*
- * Choosing several things from a long list: the search or dropdown, what it
- * offers, and a chip for each thing already chosen.
- */
-.kzsm-picker {
-	display: grid;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-picker__results {
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	background: var(--kzsm-surface);
-	max-height: 16rem;
-	overflow-y: auto;
-}
-
-.kzsm-picker__list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.kzsm-picker__option {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--kzsm-space-3);
-	width: 100%;
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	border: 0;
-	background: none;
-	color: var(--kzsm-text);
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-.kzsm-picker__option:hover,
-.kzsm-picker__option:focus-visible {
-	background: var(--kzsm-accent-softer);
-}
-
-.kzsm-chosen {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-chosen__item {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--kzsm-space-1);
-	padding: var(--kzsm-space-1) var(--kzsm-space-1) var(--kzsm-space-1) var(--kzsm-space-3);
-	border: 1px solid var(--kzsm-border-strong);
-	border-radius: 999px;
-	background: var(--kzsm-surface);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-chosen__remove {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 1.5rem;
-	height: 1.5rem;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background: none;
-	color: var(--kzsm-text-muted);
-	cursor: pointer;
-}
-
-.kzsm-chosen__remove:hover {
-	background: var(--kzsm-accent-soft);
-	color: var(--kzsm-text);
-}
-
-/*
- * The bar above an order: back to the list, where this one sits in the run
- * being worked through, and printing it.
- */
-.kzsm-orderbar {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-3);
-	margin-bottom: var(--kzsm-space-4);
-}
-
-.kzsm-orderbar .kzsm-backlink {
-	margin-bottom: 0;
-	margin-right: auto;
-}
-
-.kzsm-orderbar__queue {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-}
-
-/*
- * A customer's orders, opened under their name. In the narrow column at the end
- * of the table this was cut off by the table's own sideways scroll: the dates
- * and totals were drawn and unreadable.
- */
-.kzsm-customer-orders__holder {
-	margin-top: var(--kzsm-space-1);
-}
-
-.kzsm-customer-orders {
-	margin-top: var(--kzsm-space-2);
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	border-left: 2px solid var(--kzsm-border-strong);
-	background: var(--kzsm-surface-sunken);
-	border-radius: var(--kzsm-radius-sm);
-}
-
-.kzsm-customer-orders__list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-customer-orders__list li {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-customer-orders__holder .kzsm-button[aria-expanded="true"] .kzsm-icon {
-	transform: rotate(180deg);
-}
-
-/* The list of what failed inside a warning, so each one can be named. */
-.kzsm-alert__list {
-	margin: var(--kzsm-space-2) 0 0;
-	padding-left: var(--kzsm-space-5);
-	display: grid;
-	gap: var(--kzsm-space-1);
-	font-size: var(--kzsm-text-sm);
-}
-
-/*
- * A line that has been edited and not yet saved. Marked on the control itself
- * rather than the row, because on a long shelf the eye is on the numbers.
- */
-.kzsm-input.is-dirty,
-.kzsm-select.is-dirty {
-	border-color: var(--kzsm-accent-edge);
-	box-shadow: 0 0 0 1px var(--kzsm-accent-edge);
-}
-
-/*
- * The save bar is pinned to the bottom of the viewport so the save action is
- * never below the fold on a long form.
- */
-.kzsm-savebar {
-	position: sticky;
-	bottom: 0;
-	z-index: var(--kzsm-z-topbar);
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-	margin: var(--kzsm-space-6) calc(-1 * var(--kzsm-space-6)) 0;
-	padding: var(--kzsm-space-3) var(--kzsm-space-6);
-	background: color-mix(in srgb, var(--kzsm-surface) 92%, transparent);
-	backdrop-filter: saturate(180%) blur(12px);
-	border-top: 1px solid var(--kzsm-border);
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-	.kzsm-savebar {
-		background: var(--kzsm-surface);
-	}
-}
-
-.kzsm-savebar__state {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-	margin-right: auto;
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-dot {
-	width: 7px;
-	height: 7px;
-	flex: none;
-	border-radius: 50%;
-	background: var(--kzsm-text-subtle);
-}
-
-.kzsm-dot--unsaved {
-	background: var(--kzsm-warning);
-}
-
-.kzsm-dot--saved {
-	background: var(--kzsm-success);
-}
-
-.kzsm-dot--saving {
-	background: var(--kzsm-accent);
-	animation: kzsm-pulse 1s ease-in-out infinite;
-}
-
-@keyframes kzsm-pulse {
-	50% {
-		opacity: 0.35;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.kzsm-dot--saving {
-		animation: none;
-	}
-}
-
-/* ==========================================================================
-   13. Animation
-   ========================================================================== */
-
-@keyframes kzsm-spin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-
-@keyframes kzsm-shimmer {
-	100% {
-		transform: translateX(100%);
-	}
-}
-
-@keyframes kzsm-toast-in {
-	from {
-		opacity: 0;
-		transform: translateY(8px);
-	}
-}
-
-@keyframes kzsm-fade-in {
-	from {
-		opacity: 0;
-		transform: translateY(4px);
-	}
-}
-
-.kzsm-page > * {
-	animation: kzsm-fade-in 180ms var(--kzsm-ease);
-}
-
-/* ==========================================================================
-   14. Responsive
-   ========================================================================== */
-
-@media (max-width: 1100px) {
-	.kzsm-columns {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.kzsm-editor {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	/*
-	 * Sticky only works while the side column is beside the main one. Stacked,
-	 * it would pin the publishing panel over the fields being edited.
-	 */
-	.kzsm-editor__side {
-		position: static;
-	}
-}
-
-@media (max-width: 1024px) {
-	.kzsm-app {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.kzsm-sidebar {
-		position: fixed;
-		inset: 0 auto 0 0;
-		width: min(300px, 84vw);
-		transform: translateX(-100%);
-		transition: transform 220ms var(--kzsm-ease);
-		box-shadow: var(--kzsm-shadow-lg);
-	}
-
-	.kzsm-app.is-nav-open .kzsm-sidebar {
-		transform: translateX(0);
-	}
-
-	.kzsm-icon-button.kzsm-sidebar__close,
-	.kzsm-icon-button.kzsm-topbar__menu {
-		display: inline-grid;
-	}
-
-	.kzsm-topbar {
-		padding-inline: var(--kzsm-space-4);
-	}
-
-	.kzsm-page {
-		padding: var(--kzsm-space-6) var(--kzsm-space-4) var(--kzsm-space-12);
-	}
-
-	.kzsm-savebar {
-		margin-inline: calc(-1 * var(--kzsm-space-4));
-		padding-inline: var(--kzsm-space-4);
-	}
-}
-
-@media (max-width: 640px) {
-	.kzsm-account__name {
-		display: none;
-	}
-
-	.kzsm-page {
-		padding: var(--kzsm-space-5) var(--kzsm-space-4) var(--kzsm-space-12);
-	}
-
-	.kzsm-page__title {
-		font-size: var(--kzsm-text-xl);
-	}
-
-	.kzsm-stat {
-		padding: var(--kzsm-space-4);
-	}
-
-	.kzsm-stat__value {
-		font-size: var(--kzsm-text-2xl);
-	}
-
-	.kzsm-grid {
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-	}
-
-	.kzsm-card__header,
-	.kzsm-card__body {
-		padding: var(--kzsm-space-4);
-	}
-
-	.kzsm-table th,
-	.kzsm-table td {
-		padding: var(--kzsm-space-3) var(--kzsm-space-4);
-	}
-
-	.kzsm-toasts {
-		right: var(--kzsm-space-2);
-		left: var(--kzsm-space-2);
-		bottom: var(--kzsm-space-2);
-		width: auto;
-	}
-
-	.kzsm-modal__actions .kzsm-button {
-		flex: 1;
-	}
-
-	.kzsm-toolbar__search {
-		flex-basis: 100%;
-	}
-
-	.kzsm-toolbar__filters {
-		width: 100%;
-	}
-
-	.kzsm-toolbar__filters .kzsm-select {
-		flex: 1 1 130px;
-		min-width: 0;
-	}
-
-	.kzsm-toolbar__count {
-		margin-left: 0;
-	}
-
-	.kzsm-pagination {
-		justify-content: center;
-	}
-
-	.kzsm-pagination__status {
-		width: 100%;
-		text-align: center;
-	}
-
-	.kzsm-savebar {
-		margin-inline: calc(-1 * var(--kzsm-space-4));
-		padding-inline: var(--kzsm-space-4);
-	}
-
-	.kzsm-savebar__state {
-		width: 100%;
-		margin-right: 0;
-	}
-
-	.kzsm-savebar .kzsm-button {
-		flex: 1;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.kzsm-body *,
-	.kzsm-body *::before,
-	.kzsm-body *::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
-		scroll-behavior: auto !important;
-	}
-}
-
-
-/* ---------------------------------------------------------------------------
-   Photographs
-   --------------------------------------------------------------------------- */
-
-.kzsm-media-picker {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-4);
-}
-
-.kzsm-media-picker__bar {
-	display: flex;
-	gap: var(--kzsm-space-3);
-	align-items: center;
-	flex-wrap: wrap;
-}
-
-.kzsm-media-picker__bar .kzsm-search {
-	flex: 1 1 220px;
-}
-
-.kzsm-media-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-	gap: var(--kzsm-space-3);
-}
-
-.kzsm-media-tile {
-	position: relative;
-	aspect-ratio: 1;
-	padding: 0;
-	overflow: hidden;
-	background: var(--kzsm-surface-sunken);
-	border: 2px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	cursor: pointer;
-}
-
-.kzsm-media-tile img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	display: block;
-}
-
-.kzsm-media-tile__missing {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 100%;
-	padding: var(--kzsm-space-2);
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-media-tile[aria-selected="true"] {
-	border-color: var(--kzsm-accent);
-}
-
-/*
- * A tick rather than only a border: a colour change alone is not a difference
- * somebody who cannot distinguish it can see.
- */
-.kzsm-media-tile[aria-selected="true"]::after {
-	content: "";
-	position: absolute;
-	inset-block-start: var(--kzsm-space-2);
-	inset-inline-end: var(--kzsm-space-2);
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	background: var(--kzsm-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4 10-10'/%3E%3C/svg%3E") center / 14px no-repeat;
-}
-
-.kzsm-media-preview {
-	max-width: 100%;
-	max-height: 220px;
-	border-radius: var(--kzsm-radius);
-	object-fit: contain;
-}
-
-.kzsm-photo {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-3);
-}
-
-.kzsm-photo__frame {
-	aspect-ratio: 1;
-	overflow: hidden;
-	background: var(--kzsm-surface-sunken);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-lg);
-}
-
-.kzsm-photo__frame img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	display: block;
-}
-
-.kzsm-photo__frame--empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--kzsm-space-2);
-	color: var(--kzsm-text-muted);
-	font-size: var(--kzsm-text-sm);
-	border-style: dashed;
-}
-
-.kzsm-photo__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-photo-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-	gap: var(--kzsm-space-3);
-	align-items: start;
-}
-
-.kzsm-photo-grid__item {
-	position: relative;
-	aspect-ratio: 1;
-	overflow: hidden;
-	background: var(--kzsm-surface-sunken);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-}
-
-.kzsm-photo-grid__item img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	display: block;
-}
-
-/*
- * The controls sit over the photo and stay visible on touch, where there is no
- * hover to reveal them. They are small, so they are also kept reachable by
- * never depending on pointer position.
- */
-.kzsm-photo-grid__actions {
-	position: absolute;
-	inset-block-end: 0;
-	inset-inline: 0;
-	display: flex;
-	justify-content: center;
-	gap: 2px;
-	padding: 2px;
-	background: rgba(15, 18, 24, 0.72);
-}
-
-.kzsm-photo-grid__actions .kzsm-icon-button {
-	width: 28px;
-	height: 28px;
-	min-height: 28px;
-	color: #fff;
-}
-
-.kzsm-photo-grid__actions .kzsm-icon-button:disabled {
-	opacity: 0.4;
-	cursor: default;
-}
-
-.kzsm-photo-grid > .kzsm-button {
-	aspect-ratio: 1;
-	height: auto;
-	flex-direction: column;
-	gap: var(--kzsm-space-1);
-	border-style: dashed;
-	font-size: var(--kzsm-text-sm);
-}
-
-
-/* ---------------------------------------------------------------------------
-   Options and variations
-   --------------------------------------------------------------------------- */
-
-/*
- * A two-column field grid. `.kzsm-grid` fits as many columns as it can, which
- * is right for statistic tiles and wrong for a row of paired fields: a price
- * and its sale price belong beside each other and nowhere else.
- */
-.kzsm-grid--2 {
-	grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-}
-
-/*
- * Each variation saves itself, so its save bar belongs inside its card rather
- * than stuck to the bottom of the window. Twenty sticky bars would be twenty
- * claims on the same strip of screen.
- */
-.kzsm-savebar--inline {
-	position: static;
-	margin: var(--kzsm-space-2) 0 0;
-	padding: var(--kzsm-space-3) 0 0;
-	background: none;
-	backdrop-filter: none;
-	border-top: 1px solid var(--kzsm-border);
-	justify-content: flex-end;
-}
-
-.kzsm-savebar--inline .kzsm-savebar__state {
-	margin-inline-end: auto;
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-muted);
-}
-
-/* A plain row of buttons, wrapping on a narrow screen. */
-.kzsm-button-row {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2);
-}
-
-.kzsm-card__badges {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	flex-wrap: wrap;
-}
-
-
-/* ---------------------------------------------------------------------------
-   Stock
-   --------------------------------------------------------------------------- */
-
-/*
- * A line rather than a table row. The screen is used one-handed on a tablet
- * while walking shelves, where a wide table means horizontal scrolling and a
- * mis-tap on the wrong row; a line that wraps keeps the number beside the name
- * at every width.
- */
-.kzsm-stock {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--kzsm-space-4);
-	flex-wrap: wrap;
-	padding: var(--kzsm-space-3) 0;
-}
-
-.kzsm-stock + .kzsm-stock {
-	border-top: 1px solid var(--kzsm-border);
-}
-
-.kzsm-stock__product {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-3);
-	min-width: 0;
-	flex: 1 1 240px;
-}
-
-/* Variations are indented under the product whose stock they hold. */
-.kzsm-stock--child {
-	padding-inline-start: var(--kzsm-space-6);
-	border-inline-start: 2px solid var(--kzsm-border);
-}
-
-.kzsm-stock__controls {
-	display: flex;
-	align-items: center;
-	gap: var(--kzsm-space-2);
-	flex-wrap: wrap;
-}
-
-.kzsm-stock__field {
-	display: flex;
-	align-items: center;
-}
-
-/*
- * Wide enough for five digits and a negative sign, which is as much as a stock
- * figure ever needs, and narrow enough that it never crowds the name.
- */
-.kzsm-stock__quantity {
-	width: 7em;
-	text-align: end;
-}
-
-@media (max-width: 599px) {
-	.kzsm-stock__controls {
-		width: 100%;
-		justify-content: flex-end;
-	}
-}
-
-
-/* ---------------------------------------------------------------------------
-   Orders
-   --------------------------------------------------------------------------- */
-
-.kzsm-totals {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-2);
-	padding: var(--kzsm-space-4) var(--kzsm-space-5);
-	border-top: 1px solid var(--kzsm-border);
-}
-
-.kzsm-totals__line {
-	display: flex;
-	justify-content: space-between;
-	gap: var(--kzsm-space-4);
-	font-size: var(--kzsm-text-base);
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-totals__line--grand {
-	padding-top: var(--kzsm-space-2);
-	border-top: 1px solid var(--kzsm-border);
-	font-weight: 600;
-}
-
-/*
- * An address is written the way its own country writes it, line breaks and
- * all, so the markup preserves them rather than collapsing them into a run-on.
- */
-.kzsm-address {
-	white-space: pre-line;
-	color: var(--kzsm-text);
-	font-size: var(--kzsm-text-base);
-}
-
-.kzsm-notes {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-3);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.kzsm-note {
-	padding: var(--kzsm-space-3);
-	background: var(--kzsm-surface-sunken);
-	border-radius: var(--kzsm-radius);
-	font-size: var(--kzsm-text-sm);
-}
-
-/* A note the customer was emailed is marked, because it left the building. */
-.kzsm-note--customer {
-	border-inline-start: 3px solid var(--kzsm-accent);
-}
-
-
-/*
- * A coupon code is typed by a customer character by character, so it is shown
- * in a face where an l and a 1 cannot be confused for each other.
- */
-.kzsm-code {
-	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-	font-size: 0.95em;
-	letter-spacing: 0.01em;
-}
-
-/*
- * A row of choices that take effect the moment they are pressed. The pressed
- * one is raised out of the track rather than merely tinted, so which period is
- * being shown survives a colour-blind reading of the screen.
- */
-.kzsm-segmented {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 2px;
-	padding: 3px;
-	background: var(--kzsm-surface-sunken);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius-pill);
-	max-width: 100%;
-}
-
-.kzsm-segmented__option {
-	appearance: none;
-	border: 0;
-	background: transparent;
-	font: inherit;
-	font-size: var(--kzsm-text-base);
-	font-weight: 550;
-	color: var(--kzsm-text-muted);
-	height: var(--kzsm-control-height);
-	padding: 0 var(--kzsm-space-4);
-	border-radius: var(--kzsm-radius-pill);
-	white-space: nowrap;
-	cursor: pointer;
-	transition: background var(--kzsm-duration) var(--kzsm-ease), color var(--kzsm-duration) var(--kzsm-ease);
-}
-
-.kzsm-segmented--sm .kzsm-segmented__option {
-	height: var(--kzsm-control-height-sm);
-	padding: 0 var(--kzsm-space-3);
-	font-size: var(--kzsm-text-sm);
-}
-
-.kzsm-segmented__option:hover {
-	color: var(--kzsm-text);
-}
-
-.kzsm-segmented__option[aria-pressed="true"] {
-	background: var(--kzsm-surface);
-	color: var(--kzsm-text);
-	box-shadow: var(--kzsm-shadow-sm);
-}
-
-/* ==========================================================================
-   Reports
-   ========================================================================== */
-
-.kzsm-reports__controls {
-	display: flex;
-	flex-direction: column;
-
-	/* So the range picker keeps to its own width rather than stretching. */
-	align-items: flex-start;
-	gap: var(--kzsm-space-4);
-	margin-bottom: var(--kzsm-space-6);
-}
-
-.kzsm-reports__custom {
-	display: flex;
-	align-items: flex-end;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-3);
-}
-
-.kzsm-reports__custom .kzsm-field {
-	margin: 0;
-}
-
-.kzsm-reports__message {
-	flex-basis: 100%;
-}
-
-.kzsm-reports__period {
-	display: flex;
-	align-items: baseline;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2) var(--kzsm-space-4);
-	margin-bottom: var(--kzsm-space-5);
-}
-
-.kzsm-reports__dates {
-	font-size: var(--kzsm-text-lg);
-	font-weight: 600;
-	letter-spacing: -0.01em;
-}
-
-.kzsm-reports__against {
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-stat__change {
-	display: flex;
-	align-items: baseline;
-	flex-wrap: wrap;
-	gap: var(--kzsm-space-2);
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-stat__delta {
-	font-weight: 650;
-	font-variant-numeric: tabular-nums;
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-stat__change--up .kzsm-stat__delta {
-	color: var(--kzsm-success);
-}
-
-.kzsm-stat__change--down .kzsm-stat__delta {
-	color: var(--kzsm-danger);
-}
-
-.kzsm-revenue {
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-5);
-}
-
-.kzsm-revenue__figures {
-	display: grid;
-	gap: var(--kzsm-space-4);
-	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-
-/*
- * The figures inside the revenue panel sit on the card that already surrounds
- * them, so they drop the border and shadow a standalone stat carries.
- */
-.kzsm-revenue__figures .kzsm-stat {
-	padding: 0;
-	border: 0;
-	box-shadow: none;
-	background: none;
-}
-
-/* ==========================================================================
-   Chart
-   ========================================================================== */
-
-.kzsm-chart {
-	margin: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--kzsm-space-3);
-}
-
-.kzsm-chart__plot {
-	position: relative;
-	height: 260px;
-	padding-inline-start: var(--kzsm-space-12);
-}
-
-.kzsm-chart--compact .kzsm-chart__plot {
-	height: 96px;
-	padding-inline-start: 0;
-}
-
-.kzsm-chart__grid {
-	position: absolute;
-	inset-block: 0;
-	inset-inline-end: 0;
-	inset-inline-start: var(--kzsm-space-12);
-}
-
-.kzsm-chart__gridline {
-	position: absolute;
-	inset-inline: 0;
-	border-top: 1px dashed var(--kzsm-border);
-}
-
-.kzsm-chart__gridlabel {
-	position: absolute;
-	inset-inline-end: calc(100% + var(--kzsm-space-2));
-	transform: translateY(-50%);
-	font-size: var(--kzsm-text-xs);
-	color: var(--kzsm-text-subtle);
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-chart__bars {
-	position: relative;
-	height: 100%;
-	display: flex;
-	align-items: flex-end;
-	gap: 2px;
-}
-
-.kzsm-chart__bar {
-	flex: 1 1 0;
-	min-width: 0;
-	height: 100%;
-	display: flex;
-	align-items: flex-end;
-	justify-content: center;
-	border-radius: var(--kzsm-radius-sm) var(--kzsm-radius-sm) 0 0;
-}
-
-.kzsm-chart__bar.is-active {
-	background: var(--kzsm-accent-softer);
-}
-
-/*
- * A bar is the figure, not a swatch: it has to be told apart from the card
- * behind it before it can be compared with its neighbours. So it takes the
- * readable derivation of the brand colour rather than the colour itself, which
- * for most brands is the same colour and for a pale one is the difference
- * between a chart and a blank card.
- */
-.kzsm-chart__fill {
-	display: block;
-	width: 100%;
-	max-width: 44px;
-	background: var(--kzsm-accent-edge);
-	border-radius: 3px 3px 0 0;
-}
-
-.kzsm-chart__readout {
-	position: absolute;
-	top: 0;
-	inset-inline-start: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: var(--kzsm-space-2) var(--kzsm-space-3);
-	background: var(--kzsm-surface-raised);
-	border: 1px solid var(--kzsm-border);
-	border-radius: var(--kzsm-radius);
-	box-shadow: var(--kzsm-shadow-md);
-	white-space: nowrap;
-	pointer-events: none;
-	z-index: 1;
-}
-
-/* Parked in the corner the pointer is furthest from. */
-.kzsm-chart__readout--right {
-	inset-inline-start: auto;
-	inset-inline-end: 0;
-}
-
-.kzsm-chart__readout-label {
-	font-size: var(--kzsm-text-xs);
-	color: var(--kzsm-text-muted);
-}
-
-.kzsm-chart__readout-value {
-	font-size: var(--kzsm-text-md);
-	font-weight: 650;
-	font-variant-numeric: tabular-nums;
-}
-
-.kzsm-chart__axis {
-	display: flex;
-	padding-inline-start: var(--kzsm-space-12);
-
-	/*
-	 * The labels are placed over their bars and can still reach past the chart
-	 * on a very narrow screen. Containing that here keeps it from reaching the
-	 * document: without it, the word "Sept" under the last bar of a thirty-day
-	 * chart gave the whole page a horizontal scrollbar on a phone.
-	 */
-	overflow: hidden;
-}
-
-.kzsm-chart__ticks {
-	position: relative;
-	flex: 1 1 0;
-	min-width: 0;
-	height: 1.2em;
-}
-
-.kzsm-chart__tick {
-	position: absolute;
-	top: 0;
-	transform: translateX(-50%);
-	font-size: var(--kzsm-text-xs);
-	color: var(--kzsm-text-subtle);
-	white-space: nowrap;
-}
-
-/*
- * A label is far wider than the bar it names, so the two at the ends are pulled
- * inside the chart rather than centred on their bar and left hanging off it.
- */
-.kzsm-chart__tick--start {
-	transform: none;
-}
-
-.kzsm-chart__tick--end {
-	transform: translateX(-100%);
-}
-
-/*
- * Five dates do not fit across a phone. The ends carry the range and the middle
- * one carries its shape, so the two in between step out and the rest stay
- * readable rather than all five running into each other.
- */
-@media (max-width: 560px) {
-	.kzsm-chart__ticks[data-labels="5"] .kzsm-chart__tick:nth-child(2n),
-	.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(2),
-	.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(3) {
-		display: none;
-	}
-}
-
-.kzsm-chart__empty {
-	text-align: center;
-	font-size: var(--kzsm-text-sm);
-	color: var(--kzsm-text-subtle);
-}
-
-.kzsm-chart__details > summary {
-	cursor: pointer;
-	font-size: var(--kzsm-text-sm);
-	font-weight: 550;
-	color: var(--kzsm-text-muted);
-	padding: var(--kzsm-space-2) 0;
-}
-
-.kzsm-chart__details > summary:hover {
-	color: var(--kzsm-text);
-}
-
-.kzsm-chart__details[open] > summary {
-	margin-bottom: var(--kzsm-space-2);
-}
-
-@media (max-width: 700px) {
-	.kzsm-chart__plot,
-	.kzsm-chart__axis {
-		padding-inline-start: var(--kzsm-space-10);
-	}
-
-	.kzsm-chart__grid {
-		inset-inline-start: var(--kzsm-space-10);
-	}
-
-	.kzsm-chart__plot {
-		height: 200px;
-	}
-}
-
-/* ==========================================================================
-   Print
-   ========================================================================== */
-
-/*
- * A shopkeeper prints an order to put in the box and a report to take to the
- * accountant. Without this they also print the navigation, the account menu and
- * a Sign out link, on paper, in a colour their printer has to mix.
- */
-@media print {
-	.kzsm-sidebar,
-	.kzsm-topbar__menu,
-	.kzsm-topbar__actions,
-	.kzsm-account,
-	.kzsm-scrim,
-	.kzsm-skip-link,
-	.kzsm-toasts,
-	.kzsm-chart__details > summary,
-	.kzsm-pagination,
-	.kzsm-toolbar,
-	.kzsm-editor__bar,
-	.kzsm-col-actions,
-	.kzsm-button,
-	/*
-	 * The whole bar above an order, not just the buttons in it: on a packing
-	 * slip "Back to orders" and "3 of 14 in Processing" are the screen talking
-	 * about itself, which is not what somebody is holding the page to read.
-	 */
-	.kzsm-orderbar,
-	.kzsm-stock-savebar,
-	.kzsm-richtext__toolbar,
-	.kzsm-no-print {
-		display: none !important;
+@layer kzsm.base {
+	.kzsm-html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
 	}
 
 	.kzsm-body {
-		background: #ffffff;
-		color: #000000;
-	}
-
-	.kzsm-app,
-	.kzsm-shell {
-		display: block;
-	}
-
-	.kzsm-topbar {
-		position: static;
-		border-bottom: 1px solid #000000;
-	}
-
-	.kzsm-page {
-		max-width: none;
-		padding: 0;
-	}
-
-	/* Cards become plain blocks: a shadow costs ink and says nothing on paper. */
-	.kzsm-card,
-	.kzsm-stat {
-		border: 1px solid #999999;
-		box-shadow: none;
-		break-inside: avoid;
-	}
-
-	/* A table that is scrollable on screen has to be whole on paper. */
-	.kzsm-table-wrap {
-		overflow: visible;
-	}
-
-	.kzsm-table th,
-	.kzsm-table td {
-		color: #000000;
-	}
-
-	.kzsm-table tr {
-		break-inside: avoid;
-	}
-
-	/* The numbers behind a chart print; the bars do not survive the trip. */
-	.kzsm-chart__details[open] > summary + * {
-		display: block;
-	}
-
-	.kzsm-chart__plot,
-	.kzsm-chart__axis {
-		break-inside: avoid;
-	}
-
-	a[href]::after {
-		content: "";
-	}
-}
-
-@media (forced-colors: active) {
-	.kzsm-button,
-	.kzsm-card,
-	.kzsm-stat,
-	.kzsm-menu,
-	.kzsm-modal__panel,
-	.kzsm-segmented,
-	.kzsm-chart__readout {
-		border: 1px solid CanvasText;
+		margin: 0;
+		background: var(--kzsm-canvas);
+		color: var(--kzsm-text);
+		font: var(--kzsm-type-body);
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
 	}
 
 	/*
-	 * A bar's colour is what makes it a bar, and forced colours replace it, so
-	 * each one keeps an outline that survives the substitution.
+	 * The element reset carries zero specificity (`:where()`). It also sits in
+	 * the lowest layer that holds rules, so no component can ever lose to it.
+	 * An earlier reset that out-ranked components repainted the text on every
+	 * primary button: the Publish button rendered near-black on indigo at 2.3:1.
+	 */
+	:where(.kzsm-body *, .kzsm-body *::before, .kzsm-body *::after) {
+		box-sizing: border-box;
+	}
+
+	:where(.kzsm-body h1, .kzsm-body h2, .kzsm-body h3, .kzsm-body h4, .kzsm-body p, .kzsm-body figure) {
+		margin: 0;
+	}
+
+	:where(.kzsm-body ul, .kzsm-body ol) {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	:where(.kzsm-body a) {
+		color: var(--kzsm-accent-text);
+		text-decoration: none;
+	}
+
+	:where(.kzsm-body a:hover) {
+		text-decoration: underline;
+	}
+
+	:where(.kzsm-body img) {
+		max-width: 100%;
+		height: auto;
+	}
+
+	:where(.kzsm-body button, .kzsm-body input, .kzsm-body select, .kzsm-body textarea) {
+		font: inherit;
+		color: inherit;
+	}
+
+	.kzsm-sprite {
+		display: none;
+	}
+
+	/*
+	 * The `hidden` attribute is only a user-agent `display: none`, so any author
+	 * rule that sets `display` beats it. Several components set `display`, so
+	 * `hidden` is enforced here, or a hidden field quietly stays on screen.
+	 */
+	.kzsm-body [hidden] {
+		display: none !important;
+	}
+
+	/*
+	 * One focus ring everywhere: 2px of the accent, 2px out. It is never
+	 * removed without being replaced. The radius only rounds elements that set
+	 * none of their own, because a component's own radius is in a later layer.
+	 */
+	.kzsm-body :focus-visible {
+		outline: 2px solid var(--kzsm-focus);
+		outline-offset: 2px;
+		border-radius: var(--kzsm-radius-sm);
+	}
+
+	.kzsm-sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.kzsm-skip-link {
+		position: absolute;
+		left: var(--kzsm-space-4);
+		top: -100px;
+		z-index: 100;
+		padding: var(--kzsm-space-3) var(--kzsm-space-4);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		box-shadow: var(--kzsm-shadow-md);
+		transition: top var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-skip-link:focus {
+		top: var(--kzsm-space-4);
+	}
+
+	/* Icons: 20px in the navigation, 16px in controls, 24px in empty states. */
+	.kzsm-icon {
+		width: 20px;
+		height: 20px;
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.7;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.kzsm-icon--sm {
+		width: 16px;
+		height: 16px;
+		stroke-width: 1.85;
+	}
+
+	.kzsm-icon--lg {
+		width: 24px;
+		height: 24px;
+		stroke-width: 1.6;
+	}
+
+	.kzsm-noscript {
+		padding: var(--kzsm-space-4);
+		background: var(--kzsm-warning-bg);
+		color: var(--kzsm-warning);
+		text-align: center;
+	}
+}
+
+/* ==========================================================================
+   Layout: the application shell, the page and its header
+   ========================================================================== */
+
+@layer kzsm.layout {
+	.kzsm-app {
+		display: grid;
+		grid-template-columns: var(--kzsm-sidebar-width) minmax(0, 1fr);
+		min-height: 100vh;
+		min-height: 100dvh;
+	}
+
+	/*
+	 * The chrome is quiet: the sidebar is the canvas colour, with no shadow and
+	 * no fill of its own. Its edge is drawn on the shell beside it, which is as
+	 * tall as the page, so the line runs the whole way down a long list.
+	 */
+	.kzsm-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		position: sticky;
+		top: 0;
+		height: 100vh;
+		height: 100dvh;
+		padding: var(--kzsm-space-3);
+		background: var(--kzsm-sidebar);
+		z-index: var(--kzsm-z-sidebar);
+	}
+
+	.kzsm-sidebar__brand {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-2);
+		min-height: 44px;
+		padding: var(--kzsm-space-1) var(--kzsm-space-2) var(--kzsm-space-3);
+	}
+
+	.kzsm-brand {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		min-width: 0;
+		color: var(--kzsm-text);
+		border-radius: var(--kzsm-radius);
+	}
+
+	.kzsm-brand:hover {
+		text-decoration: none;
+	}
+
+	.kzsm-brand__logo {
+		max-height: 32px;
+		max-width: 140px;
+		width: auto;
+		object-fit: contain;
+	}
+
+	/*
+	 * A store with two logos has both in the document, and the browser shows
+	 * the one that suits the background it is drawing. A store with one has
+	 * only that one, and neither rule applies to it.
+	 */
+	.kzsm-brand__logo--dark {
+		display: none;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.kzsm-brand__logo--light {
+			display: none;
+		}
+
+		.kzsm-brand__logo--dark {
+			display: block;
+		}
+	}
+
+	.kzsm-brand__mark {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		flex: none;
+		background: var(--kzsm-accent);
+		color: var(--kzsm-accent-contrast);
+		border-radius: var(--kzsm-radius);
+		font-size: var(--kzsm-text-sm);
+		font-weight: 650;
+		letter-spacing: 0.02em;
+	}
+
+	.kzsm-brand__text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.kzsm-brand__store {
+		font-size: var(--kzsm-text-base);
+		font-weight: 600;
+		line-height: 1.3;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kzsm-brand__portal {
+		font: var(--kzsm-type-caption);
+		color: var(--kzsm-text-subtle);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kzsm-icon-button.kzsm-sidebar__close {
+		display: none;
+	}
+
+	/* The inline padding gives each link's focus ring room inside the scroller. */
+	.kzsm-nav {
+		flex: 1;
+		overflow-y: auto;
+		margin-inline: calc(-1 * var(--kzsm-space-1));
+		padding: var(--kzsm-space-1);
+	}
+
+	.kzsm-nav__list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	/* Groups are separated by space rather than labelled: seven links need no headings. */
+	.kzsm-nav__item--group {
+		margin-top: var(--kzsm-space-3);
+	}
+
+	.kzsm-nav__link {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		min-height: var(--kzsm-control-height);
+		padding: 0 var(--kzsm-space-3);
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-base);
+		font-weight: 500;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease), color var(--kzsm-duration-fast) var(--kzsm-ease), border-color var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-nav__link .kzsm-icon {
+		color: var(--kzsm-text-subtle);
+		transition: color var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-nav__link:hover {
+		background: var(--kzsm-chrome-hover);
+		color: var(--kzsm-text);
+		text-decoration: none;
+	}
+
+	.kzsm-nav__link:hover .kzsm-icon {
+		color: var(--kzsm-text-muted);
+	}
+
+	/*
+	 * Where you are is shown by the one raised surface in the chrome, not by a
+	 * block of colour. The accent is kept to the icon, so it still says "here"
+	 * without competing with the page's own primary action.
+	 */
+	.kzsm-nav__link.is-active {
+		background: var(--kzsm-surface);
+		border-color: var(--kzsm-border);
+		box-shadow: var(--kzsm-shadow-xs);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-nav__link.is-active .kzsm-icon {
+		color: var(--kzsm-accent-text);
+	}
+
+	.kzsm-nav__external {
+		margin-left: auto;
+	}
+
+	.kzsm-sidebar__footer {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding-top: var(--kzsm-space-3);
+		border-top: 1px solid var(--kzsm-border);
+	}
+
+	.kzsm-shell {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		border-left: 1px solid var(--kzsm-border);
+	}
+
+	.kzsm-topbar {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		position: sticky;
+		top: 0;
+		height: var(--kzsm-topbar-height);
+		padding: 0 var(--kzsm-page-pad-x);
+		background: color-mix(in srgb, var(--kzsm-canvas) 86%, transparent);
+		backdrop-filter: saturate(180%) blur(12px);
+		border-bottom: 1px solid var(--kzsm-border);
+		z-index: var(--kzsm-z-topbar);
+	}
+
+	@supports not (backdrop-filter: blur(1px)) {
+		.kzsm-topbar {
+			background: var(--kzsm-canvas);
+		}
+	}
+
+	.kzsm-icon-button.kzsm-topbar__menu {
+		display: none;
+		margin-left: calc(-1 * var(--kzsm-space-2));
+	}
+
+	/*
+	 * The breadcrumb says where you are: the section, then the record. It is
+	 * navigation, not the page's heading, which is the `h1` at the top of the
+	 * page itself.
+	 */
+	.kzsm-crumbs {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.kzsm-crumbs__list {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		font-size: var(--kzsm-text-base);
+		font-weight: 500;
+	}
+
+	.kzsm-crumbs__item {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		color: var(--kzsm-text-muted);
+		white-space: nowrap;
+	}
+
+	.kzsm-crumbs__item:not([hidden]) + .kzsm-crumbs__item::before {
+		content: "/";
+		margin-inline: var(--kzsm-space-2);
+		color: var(--kzsm-border-strong);
+		font-weight: 400;
+	}
+
+	.kzsm-crumbs__link {
+		color: var(--kzsm-text-muted);
+		border-radius: var(--kzsm-radius-sm);
+	}
+
+	.kzsm-crumbs__link:hover {
+		color: var(--kzsm-text);
+		text-decoration: none;
+	}
+
+	.kzsm-crumbs__current {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-topbar__actions {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-topbar__actions:empty {
+		display: none;
+	}
+
+	.kzsm-main {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.kzsm-main:focus {
+		outline: none;
+	}
+
+	.kzsm-page {
+		max-width: calc(var(--kzsm-page-max) + 2 * var(--kzsm-page-pad-x));
+		margin: 0 auto;
+		padding: var(--kzsm-space-6) var(--kzsm-page-pad-x) var(--kzsm-space-16);
+	}
+
+	/*
+	 * A form reads badly at dashboard width. It keeps to a readable measure,
+	 * but on the same left edge as every other screen, so moving between
+	 * screens does not shift the content sideways.
+	 */
+	.kzsm-page--narrow > * {
+		max-width: var(--kzsm-form-max);
+	}
+
+	/* The page header: title, status, one line of context, and the page's actions. */
+	.kzsm-page-header {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		margin-bottom: var(--kzsm-space-6);
+	}
+
+	.kzsm-page-header__back {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		gap: var(--kzsm-space-1);
+		margin-left: calc(-1 * var(--kzsm-space-1));
+		padding: 2px var(--kzsm-space-1);
+		border-radius: var(--kzsm-radius-sm);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+	}
+
+	.kzsm-page-header__back:hover {
+		color: var(--kzsm-text);
+		text-decoration: none;
+	}
+
+	.kzsm-page-header__row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-3) var(--kzsm-space-6);
+		flex-wrap: wrap;
+	}
+
+	.kzsm-page-header__text {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-1);
+		min-width: 0;
+		flex: 1 1 320px;
+	}
+
+	.kzsm-page-header__heading {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2) var(--kzsm-space-3);
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+
+	.kzsm-page__title {
+		font: var(--kzsm-type-page-title);
+		letter-spacing: -0.015em;
+		overflow-wrap: anywhere;
+	}
+
+	.kzsm-page__subtitle {
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-base);
+		max-width: 72ch;
+	}
+
+	.kzsm-page-header__actions {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		flex-wrap: wrap;
+	}
+
+	.kzsm-page__lede {
+		margin-bottom: var(--kzsm-space-6);
+		color: var(--kzsm-text-muted);
+		max-width: 62ch;
+	}
+
+	.kzsm-section {
+		margin-top: var(--kzsm-space-8);
+	}
+
+	.kzsm-section__header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-4);
+		min-height: var(--kzsm-control-height-sm);
+		margin-bottom: var(--kzsm-space-3);
+	}
+
+	.kzsm-section__title {
+		font: var(--kzsm-type-section-title);
+	}
+
+	.kzsm-stack {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+	}
+
+	.kzsm-row {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		flex-wrap: wrap;
+	}
+
+	.kzsm-grid {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	}
+
+	/*
+	 * A two-column field grid. `.kzsm-grid` fits as many columns as it can,
+	 * which is right for statistic tiles and wrong for paired fields: a price
+	 * and its sale price belong beside each other and nowhere else.
+	 */
+	.kzsm-grid--2 {
+		grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+	}
+
+	.kzsm-columns {
+		display: grid;
+		gap: var(--kzsm-space-6);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		align-items: start;
+	}
+
+	/* Two equal fields side by side, stacking on narrow screens. */
+	.kzsm-form-row {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	}
+
+	/* An editor: the record in the main column, its status and filing beside it. */
+	.kzsm-editor {
+		display: grid;
+		gap: var(--kzsm-space-6);
+		grid-template-columns: minmax(0, 1fr) var(--kzsm-editor-side);
+		align-items: start;
+	}
+
+	.kzsm-editor__main,
+	.kzsm-editor__side {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+		min-width: 0;
+	}
+
+	/* The columns space themselves with gap, so section margins would double up. */
+	.kzsm-editor__main > .kzsm-section,
+	.kzsm-editor__side > .kzsm-section {
+		margin-top: 0;
+	}
+
+	/*
+	 * The save bar floats at the foot of the page, so saving is never below the
+	 * fold on a long form. It spans the content, not the window, and is raised
+	 * like anything else that floats over content.
+	 */
+	.kzsm-savebar {
+		position: sticky;
+		bottom: var(--kzsm-space-4);
+		z-index: var(--kzsm-z-topbar);
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2) var(--kzsm-space-3);
+		flex-wrap: wrap;
+		margin-top: var(--kzsm-space-6);
+		padding: var(--kzsm-space-2) var(--kzsm-space-2) var(--kzsm-space-2) var(--kzsm-space-5);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+		box-shadow: var(--kzsm-shadow-md);
+	}
+
+	.kzsm-savebar__state {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		margin-right: auto;
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+	}
+
+	/*
+	 * A control inside the save bar sits beside the buttons rather than filling
+	 * the row. `.kzsm-select` is full width by default, which is right in a form
+	 * and wrong here: it pushed every button onto a second line.
+	 */
+	.kzsm-savebar .kzsm-select {
+		width: auto;
+		min-width: 11rem;
+		flex: 0 0 auto;
+	}
+
+	/*
+	 * Each variation saves itself, so its bar belongs inside its card rather than
+	 * at the foot of the window. Twenty sticky bars would be twenty claims on the
+	 * same strip of screen.
+	 */
+	.kzsm-savebar--inline {
+		position: static;
+		margin: var(--kzsm-space-2) 0 0;
+		padding: var(--kzsm-space-4) 0 0;
+		background: none;
+		border: 0;
+		border-top: 1px solid var(--kzsm-border-subtle);
+		border-radius: 0;
+		box-shadow: none;
+		justify-content: flex-end;
+	}
+
+	.kzsm-savebar--inline .kzsm-savebar__state {
+		margin-inline-end: auto;
+	}
+
+	.kzsm-dot {
+		width: 8px;
+		height: 8px;
+		flex: none;
+		border-radius: 50%;
+		background: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-dot--unsaved {
+		background: var(--kzsm-warning);
+	}
+
+	.kzsm-dot--saved {
+		background: var(--kzsm-success);
+	}
+
+	.kzsm-dot--error {
+		background: var(--kzsm-danger);
+	}
+
+	.kzsm-dot--saving {
+		background: var(--kzsm-accent);
+		animation: kzsm-pulse 1s ease-in-out infinite;
+	}
+
+	/* A page shown on its own, outside the shell: access denied. */
+	.kzsm-body--centered {
+		display: grid;
+		place-items: center;
+		min-height: 100vh;
+		min-height: 100dvh;
+		padding: var(--kzsm-space-6);
+	}
+
+	.kzsm-standalone__card {
+		max-width: 440px;
+		padding: var(--kzsm-space-10) var(--kzsm-space-8);
+		background: var(--kzsm-surface);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-xl);
+		box-shadow: var(--kzsm-shadow-sm);
+		text-align: center;
+	}
+
+	.kzsm-standalone__icon {
+		color: var(--kzsm-text-subtle);
+		margin-bottom: var(--kzsm-space-4);
+	}
+
+	.kzsm-standalone__card h1 {
+		font: var(--kzsm-type-page-title);
+		letter-spacing: -0.015em;
+		margin-bottom: var(--kzsm-space-3);
+	}
+
+	.kzsm-standalone__card p {
+		color: var(--kzsm-text-muted);
+		margin-bottom: var(--kzsm-space-6);
+	}
+
+	.kzsm-standalone__actions {
+		display: flex;
+		gap: var(--kzsm-space-3);
+		justify-content: center;
+		flex-wrap: wrap;
+	}
+
+	/* ---- Responsive ---- */
+
+	@media (max-width: 1100px) {
+		.kzsm-columns,
+		.kzsm-editor {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 1024px) {
+		.kzsm-app {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.kzsm-shell {
+			border-left: 0;
+		}
+
+		.kzsm-sidebar {
+			position: fixed;
+			inset: 0 auto 0 0;
+			width: min(300px, 84vw);
+			background: var(--kzsm-surface);
+			border-right: 1px solid var(--kzsm-border);
+			transform: translateX(-100%);
+			transition: transform var(--kzsm-duration-slow) var(--kzsm-ease), visibility 0s linear var(--kzsm-duration-slow);
+			visibility: hidden;
+			box-shadow: var(--kzsm-shadow-lg);
+		}
+
+		.kzsm-app.is-nav-open .kzsm-sidebar {
+			transform: translateX(0);
+			visibility: visible;
+			transition: transform var(--kzsm-duration-slow) var(--kzsm-ease), visibility 0s;
+		}
+
+		.kzsm-nav__link.is-active {
+			background: var(--kzsm-surface-selected);
+			border-color: transparent;
+			box-shadow: none;
+		}
+
+		.kzsm-icon-button.kzsm-sidebar__close,
+		.kzsm-icon-button.kzsm-topbar__menu {
+			display: inline-grid;
+		}
+	}
+
+	@media (max-width: 640px) {
+		.kzsm-page {
+			padding-top: var(--kzsm-space-5);
+			padding-bottom: var(--kzsm-space-12);
+		}
+
+		.kzsm-page__title {
+			font-size: var(--kzsm-text-xl);
+			line-height: 1.3;
+		}
+
+		/* A phone has room for where you are, not the trail to it. */
+		.kzsm-crumbs__item:not(:last-child) {
+			display: none;
+		}
+
+		.kzsm-crumbs__item:not([hidden]) + .kzsm-crumbs__item::before {
+			content: none;
+		}
+
+		.kzsm-page-header__actions {
+			width: 100%;
+		}
+
+		.kzsm-page-header__actions > .kzsm-button:not(.kzsm-button--collapse) {
+			flex: 1 1 auto;
+		}
+
+		.kzsm-savebar {
+			bottom: var(--kzsm-space-2);
+			padding: var(--kzsm-space-2);
+		}
+
+		.kzsm-savebar__state {
+			width: 100%;
+			margin-right: 0;
+			padding: var(--kzsm-space-1) var(--kzsm-space-2) 0;
+		}
+
+		.kzsm-savebar .kzsm-button {
+			flex: 1;
+		}
+
+		.kzsm-savebar--inline {
+			padding: var(--kzsm-space-4) 0 0;
+		}
+	}
+}
+
+/* ==========================================================================
+   Components
+   ========================================================================== */
+
+@layer kzsm.components {
+
+	/* ---- Buttons ------------------------------------------------------- */
+
+	.kzsm-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--kzsm-space-2);
+		min-height: var(--kzsm-control-height);
+		padding: 0 var(--kzsm-space-4);
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface);
+		color: var(--kzsm-text);
+		font-size: var(--kzsm-text-base);
+		font-weight: 500;
+		line-height: 1;
+		text-decoration: none;
+		cursor: pointer;
+		white-space: nowrap;
+		user-select: none;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease), border-color var(--kzsm-duration-fast) var(--kzsm-ease), color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease), transform var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-button:hover {
+		text-decoration: none;
+	}
+
+	/* A press is felt, barely. */
+	.kzsm-button:not([disabled], [aria-disabled="true"], .is-busy):active {
+		transform: translateY(1px);
+	}
+
+	.kzsm-button[disabled],
+	.kzsm-button[aria-disabled="true"] {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	/*
+	 * The border carries its own colour rather than matching the fill. A brand
+	 * colour pale enough to disappear into the card behind it would otherwise
+	 * leave a button with no findable edge. When the fill already stands apart,
+	 * the two colours are the same and nothing shows.
+	 */
+	.kzsm-button--primary {
+		background: var(--kzsm-accent);
+		border-color: var(--kzsm-accent-edge);
+		color: var(--kzsm-accent-contrast);
+		box-shadow: var(--kzsm-shadow-xs);
+	}
+
+	.kzsm-button--primary:not([disabled]):hover {
+		background: var(--kzsm-accent-hover);
+	}
+
+	.kzsm-button--primary:not([disabled]):active {
+		background: var(--kzsm-accent-active);
+	}
+
+	.kzsm-button--secondary {
+		background: var(--kzsm-surface);
+		border-color: var(--kzsm-border-strong);
+		color: var(--kzsm-text);
+		box-shadow: var(--kzsm-shadow-xs);
+	}
+
+	.kzsm-button--secondary:not([disabled]):hover {
+		background: var(--kzsm-surface-hover);
+		border-color: var(--kzsm-border-hover);
+	}
+
+	.kzsm-button--ghost {
+		background: transparent;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-button--ghost:not([disabled]):hover {
+		background: var(--kzsm-chrome-hover);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-button--danger {
+		background: var(--kzsm-danger-solid);
+		border-color: var(--kzsm-danger-solid);
+		color: var(--kzsm-danger-contrast);
+	}
+
+	.kzsm-button--danger:not([disabled]):hover {
+		filter: brightness(0.92);
+	}
+
+	/* Starting something destructive: quiet until you mean it. */
+	.kzsm-button--danger-quiet {
+		background: transparent;
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-button--danger-quiet:not([disabled]):hover {
+		background: var(--kzsm-danger-bg);
+	}
+
+	.kzsm-button--sm {
+		min-height: var(--kzsm-control-height-sm);
+		padding: 0 var(--kzsm-space-3);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	.kzsm-button--lg {
+		min-height: var(--kzsm-control-height-lg);
+		padding: 0 var(--kzsm-space-5);
+		font-size: var(--kzsm-text-md);
+	}
+
+	.kzsm-button--block {
+		width: 100%;
+	}
+
+	/*
+	 * A secondary action that gives up its words on a phone, where the page
+	 * header has room for the primary action and little else. The words stay for
+	 * assistive technology.
+	 */
+	@media (max-width: 640px) {
+		.kzsm-button--collapse {
+			width: var(--kzsm-control-height);
+			padding: 0;
+		}
+
+		.kzsm-button--collapse > span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0, 0, 0, 0);
+			white-space: nowrap;
+		}
+	}
+
+	.kzsm-button.is-busy {
+		position: relative;
+		color: transparent;
+		pointer-events: none;
+	}
+
+	.kzsm-button.is-busy::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: 16px;
+		height: 16px;
+		border: 2px solid currentColor;
+		border-top-color: transparent;
+		border-radius: 50%;
+		color: var(--kzsm-accent-contrast);
+		animation: kzsm-spin 700ms linear infinite;
+	}
+
+	.kzsm-button--secondary.is-busy::after,
+	.kzsm-button--ghost.is-busy::after,
+	.kzsm-button--danger-quiet.is-busy::after {
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-icon-button {
+		display: inline-grid;
+		place-items: center;
+		width: var(--kzsm-control-height);
+		height: var(--kzsm-control-height);
+		flex: none;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius);
+		background: transparent;
+		color: var(--kzsm-text-muted);
+		cursor: pointer;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease), color var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-icon-button:hover {
+		background: var(--kzsm-chrome-hover);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-icon-button[aria-expanded="true"] {
+		background: var(--kzsm-chrome-hover);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-button-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2);
+	}
+
+	/* ---- Forms --------------------------------------------------------- */
+
+	.kzsm-field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		min-width: 0;
+	}
+
+	.kzsm-label {
+		font: var(--kzsm-type-label);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-label__optional {
+		margin-left: var(--kzsm-space-1);
+		font-weight: 400;
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-input,
+	.kzsm-textarea,
+	.kzsm-select {
+		width: 100%;
+		min-height: var(--kzsm-control-height);
+		padding: 0 var(--kzsm-space-3);
+		border: 1px solid var(--kzsm-border-strong);
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface);
+		color: var(--kzsm-text);
+		font-family: inherit;
+		font-size: var(--kzsm-text-base);
+		line-height: 1.4;
+		transition: border-color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-input:hover:not(:focus, [disabled], [readonly], [aria-invalid="true"]),
+	.kzsm-textarea:hover:not(:focus, [disabled], [readonly], [aria-invalid="true"]),
+	.kzsm-select:hover:not(:focus, [disabled], [aria-invalid="true"]) {
+		border-color: var(--kzsm-border-hover);
+	}
+
+	.kzsm-input::placeholder,
+	.kzsm-textarea::placeholder {
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-input:focus,
+	.kzsm-textarea:focus,
+	.kzsm-select:focus {
+		outline: none;
+		border-color: var(--kzsm-accent-edge);
+		box-shadow: 0 0 0 3px var(--kzsm-accent-ring);
+	}
+
+	.kzsm-input[disabled],
+	.kzsm-textarea[disabled],
+	.kzsm-select[disabled] {
+		background: var(--kzsm-surface-sunken);
+		color: var(--kzsm-text-subtle);
+		cursor: not-allowed;
+	}
+
+	.kzsm-input[readonly],
+	.kzsm-textarea[readonly] {
+		background: var(--kzsm-surface-sunken);
+	}
+
+	.kzsm-input[aria-invalid="true"],
+	.kzsm-textarea[aria-invalid="true"],
+	.kzsm-select[aria-invalid="true"] {
+		border-color: var(--kzsm-danger);
+	}
+
+	.kzsm-input[aria-invalid="true"]:focus,
+	.kzsm-textarea[aria-invalid="true"]:focus,
+	.kzsm-select[aria-invalid="true"]:focus {
+		box-shadow: 0 0 0 3px var(--kzsm-danger-ring);
+	}
+
+	.kzsm-textarea {
+		min-height: 96px;
+		padding-block: var(--kzsm-space-2);
+		line-height: 1.5;
+		resize: vertical;
+	}
+
+	/* The chevron is a data URI, which cannot read a custom property: hence a literal colour per scheme. */
+	.kzsm-select {
+		appearance: none;
+		padding-right: var(--kzsm-space-8);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6575' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+		background-repeat: no-repeat;
+		background-position: right var(--kzsm-space-3) center;
+		background-size: 16px 16px;
+		cursor: pointer;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.kzsm-select {
+			background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3adbd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");
+		}
+	}
+
+	/* Help and errors sit 4px under their control, closer than the label above it. */
+	.kzsm-help {
+		margin-top: calc(-1 * var(--kzsm-space-1));
+		font: var(--kzsm-type-body-sm);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-error {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--kzsm-space-1);
+		margin-top: calc(-1 * var(--kzsm-space-1));
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+		line-height: 1.4;
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-error .kzsm-icon {
+		margin-top: 1px;
+	}
+
+	.kzsm-checkbox,
+	.kzsm-radio {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--kzsm-space-3);
+		cursor: pointer;
+	}
+
+	.kzsm-checkbox input,
+	.kzsm-radio input,
+	.kzsm-table input[type="checkbox"] {
+		width: 16px;
+		height: 16px;
+		margin: 2px 0 0;
+		flex: none;
+		accent-color: var(--kzsm-accent);
+		cursor: pointer;
+	}
+
+	.kzsm-checkbox__text {
+		font-size: var(--kzsm-text-base);
+	}
+
+	.kzsm-checkbox__description {
+		display: block;
+		font: var(--kzsm-type-body-sm);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-toggle {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--kzsm-space-3);
+		cursor: pointer;
+	}
+
+	.kzsm-toggle input {
+		position: absolute;
+		opacity: 0;
+		width: 0;
+		height: 0;
+	}
+
+	.kzsm-toggle__track {
+		position: relative;
+		width: 36px;
+		height: 20px;
+		margin-top: 1px;
+		flex: none;
+		border-radius: var(--kzsm-radius-pill);
+		background: var(--kzsm-border-strong);
+		transition: background var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-toggle__track::after {
+		content: "";
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: #ffffff;
+		box-shadow: var(--kzsm-shadow-sm);
+		transition: transform var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-toggle input:checked + .kzsm-toggle__track {
+		background: var(--kzsm-accent);
+	}
+
+	.kzsm-toggle input:checked + .kzsm-toggle__track::after {
+		transform: translateX(16px);
+	}
+
+	.kzsm-toggle input:focus-visible + .kzsm-toggle__track {
+		outline: 2px solid var(--kzsm-focus);
+		outline-offset: 2px;
+	}
+
+	.kzsm-toggle input:disabled + .kzsm-toggle__track {
+		opacity: 0.5;
+	}
+
+	.kzsm-search {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+
+	.kzsm-search .kzsm-icon {
+		position: absolute;
+		left: var(--kzsm-space-3);
+		color: var(--kzsm-text-subtle);
+		pointer-events: none;
+	}
+
+	.kzsm-search .kzsm-input {
+		padding-left: var(--kzsm-space-10);
+	}
+
+	/* A control with a fixed prefix, such as a currency symbol. */
+	.kzsm-input-group {
+		display: flex;
+		align-items: stretch;
+	}
+
+	.kzsm-input-group__addon {
+		display: grid;
+		place-items: center;
+		min-width: var(--kzsm-control-height);
+		padding-inline: var(--kzsm-space-3);
+		border: 1px solid var(--kzsm-border-strong);
+		border-right: 0;
+		border-radius: var(--kzsm-radius) 0 0 var(--kzsm-radius);
+		background: var(--kzsm-surface-sunken);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		white-space: nowrap;
+	}
+
+	.kzsm-input-group .kzsm-input {
+		border-radius: 0 var(--kzsm-radius) var(--kzsm-radius) 0;
+	}
+
+	/* Keep the focus ring above the addon's border. */
+	.kzsm-input-group .kzsm-input:focus {
+		position: relative;
+		z-index: 1;
+	}
+
+	.kzsm-checkbox-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		max-height: 260px;
+		overflow-y: auto;
+		padding: var(--kzsm-space-3);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface);
+	}
+
+	.kzsm-checkbox-list__item--child {
+		padding-left: var(--kzsm-space-6);
+	}
+
+	.kzsm-fieldset {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.kzsm-field-pair {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+	}
+
+	/*
+	 * A line edited and not yet saved. Marked on the control itself rather than
+	 * the row, because on a long shelf the eye is on the numbers.
+	 */
+	.kzsm-input.is-dirty,
+	.kzsm-select.is-dirty {
+		border-color: var(--kzsm-accent-edge);
+		box-shadow: 0 0 0 1px var(--kzsm-accent-edge);
+	}
+
+	/* ---- Surfaces ------------------------------------------------------ */
+
+	.kzsm-card {
+		background: var(--kzsm-surface);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+		box-shadow: var(--kzsm-shadow-xs);
+	}
+
+	.kzsm-card__header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-4);
+		min-height: 56px;
+		padding: var(--kzsm-space-3) var(--kzsm-space-5);
+	}
+
+	/* A header over a form reads as the form's first line; over a table or list, it gets a rule. */
+	.kzsm-card__header + .kzsm-card__body:not(.kzsm-card__body--flush) {
+		padding-top: var(--kzsm-space-1);
+	}
+
+	.kzsm-card__header:has(+ .kzsm-card__body--flush) {
+		border-bottom: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-card__heading {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.kzsm-card__title {
+		font: var(--kzsm-type-card-title);
+	}
+
+	.kzsm-card__subtitle {
+		font: var(--kzsm-type-body-sm);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-card__body {
+		padding: var(--kzsm-space-5);
+	}
+
+	.kzsm-card__body--flush {
+		padding: 0;
+	}
+
+	.kzsm-card__footer {
+		padding: var(--kzsm-space-3) var(--kzsm-space-5);
+		border-top: 1px solid var(--kzsm-border-subtle);
+		border-radius: 0 0 var(--kzsm-radius-lg) var(--kzsm-radius-lg);
+	}
+
+	/*
+	 * A subsection inside a card: a heading and space, not another box. Cards
+	 * inside cards are how an editor turns into dozens of disconnected boxes.
+	 */
+	.kzsm-subsection + .kzsm-subsection {
+		margin-top: var(--kzsm-space-5);
+		padding-top: var(--kzsm-space-5);
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-subsection__title {
+		margin-bottom: var(--kzsm-space-4);
+		font: var(--kzsm-type-card-title);
+	}
+
+	.kzsm-card__badges {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		flex-wrap: wrap;
+	}
+
+	/* ---- Statistics ---------------------------------------------------- */
+
+	.kzsm-stat {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-1);
+		min-width: 0;
+		padding: var(--kzsm-space-5);
+		background: var(--kzsm-surface);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+		box-shadow: var(--kzsm-shadow-xs);
+		color: inherit;
+	}
+
+	a.kzsm-stat {
+		transition: border-color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	a.kzsm-stat:hover {
+		border-color: var(--kzsm-border-strong);
+		box-shadow: var(--kzsm-shadow-sm);
+		text-decoration: none;
+	}
+
+	.kzsm-stat__label {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		font: var(--kzsm-type-label);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-stat__label .kzsm-icon {
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-stat__value {
+		margin-top: var(--kzsm-space-1);
+		font: var(--kzsm-type-stat);
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+
+	.kzsm-stat__hint {
+		font: var(--kzsm-type-body-sm);
+		color: var(--kzsm-text-subtle);
+	}
+
+	/*
+	 * A figure that needs attention says so with its icon and a word, not by
+	 * turning the number itself amber or red. A dashboard of coloured numbers
+	 * reads as an alarm when nothing is wrong.
+	 */
+	.kzsm-stat--warning .kzsm-stat__label .kzsm-icon {
+		color: var(--kzsm-warning);
+	}
+
+	.kzsm-stat--danger .kzsm-stat__label .kzsm-icon {
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-stat__change {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2);
+		font-size: var(--kzsm-text-sm);
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-stat__delta {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-stat__change--up .kzsm-stat__delta {
+		color: var(--kzsm-success);
+	}
+
+	.kzsm-stat__change--down .kzsm-stat__delta {
+		color: var(--kzsm-danger);
+	}
+
+	/* ---- Tables -------------------------------------------------------- */
+
+	.kzsm-table-wrap {
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+
+		/*
+		 * A containing block for the absolutely positioned things a table
+		 * carries, such as the visually hidden labels on the image and actions
+		 * columns. Without it their containing block is the page. A table wider
+		 * than the screen then places them past its edge, and the whole document
+		 * gains a horizontal scrollbar even though the table's own overflow is
+		 * contained. On a phone that put the products list 260px out.
+		 */
+		position: relative;
+	}
+
+	.kzsm-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--kzsm-text-base);
+	}
+
+	.kzsm-table th {
+		height: 40px;
+		padding: var(--kzsm-space-2) var(--kzsm-space-4);
+		text-align: left;
+		font-size: var(--kzsm-text-xs);
+		font-weight: 500;
+		color: var(--kzsm-text-subtle);
+		border-bottom: 1px solid var(--kzsm-border);
+		white-space: nowrap;
+	}
+
+	.kzsm-table td {
+		height: 56px;
+		padding: var(--kzsm-space-3) var(--kzsm-space-4);
+		border-bottom: 1px solid var(--kzsm-border-subtle);
+		vertical-align: middle;
+	}
+
+	/* The outer cells line up with the card's own padding. */
+	.kzsm-table th:first-child,
+	.kzsm-table td:first-child {
+		padding-left: var(--kzsm-space-5);
+	}
+
+	.kzsm-table th:last-child,
+	.kzsm-table td:last-child {
+		padding-right: var(--kzsm-space-5);
+	}
+
+	.kzsm-table tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	.kzsm-table tbody tr {
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-table tbody tr:hover {
+		background: var(--kzsm-surface-hover);
+	}
+
+	.kzsm-table tbody tr.is-selected,
+	.kzsm-table tbody tr.is-selected:hover {
+		background: var(--kzsm-surface-selected);
+	}
+
+	.kzsm-table__numeric {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.kzsm-table th.kzsm-table__numeric {
+		text-align: right;
+	}
+
+	.kzsm-table__nowrap {
+		white-space: nowrap;
+	}
+
+	.kzsm-table__muted {
+		color: var(--kzsm-text-muted);
+	}
+
+	/*
+	 * Column priority. A table wide enough for a desktop pushes its most useful
+	 * columns off the side of a smaller screen. Secondary columns step out of the
+	 * way instead, and below 768px a table marked for it becomes a list of cards.
+	 */
+	@media (max-width: 1100px) {
+		.kzsm-col-hide-lg {
+			display: none;
+		}
+	}
+
+	@media (max-width: 900px) {
+		.kzsm-col-hide-md {
+			display: none;
+		}
+	}
+
+	@media (max-width: 560px) {
+		.kzsm-col-hide-sm {
+			display: none;
+		}
+	}
+
+	/* The column carrying the row's identity needs room before anything else. */
+	.kzsm-col-wide {
+		min-width: 14rem;
+	}
+
+	/* A reference code such as WS-0121 must not break at its hyphen. */
+	.kzsm-table__meta--code {
+		white-space: nowrap;
+	}
+
+	/*
+	 * The record's name. It is weighted rather than coloured: a column of accent
+	 * links is a column of noise, and the accent is kept for what acts. The row
+	 * shows it opens, and the name underlines with it.
+	 */
+	.kzsm-table__primary {
+		font-weight: 500;
+		color: var(--kzsm-text);
+		overflow-wrap: anywhere;
+	}
+
+	a.kzsm-table__primary {
+		color: var(--kzsm-text);
+	}
+
+	a.kzsm-table__primary:hover,
+	a.kzsm-table__primary:focus-visible,
+	.kzsm-table__row--opens:hover a.kzsm-table__primary {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.kzsm-table__row--opens {
+		cursor: pointer;
+	}
+
+	.kzsm-table__meta {
+		display: block;
+		margin-top: 2px;
+		font-size: var(--kzsm-text-sm);
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-table__actions {
+		width: 1%;
+		text-align: right;
+		white-space: nowrap;
+	}
+
+	.kzsm-table__select {
+		width: 1%;
+	}
+
+	.kzsm-thumb {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		flex: none;
+		overflow: hidden;
+		border-radius: var(--kzsm-radius-sm);
+		background: var(--kzsm-surface-sunken);
+		box-shadow: inset 0 0 0 1px var(--kzsm-border-subtle);
+		color: var(--kzsm-text-subtle);
+		object-fit: cover;
+	}
+
+	.kzsm-media-cell {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		min-width: 0;
+	}
+
+	.kzsm-media-cell__text {
+		min-width: 0;
+	}
+
+	/*
+	 * Below 768px a table marked `cards` is drawn as a list: the record's
+	 * identity leads, the figure that matters most sits opposite it, and the
+	 * rest follows on a second line. The explicit ARIA roles the component adds
+	 * keep it announced as a table after `display` has changed.
+	 */
+	@media (max-width: 768px) {
+		.kzsm-table.kzsm-table--cards thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0, 0, 0, 0);
+			white-space: nowrap;
+		}
+
+		.kzsm-table.kzsm-table--cards,
+		.kzsm-table.kzsm-table--cards tbody {
+			display: block;
+		}
+
+		.kzsm-table.kzsm-table--cards tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--kzsm-space-2) var(--kzsm-space-3);
+			padding: var(--kzsm-space-3) var(--kzsm-space-4);
+			border-bottom: 1px solid var(--kzsm-border-subtle);
+		}
+
+		.kzsm-table.kzsm-table--cards tbody tr:last-child {
+			border-bottom: 0;
+		}
+
+		/* The break between the first line and the second. */
+		.kzsm-table.kzsm-table--cards tr::after {
+			content: "";
+			order: 4;
+			flex-basis: 100%;
+			height: 0;
+		}
+
+		.kzsm-table.kzsm-table--cards td,
+		.kzsm-table.kzsm-table--cards td:first-child,
+		.kzsm-table.kzsm-table--cards td:last-child {
+			display: block;
+			height: auto;
+			padding: 0;
+			border: 0;
+			order: 5;
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-priority="select"] {
+			order: 0;
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-priority="primary"] {
+			order: 1;
+			flex: 1 1 0;
+			min-width: 0;
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-priority="end"] {
+			order: 2;
+			text-align: right;
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-priority="actions"] {
+			order: 3;
+		}
+
+		/* The second line starts under the name, not under the checkbox or photo. */
+		.kzsm-table.kzsm-table--cards td[data-priority="meta"]:first-of-type,
+		.kzsm-table.kzsm-table--cards td.kzsm-table__first-meta {
+			margin-left: var(--kzsm-card-indent, 0);
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-card-label]::before {
+			content: attr(data-card-label) " ";
+			color: var(--kzsm-text-subtle);
+		}
+
+		.kzsm-table.kzsm-table--cards td.kzsm-col-hide-cards {
+			display: none;
+		}
+
+		.kzsm-table.kzsm-table--cards td[data-priority="meta"] {
+			font-size: var(--kzsm-text-sm);
+			color: var(--kzsm-text-muted);
+		}
+	}
+
+	/* ---- Badges -------------------------------------------------------- */
+
+	.kzsm-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		height: 22px;
+		padding: 0 var(--kzsm-space-2);
+		border-radius: var(--kzsm-radius-sm);
+		background: var(--kzsm-surface-sunken);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-xs);
+		font-weight: 500;
+		line-height: 1;
+		white-space: nowrap;
+		vertical-align: middle;
+	}
+
+	.kzsm-badge--success {
+		background: var(--kzsm-success-bg);
+		color: var(--kzsm-success);
+	}
+
+	.kzsm-badge--warning {
+		background: var(--kzsm-warning-bg);
+		color: var(--kzsm-warning);
+	}
+
+	.kzsm-badge--danger {
+		background: var(--kzsm-danger-bg);
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-badge--info {
+		background: var(--kzsm-info-bg);
+		color: var(--kzsm-info);
+	}
+
+	.kzsm-badge__dot {
+		width: 6px;
+		height: 6px;
+		flex: none;
+		border-radius: 50%;
+		background: currentColor;
+	}
+
+	/*
+	 * The normal state of almost every row (Published, In stock) is marked by
+	 * its dot alone. A column of green pills says nothing that one would not.
+	 */
+	.kzsm-badge--quiet {
+		padding-inline: 0;
+		background: transparent;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-badge--quiet.kzsm-badge--success .kzsm-badge__dot {
+		background: var(--kzsm-success);
+	}
+
+	.kzsm-badge--quiet.kzsm-badge--info .kzsm-badge__dot {
+		background: var(--kzsm-info);
+	}
+
+	.kzsm-badge--quiet:not(.kzsm-badge--success, .kzsm-badge--info) .kzsm-badge__dot {
+		background: var(--kzsm-text-subtle);
+	}
+
+	/* ---- Alerts, empty and loading states ------------------------------ */
+
+	.kzsm-alert {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--kzsm-space-3);
+		padding: var(--kzsm-space-3) var(--kzsm-space-4);
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius);
+		font-size: var(--kzsm-text-base);
+	}
+
+	.kzsm-alert > .kzsm-icon {
+		margin-top: 2px;
+	}
+
+	.kzsm-alert__body {
+		min-width: 0;
+	}
+
+	.kzsm-alert__title {
+		font-weight: 600;
+		margin-bottom: 2px;
+	}
+
+	.kzsm-alert--info {
+		background: var(--kzsm-info-bg);
+		border-color: color-mix(in srgb, var(--kzsm-info) 18%, transparent);
+		color: var(--kzsm-info);
+	}
+
+	.kzsm-alert--warning {
+		background: var(--kzsm-warning-bg);
+		border-color: color-mix(in srgb, var(--kzsm-warning) 18%, transparent);
+		color: var(--kzsm-warning);
+	}
+
+	.kzsm-alert--danger {
+		background: var(--kzsm-danger-bg);
+		border-color: color-mix(in srgb, var(--kzsm-danger) 18%, transparent);
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-alert--success {
+		background: var(--kzsm-success-bg);
+		border-color: color-mix(in srgb, var(--kzsm-success) 18%, transparent);
+		color: var(--kzsm-success);
+	}
+
+	/* The list of what failed inside a warning, so each one can be named. */
+	.kzsm-alert__list {
+		margin: var(--kzsm-space-2) 0 0;
+		padding-left: var(--kzsm-space-5);
+		display: grid;
+		gap: var(--kzsm-space-1);
+		font-size: var(--kzsm-text-sm);
+		list-style: disc;
+	}
+
+	.kzsm-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		padding: var(--kzsm-space-12) var(--kzsm-space-6);
+		text-align: center;
+	}
+
+	.kzsm-empty__icon {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		margin-bottom: var(--kzsm-space-2);
+		border-radius: var(--kzsm-radius-lg);
+		background: var(--kzsm-surface-sunken);
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-empty__title {
+		font: var(--kzsm-type-section-title);
+	}
+
+	.kzsm-empty__text {
+		max-width: 44ch;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-empty > .kzsm-button,
+	.kzsm-empty > .kzsm-row {
+		margin-top: var(--kzsm-space-3);
+	}
+
+	.kzsm-empty > .kzsm-row {
+		justify-content: center;
+	}
+
+	.kzsm-empty--compact {
+		padding: var(--kzsm-space-8) var(--kzsm-space-6);
+	}
+
+	/*
+	 * Skeletons are shaped like what they stand in for, so the page does not
+	 * jump when it arrives: a header, then a filter bar and rows, or two
+	 * editor columns, or statistic tiles.
+	 */
+	.kzsm-skeleton {
+		position: relative;
+		overflow: hidden;
+		background: var(--kzsm-surface-sunken);
+		border-radius: var(--kzsm-radius-sm);
+	}
+
+	.kzsm-skeleton::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		transform: translateX(-100%);
+		background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+		animation: kzsm-shimmer 1.4s infinite;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.kzsm-skeleton::after {
+			background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.05), transparent);
+		}
+	}
+
+	.kzsm-skeleton--title {
+		width: min(260px, 60%);
+		height: 28px;
+	}
+
+	.kzsm-skeleton--subtitle {
+		width: min(380px, 80%);
+		height: 16px;
+		margin-top: var(--kzsm-space-3);
+	}
+
+	.kzsm-skeleton--card {
+		height: 112px;
+		border-radius: var(--kzsm-radius-lg);
+	}
+
+	.kzsm-skeleton--block {
+		height: 280px;
+		border-radius: var(--kzsm-radius-lg);
+	}
+
+	.kzsm-skeleton--control {
+		height: var(--kzsm-control-height);
+		border-radius: var(--kzsm-radius);
+	}
+
+	.kzsm-skeleton--row {
+		height: 14px;
+	}
+
+	.kzsm-skeleton-page__header {
+		margin-bottom: var(--kzsm-space-6);
+	}
+
+	.kzsm-skeleton-grid {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	}
+
+	.kzsm-skeleton-grid + .kzsm-skeleton,
+	.kzsm-skeleton + .kzsm-skeleton-grid,
+	.kzsm-skeleton-toolbar + .kzsm-card {
+		margin-top: var(--kzsm-space-6);
+	}
+
+	.kzsm-skeleton-form {
+		max-width: var(--kzsm-form-max);
+	}
+
+	.kzsm-skeleton-toolbar {
+		display: grid;
+		gap: var(--kzsm-space-2);
+		grid-template-columns: minmax(0, 320px) repeat(3, 140px);
+	}
+
+	.kzsm-skeleton-table__row {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		height: 56px;
+		padding: 0 var(--kzsm-space-5);
+		border-bottom: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-skeleton-table__row:last-child {
+		border-bottom: 0;
+	}
+
+	.kzsm-skeleton-table__row .kzsm-skeleton--thumb {
+		width: 40px;
+		height: 40px;
+		flex: none;
+	}
+
+	.kzsm-skeleton-table__row .kzsm-skeleton--row:nth-child(2) {
+		flex: 1 1 40%;
+	}
+
+	.kzsm-skeleton-table__row .kzsm-skeleton--row:nth-child(n+3) {
+		flex: 0 1 12%;
+	}
+
+	.kzsm-skeleton-editor {
+		display: grid;
+		gap: var(--kzsm-space-6);
+		grid-template-columns: minmax(0, 1fr) var(--kzsm-editor-side);
+	}
+
+	.kzsm-skeleton-editor > div {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+	}
+
+	@media (max-width: 1100px) {
+		.kzsm-skeleton-editor {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 640px) {
+		.kzsm-skeleton-toolbar {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.kzsm-skeleton-toolbar > :not(:first-child) {
+			display: none;
+		}
+	}
+
+	.kzsm-loading-text {
+		margin-top: var(--kzsm-space-4);
+		color: var(--kzsm-text-subtle);
+		font-size: var(--kzsm-text-sm);
+		text-align: center;
+	}
+
+	.kzsm-spinner {
+		width: 18px;
+		height: 18px;
+		border: 2px solid var(--kzsm-border-strong);
+		border-top-color: var(--kzsm-accent);
+		border-radius: 50%;
+		animation: kzsm-spin 700ms linear infinite;
+	}
+
+	/* ---- Account menu, menus, dialogs, toasts --------------------------- */
+
+	.kzsm-account {
+		position: relative;
+		flex: none;
+	}
+
+	.kzsm-account__trigger {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		min-height: var(--kzsm-control-height);
+		padding: 0 var(--kzsm-space-2) 0 var(--kzsm-space-1);
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius);
+		background: transparent;
+		color: var(--kzsm-text);
+		font-size: var(--kzsm-text-base);
+		font-weight: 500;
+		cursor: pointer;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-account__trigger:hover,
+	.kzsm-account__trigger[aria-expanded="true"] {
+		background: var(--kzsm-chrome-hover);
+	}
+
+	.kzsm-account__trigger > .kzsm-icon {
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-account__name {
+		max-width: 160px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kzsm-avatar {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		flex: none;
+		border-radius: 50%;
+		object-fit: cover;
+		background: var(--kzsm-surface-sunken);
+	}
+
+	/* Somebody without a profile photo gets their initials, not a grey disc. */
+	.kzsm-avatar--initials {
+		background: var(--kzsm-accent-soft);
+		color: var(--kzsm-accent-text);
+		font-size: var(--kzsm-text-xs);
+		font-weight: 600;
+		letter-spacing: 0.02em;
+	}
+
+	/*
+	 * Fixed, not absolute: an open menu is moved to the document body and placed
+	 * against its trigger's viewport rectangle, so it cannot be clipped by a
+	 * scrolling ancestor such as the table wrapper. JavaScript sets top and left.
+	 */
+	.kzsm-menu {
+		position: fixed;
+		min-width: 220px;
+		padding: var(--kzsm-space-1);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+		box-shadow: var(--kzsm-shadow-md);
+		z-index: var(--kzsm-z-menu);
+		animation: kzsm-pop var(--kzsm-duration-fast) var(--kzsm-ease);
+		transform-origin: top right;
+	}
+
+	/* The account menu is placed by the stylesheet, under its trigger. */
+	.kzsm-account .kzsm-menu {
+		position: absolute;
+		top: calc(100% + var(--kzsm-space-1));
+		right: 0;
+	}
+
+	.kzsm-menu[hidden] {
+		display: none;
+	}
+
+	.kzsm-menu__label {
+		padding: var(--kzsm-space-2) var(--kzsm-space-3) var(--kzsm-space-1);
+		font: var(--kzsm-type-caption);
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-menu__identity {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: var(--kzsm-space-2) var(--kzsm-space-3);
+	}
+
+	.kzsm-menu__identity-name {
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kzsm-menu__identity-meta {
+		font: var(--kzsm-type-caption);
+		color: var(--kzsm-text-subtle);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kzsm-menu__item {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		width: 100%;
+		min-height: var(--kzsm-control-height);
+		padding: 0 var(--kzsm-space-3);
+		border: 0;
+		border-radius: var(--kzsm-radius);
+		background: transparent;
+		color: var(--kzsm-text);
+		font-size: var(--kzsm-text-base);
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.kzsm-menu__item .kzsm-icon {
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-menu__item:hover,
+	.kzsm-menu__item:focus-visible {
+		background: var(--kzsm-surface-hover);
+		text-decoration: none;
+	}
+
+	.kzsm-menu__item:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.kzsm-menu__item--danger,
+	.kzsm-menu__item--danger .kzsm-icon {
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-menu__item--danger:hover {
+		background: var(--kzsm-danger-bg);
+	}
+
+	.kzsm-menu__separator {
+		height: 1px;
+		margin: var(--kzsm-space-1) calc(-1 * var(--kzsm-space-1));
+		background: var(--kzsm-border-subtle);
+	}
+
+	.kzsm-row-menu {
+		position: relative;
+		display: inline-block;
+	}
+
+	.kzsm-scrim {
+		position: fixed;
+		inset: 0;
+		background: var(--kzsm-scrim);
+		z-index: var(--kzsm-z-scrim);
+		animation: kzsm-fade var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	/* A dialog dims everything behind it, the sidebar and open menus included. */
+	.kzsm-scrim--modal {
+		z-index: var(--kzsm-z-modal-scrim);
+	}
+
+	.kzsm-scrim[hidden] {
+		display: none;
+	}
+
+	.kzsm-modal {
+		position: fixed;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: var(--kzsm-space-4);
+		z-index: var(--kzsm-z-modal);
+	}
+
+	.kzsm-modal__panel {
+		width: min(440px, 100%);
+		max-height: calc(100dvh - 2 * var(--kzsm-space-8));
+		overflow-y: auto;
+		padding: var(--kzsm-space-6);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-xl);
+		box-shadow: var(--kzsm-shadow-lg);
+		animation: kzsm-settle var(--kzsm-duration-slow) var(--kzsm-ease);
+	}
+
+	/* The image picker needs room for a grid; a confirmation does not. */
+	.kzsm-modal__panel--wide {
+		width: min(920px, 100%);
+	}
+
+	.kzsm-modal__title {
+		font: var(--kzsm-type-section-title);
+		font-size: var(--kzsm-text-lg);
+		margin-bottom: var(--kzsm-space-2);
+	}
+
+	.kzsm-modal__text {
+		color: var(--kzsm-text-muted);
+		margin-bottom: var(--kzsm-space-6);
+	}
+
+	.kzsm-modal__actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--kzsm-space-2);
+		flex-wrap: wrap;
+		margin-top: var(--kzsm-space-6);
+	}
+
+	.kzsm-modal__text + .kzsm-modal__actions {
+		margin-top: 0;
+	}
+
+	.kzsm-toasts {
+		position: fixed;
+		right: var(--kzsm-space-6);
+		bottom: var(--kzsm-space-6);
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		width: min(360px, calc(100vw - 2 * var(--kzsm-space-4)));
+		z-index: var(--kzsm-z-toast);
+		pointer-events: none;
+	}
+
+	.kzsm-toast {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--kzsm-space-3);
+		padding: var(--kzsm-space-3) var(--kzsm-space-3) var(--kzsm-space-3) var(--kzsm-space-4);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+		box-shadow: var(--kzsm-shadow-lg);
+		pointer-events: auto;
+		animation: kzsm-toast-in var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-toast__icon {
+		margin-top: 1px;
+		color: var(--kzsm-info);
+	}
+
+	.kzsm-toast--success .kzsm-toast__icon {
+		color: var(--kzsm-success);
+	}
+
+	.kzsm-toast--error .kzsm-toast__icon {
+		color: var(--kzsm-danger);
+	}
+
+	.kzsm-toast__body {
+		flex: 1;
+		min-width: 0;
+		padding-top: 1px;
+		font-size: var(--kzsm-text-base);
+		font-weight: 500;
+	}
+
+	.kzsm-toast .kzsm-icon-button.kzsm-toast__close {
+		width: 24px;
+		height: 24px;
+		margin: -2px 0 0;
+	}
+
+	.kzsm-tooltip {
+		position: relative;
+	}
+
+	.kzsm-tooltip__bubble {
+		position: absolute;
+		bottom: calc(100% + 6px);
+		left: 50%;
+		transform: translateX(-50%);
+		padding: var(--kzsm-space-1) var(--kzsm-space-2);
+		background: var(--kzsm-text);
+		color: var(--kzsm-text-inverse);
+		border-radius: var(--kzsm-radius-sm);
+		font-size: var(--kzsm-text-xs);
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-tooltip:hover .kzsm-tooltip__bubble,
+	.kzsm-tooltip:focus-within .kzsm-tooltip__bubble {
+		opacity: 1;
+	}
+
+	/* ---- Lists: filter bar, sorting, pagination ------------------------ */
+
+	.kzsm-toolbar {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		flex-wrap: wrap;
+		margin-bottom: var(--kzsm-space-4);
+	}
+
+	.kzsm-toolbar__search {
+		flex: 1 1 260px;
+		min-width: 200px;
+		max-width: 420px;
+	}
+
+	.kzsm-toolbar__filters {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		flex-wrap: wrap;
+	}
+
+	.kzsm-toolbar__filters .kzsm-select,
+	.kzsm-toolbar__filters .kzsm-input {
+		width: auto;
+		min-width: 140px;
+	}
+
+	.kzsm-toolbar__count {
+		margin-left: auto;
+		color: var(--kzsm-text-subtle);
+		font-size: var(--kzsm-text-sm);
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* On a phone, secondary filters fold behind one button. */
+	.kzsm-toolbar__toggle {
+		display: none;
+	}
+
+	.kzsm-toolbar__toggle-count {
+		display: inline-grid;
+		place-items: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 var(--kzsm-space-1);
+		border-radius: var(--kzsm-radius-pill);
+		background: var(--kzsm-accent);
+		color: var(--kzsm-accent-contrast);
+		font-size: var(--kzsm-text-xs);
+		font-weight: 600;
+	}
+
+	.kzsm-toolbar__spreadsheet {
+		display: flex;
+		gap: var(--kzsm-space-2);
+	}
+
+	/* A sortable column header is a button, so it is reachable from the keyboard. */
+	.kzsm-sort {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+
+	.kzsm-sort:hover {
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-sort__arrow {
+		opacity: 0;
+		transition: opacity var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-sort[data-sort="ascending"] .kzsm-sort__arrow,
+	.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow,
+	.kzsm-sort:hover .kzsm-sort__arrow {
+		opacity: 1;
+	}
+
+	.kzsm-sort[data-sort="ascending"],
+	.kzsm-sort[data-sort="descending"] {
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow {
+		transform: rotate(180deg);
+	}
+
+	.kzsm-pagination {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-3);
+		flex-wrap: wrap;
+		margin-top: var(--kzsm-space-4);
+	}
+
+	.kzsm-pagination__status {
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.kzsm-pagination__controls {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+	}
+
+	/* ---- Chips, pickers, segmented control ----------------------------- */
+
+	.kzsm-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-chips:empty {
+		display: none;
+	}
+
+	.kzsm-chip,
+	.kzsm-chosen__item {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		min-height: 28px;
+		padding: 0 2px 0 var(--kzsm-space-3);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface-sunken);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	.kzsm-chip__remove,
+	.kzsm-chosen__remove {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--kzsm-radius-sm);
+		background: none;
+		color: var(--kzsm-text-subtle);
+		cursor: pointer;
+	}
+
+	.kzsm-chip__remove:hover,
+	.kzsm-chosen__remove:hover {
+		background: var(--kzsm-border);
+		color: var(--kzsm-text);
+	}
+
+	/*
+	 * Choosing several things from a long list: the search or dropdown, what it
+	 * offers, and a chip for each thing already chosen.
+	 */
+	.kzsm-picker {
+		display: grid;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-picker__results {
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface-raised);
+		box-shadow: var(--kzsm-shadow-sm);
+		max-height: 16rem;
+		overflow-y: auto;
+	}
+
+	.kzsm-picker__list {
+		margin: 0;
+		padding: var(--kzsm-space-1);
+		list-style: none;
+	}
+
+	.kzsm-picker__option {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--kzsm-space-3);
+		width: 100%;
+		padding: var(--kzsm-space-2) var(--kzsm-space-3);
+		border: 0;
+		border-radius: var(--kzsm-radius-sm);
+		background: none;
+		color: var(--kzsm-text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.kzsm-picker__option:hover,
+	.kzsm-picker__option:focus-visible {
+		background: var(--kzsm-surface-hover);
+	}
+
+	.kzsm-chosen {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2);
+	}
+
+	/*
+	 * A row of choices that take effect the moment they are pressed. The pressed
+	 * one is raised out of the track rather than merely tinted, so which one is
+	 * in force survives a colour-blind reading of the screen.
+	 */
+	.kzsm-segmented {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 2px;
+		max-width: 100%;
+		padding: 2px;
+		background: var(--kzsm-surface-sunken);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+	}
+
+	.kzsm-segmented__option {
+		appearance: none;
+		height: calc(var(--kzsm-control-height) - 6px);
+		padding: 0 var(--kzsm-space-3);
+		border: 0;
+		border-radius: var(--kzsm-radius-sm);
+		background: transparent;
+		color: var(--kzsm-text-muted);
+		font: inherit;
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease), color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-segmented__option:hover {
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-segmented__option[aria-pressed="true"] {
+		background: var(--kzsm-surface);
+		color: var(--kzsm-text);
+		box-shadow: var(--kzsm-shadow-sm), inset 0 0 0 1px var(--kzsm-border);
+	}
+
+	.kzsm-segmented--sm .kzsm-segmented__option {
+		height: calc(var(--kzsm-control-height-sm) - 6px);
+		padding: 0 var(--kzsm-space-2);
+	}
+
+	/* ---- Disclosure ---------------------------------------------------- */
+
+	.kzsm-disclosure {
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-disclosure__trigger {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-3);
+		width: 100%;
+		min-height: 48px;
+		padding: var(--kzsm-space-3) 0;
+		border: 0;
+		background: none;
+		color: var(--kzsm-text);
+		font: var(--kzsm-type-card-title);
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.kzsm-disclosure__trigger .kzsm-icon {
+		color: var(--kzsm-text-subtle);
+		transition: transform var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-disclosure__trigger[aria-expanded="true"] .kzsm-icon {
+		transform: rotate(180deg);
+	}
+
+	.kzsm-disclosure__summary {
+		font: var(--kzsm-type-body-sm);
+		color: var(--kzsm-text-subtle);
+		font-weight: 400;
+	}
+
+	.kzsm-disclosure__panel {
+		padding-bottom: var(--kzsm-space-5);
+	}
+
+	/* ---- Rich text ----------------------------------------------------- */
+
+	/*
+	 * The description editor: a formatting bar over an editable surface that
+	 * looks like the text box it replaces, so nothing about the form jumps when a
+	 * product turns out to be one this cannot format.
+	 */
+	.kzsm-richtext {
+		border: 1px solid var(--kzsm-border-strong);
+		border-radius: var(--kzsm-radius);
+		background: var(--kzsm-surface);
+		overflow: hidden;
+		transition: border-color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-richtext:focus-within {
+		border-color: var(--kzsm-accent-edge);
+		box-shadow: 0 0 0 3px var(--kzsm-accent-ring);
+	}
+
+	.kzsm-richtext--plain {
+		border: 0;
+		background: none;
+		overflow: visible;
+	}
+
+	.kzsm-richtext--plain:focus-within {
+		box-shadow: none;
+	}
+
+	.kzsm-richtext__toolbar {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 2px;
+		padding: var(--kzsm-space-1);
+		border-bottom: 1px solid var(--kzsm-border-subtle);
+		background: var(--kzsm-surface);
+	}
+
+	.kzsm-richtext__tool {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: var(--kzsm-radius-sm);
+		background: none;
+		color: var(--kzsm-text-muted);
+		cursor: pointer;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease), color var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-richtext__tool:hover:not(:disabled) {
+		background: var(--kzsm-surface-hover);
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-richtext__tool.is-active {
+		background: var(--kzsm-accent-soft);
+		border-color: var(--kzsm-accent-edge);
+		color: var(--kzsm-accent-text);
+	}
+
+	.kzsm-richtext__tool:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.kzsm-richtext__source {
+		margin-left: auto;
+		padding: var(--kzsm-space-1) var(--kzsm-space-2);
+		border: 0;
+		border-radius: var(--kzsm-radius-sm);
+		background: none;
+		color: var(--kzsm-text-muted);
+		font-family: inherit;
+		font-size: var(--kzsm-text-sm);
+		cursor: pointer;
+	}
+
+	.kzsm-richtext__source:hover {
+		color: var(--kzsm-text);
+		background: var(--kzsm-surface-hover);
+	}
+
+	.kzsm-richtext__surface {
+		padding: var(--kzsm-space-3);
+		color: var(--kzsm-text);
+		font-size: var(--kzsm-text-base);
+		line-height: 1.6;
+		overflow-wrap: break-word;
+	}
+
+	.kzsm-richtext__surface:focus {
+		outline: none;
+	}
+
+	/*
+	 * The surface shows the shop's own content, so it styles the elements that
+	 * content is made of. Scoped here rather than left to the reset, which
+	 * deliberately carries no specificity at all.
+	 */
+	.kzsm-richtext__surface :where(p) { margin: 0 0 var(--kzsm-space-3); }
+	.kzsm-richtext__surface :where(p:last-child) { margin-bottom: 0; }
+	.kzsm-richtext__surface :where(h2, h3, h4) { margin: var(--kzsm-space-4) 0 var(--kzsm-space-2); font-weight: 600; }
+	.kzsm-richtext__surface :where(h2) { font-size: var(--kzsm-text-lg); }
+	.kzsm-richtext__surface :where(h3, h4) { font-size: var(--kzsm-text-base); }
+	.kzsm-richtext__surface :where(ul, ol) { margin: 0 0 var(--kzsm-space-3); padding-left: var(--kzsm-space-5); }
+	.kzsm-richtext__surface :where(ul) { list-style: disc; }
+	.kzsm-richtext__surface :where(ol) { list-style: decimal; }
+	.kzsm-richtext__surface :where(li) { margin-bottom: var(--kzsm-space-1); }
+	.kzsm-richtext__surface :where(a) { color: var(--kzsm-accent-text); text-decoration: underline; }
+	.kzsm-richtext__surface :where(strong, b) { font-weight: 650; }
+
+	.kzsm-richtext__surface :where(blockquote) {
+		margin: 0 0 var(--kzsm-space-3);
+		padding-left: var(--kzsm-space-3);
+		border-left: 3px solid var(--kzsm-border-strong);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-richtext .kzsm-textarea {
+		border: 0;
+		border-radius: 0;
+		font-family: var(--kzsm-font-mono);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	.kzsm-richtext .kzsm-textarea:focus {
+		box-shadow: none;
+	}
+
+	/*
+	 * A coupon code is typed by a customer character by character, so it is shown
+	 * in a face where an l and a 1 cannot be confused.
+	 */
+	.kzsm-code {
+		font-family: var(--kzsm-font-mono);
+		font-size: 0.95em;
+		letter-spacing: 0.01em;
+	}
+
+	/* ---- Responsive ---------------------------------------------------- */
+
+	@media (max-width: 640px) {
+		.kzsm-card__header,
+		.kzsm-card__body:not(.kzsm-card__body--flush) {
+			padding-inline: var(--kzsm-space-4);
+		}
+
+		.kzsm-card__body:not(.kzsm-card__body--flush) {
+			padding-block: var(--kzsm-space-4);
+		}
+
+		.kzsm-stat {
+			padding: var(--kzsm-space-4);
+		}
+
+		.kzsm-stat__value {
+			font-size: var(--kzsm-text-xl);
+		}
+
+		.kzsm-table th:first-child,
+		.kzsm-table td:first-child {
+			padding-left: var(--kzsm-space-4);
+		}
+
+		.kzsm-table th:last-child,
+		.kzsm-table td:last-child {
+			padding-right: var(--kzsm-space-4);
+		}
+
+		.kzsm-account__name {
+			display: none;
+		}
+
+		.kzsm-toasts {
+			right: var(--kzsm-space-2);
+			left: var(--kzsm-space-2);
+			bottom: var(--kzsm-space-2);
+			width: auto;
+		}
+
+		.kzsm-modal {
+			align-items: end;
+			padding: var(--kzsm-space-2);
+		}
+
+		.kzsm-modal__panel {
+			padding: var(--kzsm-space-5);
+		}
+
+		.kzsm-modal__actions .kzsm-button {
+			flex: 1;
+		}
+
+		.kzsm-toolbar__search {
+			flex-basis: 100%;
+			max-width: none;
+		}
+
+		.kzsm-toolbar__toggle {
+			display: inline-flex;
+		}
+
+		.kzsm-toolbar__filters {
+			width: 100%;
+		}
+
+		.kzsm-toolbar__filters.is-collapsible:not(.is-open) {
+			display: none;
+		}
+
+		.kzsm-toolbar__filters .kzsm-select,
+		.kzsm-toolbar__filters .kzsm-input {
+			flex: 1 1 140px;
+			min-width: 0;
+		}
+
+		.kzsm-toolbar__count {
+			margin-left: auto;
+		}
+
+		.kzsm-pagination {
+			justify-content: center;
+		}
+
+		.kzsm-pagination__status {
+			width: 100%;
+			text-align: center;
+		}
+	}
+}
+
+/* ==========================================================================
+   Screens: what belongs to one screen and no other
+   ========================================================================== */
+
+@layer kzsm.screens {
+
+	/* ---- Dashboard ----------------------------------------------------- */
+
+	.kzsm-revenue {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-5);
+	}
+
+	.kzsm-revenue__figures {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	}
+
+	/*
+	 * The figures inside the revenue panel sit on the card that already
+	 * surrounds them, so they drop the border and shadow a standalone figure has.
+	 */
+	.kzsm-revenue__figures .kzsm-stat {
+		padding: 0;
+		border: 0;
+		box-shadow: none;
+		background: none;
+	}
+
+	/* ---- Products: photographs ----------------------------------------- */
+
+	.kzsm-media-picker {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+	}
+
+	.kzsm-media-picker__bar {
+		display: flex;
+		gap: var(--kzsm-space-3);
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	.kzsm-media-picker__bar .kzsm-search {
+		flex: 1 1 220px;
+	}
+
+	.kzsm-media-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		gap: var(--kzsm-space-3);
+	}
+
+	.kzsm-media-tile {
+		position: relative;
+		aspect-ratio: 1;
+		padding: 0;
+		overflow: hidden;
+		background: var(--kzsm-surface-sunken);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		cursor: pointer;
+		transition: border-color var(--kzsm-duration-fast) var(--kzsm-ease), box-shadow var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-media-tile:hover {
+		border-color: var(--kzsm-border-hover);
+	}
+
+	.kzsm-media-tile img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.kzsm-media-tile__missing {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+		padding: var(--kzsm-space-2);
+		font-size: var(--kzsm-text-sm);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-media-tile[aria-selected="true"] {
+		border-color: var(--kzsm-accent-edge);
+		box-shadow: 0 0 0 2px var(--kzsm-accent-edge);
+	}
+
+	/*
+	 * A tick rather than only a border: a colour change alone is not a
+	 * difference somebody who cannot distinguish it can see.
+	 */
+	.kzsm-media-tile[aria-selected="true"]::after {
+		content: "";
+		position: absolute;
+		inset-block-start: var(--kzsm-space-2);
+		inset-inline-end: var(--kzsm-space-2);
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		background: var(--kzsm-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 4 4 10-10'/%3E%3C/svg%3E") center / 14px no-repeat;
+	}
+
+	.kzsm-media-preview {
+		max-width: 100%;
+		max-height: 220px;
+		border-radius: var(--kzsm-radius);
+		object-fit: contain;
+	}
+
+	.kzsm-photo {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-3);
+	}
+
+	.kzsm-photo__frame {
+		aspect-ratio: 1;
+		max-width: 280px;
+		overflow: hidden;
+		background: var(--kzsm-surface-sunken);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius-lg);
+	}
+
+	.kzsm-photo__frame img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.kzsm-photo__frame--empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--kzsm-space-2);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		border-style: dashed;
+		border-color: var(--kzsm-border-strong);
+	}
+
+	.kzsm-photo__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-photo-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+		gap: var(--kzsm-space-3);
+		align-items: start;
+	}
+
+	.kzsm-photo-grid__item {
+		position: relative;
+		aspect-ratio: 1;
+		overflow: hidden;
+		background: var(--kzsm-surface-sunken);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+	}
+
+	.kzsm-photo-grid__item img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	/*
+	 * The controls sit over the photo and stay visible on touch, where there is
+	 * no hover to reveal them. They never depend on pointer position.
+	 */
+	.kzsm-photo-grid__actions {
+		position: absolute;
+		inset-block-end: var(--kzsm-space-1);
+		inset-inline: var(--kzsm-space-1);
+		display: flex;
+		justify-content: center;
+		gap: 2px;
+		padding: 2px;
+		border-radius: var(--kzsm-radius-sm);
+		background: rgb(15 18 24 / 0.72);
+		backdrop-filter: blur(6px);
+	}
+
+	.kzsm-photo-grid__actions .kzsm-icon-button {
+		width: 28px;
+		height: 28px;
+		min-height: 28px;
+		color: #ffffff;
+	}
+
+	.kzsm-photo-grid__actions .kzsm-icon-button:hover {
+		background: rgb(255 255 255 / 0.16);
+		color: #ffffff;
+	}
+
+	.kzsm-photo-grid__actions .kzsm-icon-button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.kzsm-photo-grid > .kzsm-button {
+		aspect-ratio: 1;
+		height: auto;
+		flex-direction: column;
+		gap: var(--kzsm-space-1);
+		border-style: dashed;
+		box-shadow: none;
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	/* ---- Products: import ---------------------------------------------- */
+
+	/* What a spreadsheet would change, row by row, before anything is written. */
+	.kzsm-import__changes {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: var(--kzsm-space-1);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	.kzsm-import__changes s {
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-import__problem {
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	/* ---- Inventory ----------------------------------------------------- */
+
+	/*
+	 * A line rather than a table row. The screen is used one-handed on a tablet
+	 * while walking shelves, where a wide table means horizontal scrolling and a
+	 * mis-tap on the wrong row. A line that wraps keeps the number beside the
+	 * name at every width.
+	 */
+	.kzsm-stock {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--kzsm-space-4);
+		flex-wrap: wrap;
+		padding: var(--kzsm-space-3) 0;
+	}
+
+	.kzsm-stock + .kzsm-stock {
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-stock__product {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-3);
+		min-width: 0;
+		flex: 1 1 240px;
+	}
+
+	/* Variations are indented under the product whose stock they hold. */
+	.kzsm-stock--child {
+		padding-inline-start: var(--kzsm-space-6);
+		border-inline-start: 2px solid var(--kzsm-border);
+	}
+
+	.kzsm-stock__controls {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		flex-wrap: wrap;
+	}
+
+	.kzsm-stock__field {
+		display: flex;
+		align-items: center;
+	}
+
+	/*
+	 * Wide enough for five digits and a negative sign, which is as much as a
+	 * stock figure ever needs, and narrow enough that it never crowds the name.
+	 */
+	.kzsm-stock__quantity {
+		width: 7em;
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/*
+	 * The stock screen's save bar carries a message above its row of controls,
+	 * so the two are wrapped together and the wrapper is what sticks.
+	 */
+	.kzsm-stock-savebar {
+		position: sticky;
+		bottom: var(--kzsm-space-4);
+		z-index: var(--kzsm-z-topbar);
+	}
+
+	.kzsm-stock-savebar .kzsm-savebar {
+		position: static;
+		margin-top: 0;
+	}
+
+	@media (max-width: 599px) {
+		.kzsm-stock__controls {
+			width: 100%;
+			justify-content: flex-end;
+		}
+	}
+
+	/* ---- Orders -------------------------------------------------------- */
+
+	/*
+	 * The bar above an order: back to the list, where this one sits in the run
+	 * being worked through, and printing it.
+	 */
+	.kzsm-orderbar {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-3);
+		margin-bottom: var(--kzsm-space-4);
+	}
+
+	.kzsm-orderbar .kzsm-backlink {
+		margin-bottom: 0;
+		margin-right: auto;
+	}
+
+	.kzsm-orderbar__queue {
+		display: flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-backlink {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		margin-bottom: var(--kzsm-space-2);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+	}
+
+	.kzsm-backlink:hover {
+		color: var(--kzsm-text);
+		text-decoration: none;
+	}
+
+	.kzsm-totals {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		padding: var(--kzsm-space-4) var(--kzsm-space-5);
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-totals__line {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--kzsm-space-4);
+		font-size: var(--kzsm-text-base);
+		font-variant-numeric: tabular-nums;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-totals__line--grand {
+		margin-top: var(--kzsm-space-1);
+		padding-top: var(--kzsm-space-3);
+		border-top: 1px solid var(--kzsm-border-subtle);
+		color: var(--kzsm-text);
+		font-weight: 600;
+	}
+
+	/*
+	 * An address is written the way its own country writes it, line breaks and
+	 * all, so the markup keeps them rather than running them together.
+	 */
+	.kzsm-address {
+		white-space: pre-line;
+		color: var(--kzsm-text);
+		font-size: var(--kzsm-text-base);
+	}
+
+	.kzsm-notes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.kzsm-note {
+		padding: var(--kzsm-space-3);
+		background: var(--kzsm-surface-sunken);
+		border-radius: var(--kzsm-radius);
+		font-size: var(--kzsm-text-sm);
+	}
+
+	/* A note the customer was emailed is marked, because it left the building. */
+	.kzsm-note--customer {
+		border-inline-start: 3px solid var(--kzsm-accent);
+	}
+
+	/* ---- Customers ----------------------------------------------------- */
+
+	/*
+	 * A customer's orders, opened under their name. In the narrow column at the
+	 * end of the table this was cut off by the table's own sideways scroll: the
+	 * dates and totals were drawn and unreadable.
+	 */
+	.kzsm-customer-orders__holder {
+		margin-top: var(--kzsm-space-1);
+	}
+
+	.kzsm-customer-orders {
+		margin-top: var(--kzsm-space-2);
+		padding: var(--kzsm-space-2) var(--kzsm-space-3);
+		border-left: 2px solid var(--kzsm-border-strong);
+		background: var(--kzsm-surface-sunken);
+		border-radius: var(--kzsm-radius-sm);
+	}
+
+	.kzsm-customer-orders__list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-customer-orders__list li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-customer-orders__holder .kzsm-button[aria-expanded="true"] .kzsm-icon {
+		transform: rotate(180deg);
+	}
+
+	/* ---- Reports ------------------------------------------------------- */
+
+	.kzsm-reports__controls {
+		display: flex;
+		flex-direction: column;
+
+		/* So the range picker keeps to its own width rather than stretching. */
+		align-items: flex-start;
+		gap: var(--kzsm-space-4);
+		margin-bottom: var(--kzsm-space-6);
+	}
+
+	.kzsm-reports__custom {
+		display: flex;
+		align-items: flex-end;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-3);
+	}
+
+	.kzsm-reports__custom .kzsm-field {
+		margin: 0;
+	}
+
+	.kzsm-reports__message {
+		flex-basis: 100%;
+	}
+
+	.kzsm-reports__period {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--kzsm-space-2) var(--kzsm-space-4);
+		margin-bottom: var(--kzsm-space-5);
+	}
+
+	.kzsm-reports__dates {
+		font: var(--kzsm-type-section-title);
+	}
+
+	.kzsm-reports__against {
+		font-size: var(--kzsm-text-sm);
+		color: var(--kzsm-text-subtle);
+	}
+
+	/* ---- Chart --------------------------------------------------------- */
+
+	.kzsm-chart {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-3);
+	}
+
+	.kzsm-chart__plot {
+		position: relative;
+		height: 240px;
+		padding-inline-start: var(--kzsm-space-12);
+	}
+
+	.kzsm-chart--compact .kzsm-chart__plot {
+		height: 120px;
+		padding-inline-start: 0;
+	}
+
+	.kzsm-chart__grid {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+		inset-inline-start: var(--kzsm-space-12);
+	}
+
+	.kzsm-chart__gridline {
+		position: absolute;
+		inset-inline: 0;
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-chart__gridlabel {
+		position: absolute;
+		inset-inline-end: calc(100% + var(--kzsm-space-2));
+		transform: translateY(-50%);
+		font-size: var(--kzsm-text-xs);
+		color: var(--kzsm-text-subtle);
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.kzsm-chart__bars {
+		position: relative;
+		height: 100%;
+		display: flex;
+		align-items: flex-end;
+		gap: 2px;
+	}
+
+	.kzsm-chart__bar {
+		flex: 1 1 0;
+		min-width: 0;
+		height: 100%;
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		border-radius: var(--kzsm-radius-sm) var(--kzsm-radius-sm) 0 0;
+	}
+
+	.kzsm-chart__bar.is-active {
+		background: var(--kzsm-accent-softer);
+	}
+
+	/*
+	 * A bar is the figure, not a swatch: it has to be told apart from the card
+	 * behind it before it can be compared with its neighbours. So it takes the
+	 * readable derivation of the brand colour rather than the colour itself,
+	 * which for most brands is the same colour and for a pale one is the
+	 * difference between a chart and a blank card. The bar is slim, with air
+	 * between its neighbours, so thirty of them read as a trend rather than a
+	 * wall of colour.
 	 */
 	.kzsm-chart__fill {
-		border: 1px solid CanvasText;
-		background: CanvasText;
+		display: block;
+		width: 62%;
+		max-width: 28px;
+		min-height: 2px;
+		background: var(--kzsm-accent-edge);
+		border-radius: 3px 3px 0 0;
+		opacity: 0.88;
+		transition: opacity var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-chart__bar.is-active .kzsm-chart__fill {
+		opacity: 1;
+	}
+
+	/* A trend beside headline figures: finer bars, so the figures stay the subject. */
+	.kzsm-chart--compact .kzsm-chart__fill {
+		width: 50%;
+		max-width: 14px;
+		border-radius: 2px 2px 0 0;
+	}
+
+	.kzsm-chart__readout {
+		position: absolute;
+		top: 0;
+		inset-inline-start: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: var(--kzsm-space-2) var(--kzsm-space-3);
+		background: var(--kzsm-surface-raised);
+		border: 1px solid var(--kzsm-border);
+		border-radius: var(--kzsm-radius);
+		box-shadow: var(--kzsm-shadow-md);
+		white-space: nowrap;
+		pointer-events: none;
+		z-index: 1;
+	}
+
+	/* Parked in the corner the pointer is furthest from. */
+	.kzsm-chart__readout--right {
+		inset-inline-start: auto;
+		inset-inline-end: 0;
+	}
+
+	.kzsm-chart__readout-label {
+		font-size: var(--kzsm-text-xs);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-chart__readout-value {
+		font-size: var(--kzsm-text-md);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.kzsm-chart__axis {
+		display: flex;
+		padding-inline-start: var(--kzsm-space-12);
+
+		/*
+		 * The labels are placed over their bars and can still reach past the
+		 * chart on a very narrow screen. Containing that here keeps it from
+		 * reaching the document: without it, the word "Sept" under the last bar
+		 * of a thirty-day chart gave the whole page a horizontal scrollbar on a
+		 * phone.
+		 */
+		overflow: hidden;
+	}
+
+	.kzsm-chart--compact .kzsm-chart__axis {
+		padding-inline-start: 0;
+	}
+
+	.kzsm-chart__ticks {
+		position: relative;
+		flex: 1 1 0;
+		min-width: 0;
+		height: 1.2em;
+	}
+
+	.kzsm-chart__tick {
+		position: absolute;
+		top: 0;
+		transform: translateX(-50%);
+		font-size: var(--kzsm-text-xs);
+		color: var(--kzsm-text-subtle);
+		white-space: nowrap;
+	}
+
+	/*
+	 * A label is far wider than the bar it names, so the two at the ends are
+	 * pulled inside the chart rather than centred on their bar and left hanging
+	 * off it.
+	 */
+	.kzsm-chart__tick--start {
+		transform: none;
+	}
+
+	.kzsm-chart__tick--end {
+		transform: translateX(-100%);
+	}
+
+	/*
+	 * Five dates do not fit across a phone. The ends carry the range and the
+	 * middle one its shape, so the two in between step out and the rest stay
+	 * readable, rather than all five running into each other.
+	 */
+	@media (max-width: 560px) {
+		.kzsm-chart__ticks[data-labels="5"] .kzsm-chart__tick:nth-child(2n),
+		.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(2),
+		.kzsm-chart__ticks[data-labels="4"] .kzsm-chart__tick:nth-child(3) {
+			display: none;
+		}
+	}
+
+	.kzsm-chart__empty {
+		text-align: center;
+		font-size: var(--kzsm-text-sm);
+		color: var(--kzsm-text-subtle);
+	}
+
+	.kzsm-chart__details > summary {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		cursor: pointer;
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+		color: var(--kzsm-text-muted);
+		padding: var(--kzsm-space-2) 0;
+		border-radius: var(--kzsm-radius-sm);
+	}
+
+	.kzsm-chart__details > summary:hover {
+		color: var(--kzsm-text);
+	}
+
+	.kzsm-chart__details[open] > summary {
+		margin-bottom: var(--kzsm-space-2);
+	}
+
+	@media (max-width: 700px) {
+		.kzsm-chart__plot,
+		.kzsm-chart__axis {
+			padding-inline-start: var(--kzsm-space-10);
+		}
+
+		.kzsm-chart__grid {
+			inset-inline-start: var(--kzsm-space-10);
+		}
+
+		.kzsm-chart__plot {
+			height: 200px;
+		}
+	}
+}
+
+/* ==========================================================================
+   Utilities: motion, print, forced colours
+   ========================================================================== */
+
+@layer kzsm.utilities {
+
+	/*
+	 * Motion explains where something came from, and nothing else moves. A menu
+	 * grows from its trigger, a dialog settles, a toast rises, and a new page's
+	 * content fades in by a few pixels.
+	 */
+	@keyframes kzsm-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes kzsm-shimmer {
+		100% {
+			transform: translateX(100%);
+		}
+	}
+
+	@keyframes kzsm-pulse {
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	@keyframes kzsm-fade {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes kzsm-pop {
+		from {
+			opacity: 0;
+			transform: translateY(-4px) scale(0.98);
+		}
+	}
+
+	@keyframes kzsm-settle {
+		from {
+			opacity: 0;
+			transform: translateY(8px) scale(0.98);
+		}
+	}
+
+	@keyframes kzsm-toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+
+	@keyframes kzsm-fade-in {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+	}
+
+	.kzsm-page > * {
+		animation: kzsm-fade-in 180ms var(--kzsm-ease);
+	}
+
+	/* The save bar is part of the page, not something arriving: it does not fade in. */
+	.kzsm-page > .kzsm-savebar,
+	.kzsm-page > .kzsm-stock-savebar {
+		animation: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.kzsm-body *,
+		.kzsm-body *::before,
+		.kzsm-body *::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+			scroll-behavior: auto !important;
+		}
+	}
+
+	/*
+	 * A shopkeeper prints an order to put in the box and a report to take to the
+	 * accountant. Without this they also print the navigation, the account menu
+	 * and a Sign out link, on paper, in a colour their printer has to mix.
+	 */
+	@media print {
+		.kzsm-sidebar,
+		.kzsm-topbar,
+		.kzsm-scrim,
+		.kzsm-skip-link,
+		.kzsm-toasts,
+		.kzsm-chart__details > summary,
+		.kzsm-pagination,
+		.kzsm-toolbar,
+		.kzsm-col-actions,
+		.kzsm-button,
+		.kzsm-page-header__actions,
+		.kzsm-page-header__back,
+
+		/*
+		 * The whole bar above an order, not just the buttons in it: on a packing
+		 * slip "Back to orders" and "3 of 14 in Processing" are the screen
+		 * talking about itself, which is not what somebody is holding the page
+		 * to read.
+		 */
+		.kzsm-orderbar,
+		.kzsm-savebar,
+		.kzsm-stock-savebar,
+		.kzsm-richtext__toolbar,
+		.kzsm-no-print {
+			display: none !important;
+		}
+
+		.kzsm-body {
+			background: #ffffff;
+			color: #000000;
+		}
+
+		.kzsm-app,
+		.kzsm-shell {
+			display: block;
+			border: 0;
+		}
+
+		.kzsm-page {
+			max-width: none;
+			padding: 0;
+		}
+
+		/* Cards become plain blocks: a shadow costs ink and says nothing on paper. */
+		.kzsm-card,
+		.kzsm-stat {
+			border: 1px solid #999999;
+			box-shadow: none;
+			break-inside: avoid;
+		}
+
+		/* A table that scrolls on screen has to be whole on paper. */
+		.kzsm-table-wrap {
+			overflow: visible;
+		}
+
+		.kzsm-table th,
+		.kzsm-table td {
+			color: #000000;
+		}
+
+		.kzsm-table tr {
+			break-inside: avoid;
+		}
+
+		/* The numbers behind a chart print; the bars do not survive the trip. */
+		.kzsm-chart__details[open] > summary + * {
+			display: block;
+		}
+
+		.kzsm-chart__plot,
+		.kzsm-chart__axis {
+			break-inside: avoid;
+		}
+
+		a[href]::after {
+			content: "";
+		}
+
+		.kzsm-page > * {
+			animation: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.kzsm-button,
+		.kzsm-card,
+		.kzsm-stat,
+		.kzsm-menu,
+		.kzsm-modal__panel,
+		.kzsm-segmented,
+		.kzsm-savebar,
+		.kzsm-badge,
+		.kzsm-chart__readout {
+			border: 1px solid CanvasText;
+		}
+
+		.kzsm-nav__link.is-active {
+			border-color: Highlight;
+		}
+
+		/*
+		 * A bar's colour is what makes it a bar, and forced colours replace it,
+		 * so each one keeps an outline that survives the substitution.
+		 */
+		.kzsm-chart__fill {
+			border: 1px solid CanvasText;
+			background: CanvasText;
+		}
+	}
+}
+
+/* ==========================================================================
+   Dashboard layout
+   ========================================================================== */
+
+@layer kzsm.screens {
+	/* The sales card and the tiles under it are one group, so they sit closer than sections do. */
+	.kzsm-dashboard__sales + .kzsm-dashboard__tiles {
+		margin-top: var(--kzsm-space-4);
+	}
+
+	.kzsm-dashboard__tiles {
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	}
+
+	.kzsm-dashboard__lists {
+		display: grid;
+		gap: var(--kzsm-space-4);
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		align-items: start;
+		margin-top: var(--kzsm-space-6);
+	}
+
+	.kzsm-dashboard__lists > :only-child {
+		grid-column: 1 / -1;
+	}
+
+	@media (max-width: 1100px) {
+		.kzsm-dashboard__lists {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 640px) {
+		.kzsm-dashboard__tiles {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--kzsm-space-3);
+		}
+
+		.kzsm-dashboard__tiles .kzsm-stat__hint {
+			display: none;
+		}
 	}
 }

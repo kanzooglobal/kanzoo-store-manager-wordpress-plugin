@@ -18,6 +18,7 @@ declare( strict_types = 1 );
 use Kanzoo\StoreManager\Assets;
 use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Router;
+use Kanzoo\StoreManager\Support\Text;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,6 +33,33 @@ $kzsm_icon      = (string) ( $branding['iconUrl'] ?? '' );
 $kzsm_monogram  = (string) ( $branding['monogram'] ?? 'S' );
 $kzsm_support   = isset( $branding['support'] ) && is_array( $branding['support'] ) ? $branding['support'] : null;
 $kzsm_branding  = Plugin::instance()->branding();
+
+/*
+ * The navigation is grouped by what the sections are for, and the groups are
+ * separated by space rather than headed: seven links need no labels. A section
+ * an integration adds joins the group before it.
+ */
+$kzsm_groups = array(
+	'dashboard' => 'overview',
+	'products'  => 'catalogue',
+	'inventory' => 'catalogue',
+	'orders'    => 'sales',
+	'customers' => 'sales',
+	'coupons'   => 'sales',
+	'reports'   => 'insights',
+);
+
+$kzsm_name     = (string) ( $kzsm_user['displayName'] ?? '' );
+$kzsm_initials = '';
+
+// Somebody without a profile photo is shown their initials, one letter from each of the first two words.
+$kzsm_words = preg_split( '/\s+/u', trim( $kzsm_name ) );
+
+foreach ( array_slice( is_array( $kzsm_words ) ? $kzsm_words : array(), 0, 2 ) as $kzsm_word ) {
+	$kzsm_initials .= Text::truncate( $kzsm_word, 1 );
+}
+
+$kzsm_initials = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $kzsm_initials ) : strtoupper( $kzsm_initials );
 ?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?> class="kzsm-html">
@@ -79,13 +107,18 @@ $kzsm_branding  = Plugin::instance()->branding();
 
 			<nav class="kzsm-nav" aria-label="<?php esc_attr_e( 'Primary', 'kanzoo-store-manager' ); ?>">
 				<ul class="kzsm-nav__list" data-kzsm-nav>
+					<?php $kzsm_group = null; ?>
 					<?php foreach ( $kzsm_nav as $kzsm_item ) : ?>
 						<?php
-						$kzsm_item_path = (string) ( $kzsm_item['path'] ?? '/' );
-						$kzsm_is_active = $kzsm_item_path === $kzsm_current
-							|| ( '/' === $kzsm_item_path && in_array( $kzsm_current, array( '/', '/dashboard' ), true ) );
+						$kzsm_item_path  = (string) ( $kzsm_item['path'] ?? '/' );
+						$kzsm_is_active  = $kzsm_item_path === $kzsm_current
+							|| ( '/' === $kzsm_item_path && in_array( $kzsm_current, array( '/', '/dashboard' ), true ) )
+							|| ( '/' !== $kzsm_item_path && 0 === strpos( $kzsm_current, $kzsm_item_path . '/' ) );
+						$kzsm_item_group = $kzsm_groups[ (string) ( $kzsm_item['id'] ?? '' ) ] ?? $kzsm_group;
+						$kzsm_new_group  = null !== $kzsm_group && $kzsm_item_group !== $kzsm_group;
+						$kzsm_group      = $kzsm_item_group;
 						?>
-						<li class="kzsm-nav__item">
+						<li class="kzsm-nav__item<?php echo $kzsm_new_group ? ' kzsm-nav__item--group' : ''; ?>">
 							<a
 								class="kzsm-nav__link<?php echo $kzsm_is_active ? ' is-active' : ''; ?>"
 								href="<?php echo esc_url( Router::portal_url( $kzsm_item_path ) ); ?>"
@@ -102,13 +135,14 @@ $kzsm_branding  = Plugin::instance()->branding();
 			</nav>
 
 			<div class="kzsm-sidebar__footer">
-				<a class="kzsm-nav__link" href="<?php echo esc_url( Router::portal_url( '/account' ) ); ?>" data-kzsm-link data-path="/account">
+				<a class="kzsm-nav__link<?php echo '/account' === $kzsm_current ? ' is-active' : ''; ?>" href="<?php echo esc_url( Router::portal_url( '/account' ) ); ?>" data-kzsm-link data-path="/account"<?php echo '/account' === $kzsm_current ? ' aria-current="page"' : ''; ?>>
 					<svg class="kzsm-icon" aria-hidden="true" focusable="false"><use href="#kzsm-icon-user"></use></svg>
 					<span><?php esc_html_e( 'Account', 'kanzoo-store-manager' ); ?></span>
 				</a>
-				<a class="kzsm-nav__link" href="<?php echo esc_url( (string) ( $bootstrap['logoutUrl'] ?? wp_logout_url() ) ); ?>">
-					<svg class="kzsm-icon" aria-hidden="true" focusable="false"><use href="#kzsm-icon-logout"></use></svg>
-					<span><?php esc_html_e( 'Sign out', 'kanzoo-store-manager' ); ?></span>
+				<a class="kzsm-nav__link" href="<?php echo esc_url( home_url( '/' ) ); ?>" target="_blank" rel="noopener">
+					<svg class="kzsm-icon" aria-hidden="true" focusable="false"><use href="#kzsm-icon-store"></use></svg>
+					<span><?php esc_html_e( 'View store', 'kanzoo-store-manager' ); ?></span>
+					<svg class="kzsm-icon kzsm-icon--sm kzsm-nav__external" aria-hidden="true" focusable="false"><use href="#kzsm-icon-external"></use></svg>
 				</a>
 			</div>
 		</aside>
@@ -119,22 +153,29 @@ $kzsm_branding  = Plugin::instance()->branding();
 					<svg class="kzsm-icon" aria-hidden="true" focusable="false"><use href="#kzsm-icon-menu"></use></svg>
 				</button>
 
-				<div class="kzsm-topbar__heading">
-					<h1 class="kzsm-topbar__title" data-kzsm-page-title><?php echo esc_html( $kzsm_title ); ?></h1>
-				</div>
-
-				<div class="kzsm-topbar__actions" data-kzsm-page-actions></div>
+				<nav class="kzsm-crumbs" aria-label="<?php esc_attr_e( 'Breadcrumb', 'kanzoo-store-manager' ); ?>">
+					<ol class="kzsm-crumbs__list">
+						<li class="kzsm-crumbs__item" data-kzsm-crumb-section hidden>
+							<a class="kzsm-crumbs__link" href="<?php echo esc_url( Router::portal_url( '/' ) ); ?>" data-kzsm-link data-kzsm-crumb-link></a>
+						</li>
+						<li class="kzsm-crumbs__item">
+							<span class="kzsm-crumbs__current" aria-current="page" data-kzsm-page-title><?php echo esc_html( $kzsm_title ); ?></span>
+						</li>
+					</ol>
+				</nav>
 
 				<div class="kzsm-account">
 					<button type="button" class="kzsm-account__trigger" data-kzsm-account-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="kzsm-account-menu">
 						<?php if ( ! empty( $kzsm_user['avatar'] ) ) : ?>
-							<img class="kzsm-avatar" src="<?php echo esc_url( (string) $kzsm_user['avatar'] ); ?>" alt="" width="32" height="32">
+							<img class="kzsm-avatar" src="<?php echo esc_url( (string) $kzsm_user['avatar'] ); ?>" alt="" width="28" height="28">
+						<?php else : ?>
+							<span class="kzsm-avatar kzsm-avatar--initials" aria-hidden="true"><?php echo esc_html( $kzsm_initials ); ?></span>
 						<?php endif; ?>
-						<span class="kzsm-account__name"><?php echo esc_html( (string) ( $kzsm_user['displayName'] ?? '' ) ); ?></span>
+						<span class="kzsm-account__name"><?php echo esc_html( $kzsm_name ); ?></span>
 						<svg class="kzsm-icon kzsm-icon--sm" aria-hidden="true" focusable="false"><use href="#kzsm-icon-chevron-down"></use></svg>
 					</button>
 
-					<div class="kzsm-menu" id="kzsm-account-menu" role="menu" data-kzsm-account-menu hidden>
+					<div class="kzsm-menu" id="kzsm-account-menu" role="menu" aria-label="<?php esc_attr_e( 'Your account', 'kanzoo-store-manager' ); ?>" data-kzsm-account-menu hidden>
 						<a class="kzsm-menu__item" role="menuitem" href="<?php echo esc_url( Router::portal_url( '/account' ) ); ?>" data-kzsm-link data-path="/account">
 							<svg class="kzsm-icon kzsm-icon--sm" aria-hidden="true" focusable="false"><use href="#kzsm-icon-user"></use></svg>
 							<?php esc_html_e( 'Your account', 'kanzoo-store-manager' ); ?>
@@ -167,14 +208,17 @@ $kzsm_branding  = Plugin::instance()->branding();
 			<main class="kzsm-main" id="kzsm-main" tabindex="-1" data-kzsm-main>
 				<div class="kzsm-page">
 					<div class="kzsm-skeleton-page" aria-hidden="true">
-						<div class="kzsm-skeleton kzsm-skeleton--title"></div>
+						<div class="kzsm-skeleton-page__header">
+							<div class="kzsm-skeleton kzsm-skeleton--title"></div>
+							<div class="kzsm-skeleton kzsm-skeleton--subtitle"></div>
+						</div>
+						<div class="kzsm-skeleton kzsm-skeleton--block"></div>
 						<div class="kzsm-skeleton-grid">
 							<div class="kzsm-skeleton kzsm-skeleton--card"></div>
 							<div class="kzsm-skeleton kzsm-skeleton--card"></div>
 							<div class="kzsm-skeleton kzsm-skeleton--card"></div>
 							<div class="kzsm-skeleton kzsm-skeleton--card"></div>
 						</div>
-						<div class="kzsm-skeleton kzsm-skeleton--block"></div>
 					</div>
 					<p class="kzsm-loading-text" role="status"><?php esc_html_e( 'Loading your store…', 'kanzoo-store-manager' ); ?></p>
 				</div>
