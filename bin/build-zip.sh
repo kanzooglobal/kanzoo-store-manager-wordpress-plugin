@@ -167,4 +167,4 @@ find "$staging" -exec touch -h -d "@$stamp" {} +
 
 rm -rf "$staging"
 
-printf '\n%s\n%s\n%s\n' "$archive" "$( du -h "$archive" | cut -f1 ) — upload this under Plugins → Add New → Upload Plugin." "SHA-256 $( sha256sum "$archive" | cut -d' ' -f1 )"
+printf '\n%s\n%s\n%s\n' "$archive" "$( du -h "$archive" | cut -f1 ) — upload this under Plugins → Add New Plugin → Upload Plugin." "SHA-256 $( sha256sum "$archive" | cut -d' ' -f1 )"

@@ -40,6 +40,8 @@ const FAILURES = [
   ['a server error', 500, 'kzsm_unexpected_error', 'Something went wrong on our side. Please try again.', 'Try again'],
   ['an expired session', 401, 'kzsm_not_authenticated', 'Please sign in to continue.', 'Sign in again'],
   ['a refusal', 403, 'kzsm_forbidden', 'You do not have permission to do that.', 'Try again'],
+  // No answer at all: the connection dropped. Status 0 aborts the request.
+  ['a lost connection', 0, 'kzsm_network', 'We could not reach your store. Please check your connection and try again.', 'Try again'],
 ];
 
 /**
@@ -89,6 +91,7 @@ const STATE = () => {
     let blank = [];
     let wrongAction = [];
     let threw = [];
+    let unexplained = [];
 
     for (const [name, url] of SCREENS) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 950 } });
@@ -97,11 +100,12 @@ const STATE = () => {
 
       page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
       page.on('console', (m) => {
-        if (m.type() === 'error' && !/status of \d{3}/.test(m.text())) errors.push(`${name}: ${m.text()}`);
+        if (m.type() === 'error' && !/status of \d{3}|net::ERR_/.test(m.text())) errors.push(`${name}: ${m.text()}`);
       });
 
-      await page.route(API, (r) =>
-        r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message, data: { status } }) }));
+      await page.route(API, (r) => status === 0
+        ? r.abort('internetdisconnected')
+        : r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code, message, data: { status } }) }));
 
       await page.goto(BASE + url, { waitUntil: 'networkidle' });
       await page.waitForTimeout(800);
@@ -111,6 +115,8 @@ const STATE = () => {
       if (state.text.length < 10 || state.stuck) blank.push(name);
       if (!state.actions.includes(action)) wrongAction.push(`${name} offered ${JSON.stringify(state.actions)}`);
       if (errors.length) threw.push(errors[0]);
+      // With no answer from the server, what to say comes from the portal itself.
+      if (status === 0 && !state.text.includes(message)) unexplained.push(name);
 
       await ctx.close();
     }
@@ -128,6 +134,12 @@ const STATE = () => {
     threw.length === 0
       ? pass(`nothing throws on ${label}`)
       : fail(`threw on ${label}: ${threw.join('; ')}`);
+
+    if (status === 0) {
+      unexplained.length === 0
+        ? pass(`every screen says the store could not be reached after ${label}`)
+        : fail(`no explanation after ${label}: ${unexplained.join(', ')}`);
+    }
   }
 
   await browser.close();

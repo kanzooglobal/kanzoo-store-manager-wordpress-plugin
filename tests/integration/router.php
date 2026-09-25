@@ -9,6 +9,10 @@
 
 $kzsm_path = (string) parse_url( (string) $_SERVER['REQUEST_URI'], PHP_URL_PATH ); // phpcs:ignore
 
+// Into the server's log before the request is handled, so that if PHP itself
+// crashes the last line names the request it was serving.
+file_put_contents( 'php://stderr', 'request: ' . $_SERVER['REQUEST_METHOD'] . ' ' . $_SERVER['REQUEST_URI'] . "\n" ); // phpcs:ignore
+
 if ( '/' !== $kzsm_path && file_exists( $_SERVER['DOCUMENT_ROOT'] . $kzsm_path ) ) { // phpcs:ignore
 	return false;
 }

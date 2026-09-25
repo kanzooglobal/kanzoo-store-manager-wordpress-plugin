@@ -224,7 +224,7 @@ jobs:
         include:
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.3', browser: '1' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'off', php: '8.3', browser: '' }
-          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '' }
+          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '', gdb: '1' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.2', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.1', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.0', browser: '' }
@@ -256,8 +256,23 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      # Which PHP, and how its opcode cache and JIT are set, since a crash in
+      # PHP itself depends on both.
+      - name: Record the PHP in use
+        run: |
+          php -v
+          php -r 'foreach (array("opcache.enable", "opcache.enable_cli", "opcache.jit", "opcache.jit_buffer_size") as $k) { echo $k, "=", var_export(ini_get($k), true), "\n"; }'
+          php -m | tr '\n' ' '; echo
+
+      # PHP 8.4's built-in web server has crashed in CI while serving storefront
+      # pages. Under gdb, a crash ends the server log with a backtrace.
+      - name: Install gdb
+        if: matrix.gdb
+        run: sudo apt-get install -y -q gdb > /dev/null
+
       - name: Build a store and run the suites on it
         env:
+          KZSM_IT_SERVER_GDB: ${{ matrix.gdb }}
           WP_VERSION: ${{ matrix.wp }}
           WC_VERSION: ${{ matrix.wc }}
           ACF_VERSION: ${{ matrix.acf }}

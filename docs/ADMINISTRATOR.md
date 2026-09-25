@@ -63,36 +63,47 @@ later.
 
 ### What it has been tested with
 
-Version 1.2.1 was tested on real WordPress, WooCommerce and Advanced Custom
+Version 1.2.2 was tested on real WordPress, WooCommerce and Advanced Custom
 Fields, installed from the same zip you upload, by the suites in
 `tests/integration` of the plugin's repository. Each run builds a fresh store
 and uses the plugin as a store would: products simple and with variations,
-extra fields, orders, coupons with a customer checking out, stock, reports,
-every address the portal answers, signing in, wp-admin, uploads, and the
-portal's own screens in a browser from 1440 pixels wide down to 375.
+every kind of extra field the portal edits, orders, coupons with a customer
+checking out, stock, reports, every address the portal answers, signing in,
+wp-admin, uploads, and, on the first row, the portal's own screens in a
+browser from 1440 pixels wide down to 375 and a customer checking out through
+WooCommerce's Cart and Checkout blocks.
 
 | WordPress | WooCommerce | ACF | Orders stored in | PHP | Result |
 | --- | --- | --- | --- | --- | --- |
-| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All checks passed, including the browser |
-| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All checks passed |
+| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All 1,210 checks passed, including the browser |
+| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.26, 8.3.33, 8.2.34, 8.1.34 | All 908 checks passed on each |
+| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All 908 checks passed |
+| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.0.30, 7.4.33 | All passed but five checks of a customer checking out, which failed inside WooCommerce's own coupon query on the older test database these two needed (see below) |
 | 7.1.2 | 10.9.4 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
-| 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All checks passed |
+| 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All 908 checks passed |
 | 6.6.2 | 9.3.3 | 6.3.6 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
-| 6.0.16 | 7.1.1 | 6.1.8 | posts | 8.4.19 | All passed but one check for a WooCommerce feature 7.1 does not have |
-| 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS) | 8.4.19 | **Not tested.** HPOS was experimental in WooCommerce 7.1, and switching it on in the test store left WooCommerce saving orders as posts and its own payment gateways failing. |
+| 6.0.16 | 7.1.1 | 6.1.8 | posts | 8.4.19, 7.4.33 | All passed on each but one check for a WooCommerce feature 7.1 does not have |
+| 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS) | — | **Not tested.** HPOS was experimental in WooCommerce 7.1, and switching it on in the test store left WooCommerce saving orders as posts and its own payment gateways failing. |
 
-The same suites run on every change in the plugin's CI, on WordPress 7.1.2
-with WooCommerce 11.1.2 under PHP 8.3 and on WordPress 6.6.2 with WooCommerce
-9.3.3 under PHP 7.4, with orders in each kind of storage.
+The same suites run on every change in the plugin's CI: WordPress 7.1.2 with
+WooCommerce 11.1.2 under PHP 7.4, 8.0, 8.1, 8.2, 8.3 and 8.4, WordPress 6.6.2
+with WooCommerce 9.3.3 under PHP 7.4, and WordPress 6.0.16 with WooCommerce
+7.1.1 under PHP 7.4, with orders in each kind of storage where the version
+supports it. CI's newer test database runs the checkout that the PHP 7.4 and
+8.0 rows above could not.
+
+On PHP older than 7.4, which WordPress will not activate the plugin on, the
+plugin stops with a notice and deleting it still works. That was checked on
+PHP 5.6.40, 7.0.33, 7.1.33, 7.2.34 and 7.3.33.
 
 What this does **not** cover, so you can decide what to check yourself:
 
 - **Your site.** The test store has WordPress's default theme, no other
   plugins and a handful of products. Your theme, your other plugins and your
   own field groups have not been tested with it. Before you hand the portal to
-  a client, run through the testing checklist (`docs/TESTING.md` in the
-  plugin's source repository, not included in the zip) on a staging copy of
-  their site.
+  a client, work through the staging plan (`docs/STAGING.md` in the plugin's
+  source repository, not included in the zip) on a staging copy of their
+  site.
 - **MySQL.** The test stores run on SQLite, through WordPress's own SQLite
   integration, which reads the plugin's MySQL queries as MySQL. With HPOS,
   WooCommerce 9.3 and 10.9 fill their analytics tables with a MySQL-only
@@ -104,9 +115,15 @@ What this does **not** cover, so you can decide what to check yourself:
 - **Payment gateways, shipping plugins, email delivery, multisite networks and
   multiple currencies.** A customer checking out was tested with cash on
   delivery and free shipping, and no email was actually sent.
-- **The minimum versions under older PHP.** WordPress 6.0 and WooCommerce 7.1
-  were tested on PHP 8.4, which they predate; they work, and fill the PHP error
-  log with their own deprecation notices, none from this plugin.
+- **PHP 7.4 and 8.0 checkouts on the local test database.** The PHP images
+  used for those two rows carry an SQLite too old for the current SQLite
+  integration, so they ran on its previous version, which cannot read the
+  `SELECT … FOR UPDATE` WooCommerce 11 uses to hold a coupon during checkout.
+  Everything else passed there, and nothing in the error log came from the
+  plugin. CI runs the same PHP versions on a current SQLite.
+- **The minimum versions under PHP 8.4.** WordPress 6.0 and WooCommerce 7.1
+  predate PHP 8.4. They work, and fill the PHP error log with their own
+  deprecation notices, none from this plugin.
 
 ### If the PHP on your server lacks mbstring
 
