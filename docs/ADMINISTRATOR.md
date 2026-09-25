@@ -121,6 +121,13 @@ What this does **not** cover, so you can decide what to check yourself:
   `SELECT … FOR UPDATE` WooCommerce 11 uses to hold a coupon during checkout.
   Everything else passed there, and nothing in the error log came from the
   plugin. CI runs the same PHP versions on a current SQLite.
+- **PHP 8.4 with OPcache's JIT switched on.** PHP 8.4 ships with its JIT
+  off, and that is how it was tested. With the JIT on, one build of PHP
+  8.4.26 crashed in testing within its first few requests, usually but not
+  always, and only with the plugin active in the samples taken. The crash
+  is inside PHP. If your server's `opcache.jit` setting is anything but
+  `disable` or `off`, switch it off, or try the plugin on a staging copy
+  first and check the server's logs for PHP crashes.
 - **The minimum versions under PHP 8.4.** WordPress 6.0 and WooCommerce 7.1
   predate PHP 8.4. They work, and fill the PHP error log with their own
   deprecation notices, none from this plugin.

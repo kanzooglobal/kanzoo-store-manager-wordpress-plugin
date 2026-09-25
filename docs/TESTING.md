@@ -110,7 +110,9 @@ main file and `uninstall.php` the way WordPress does:
 CI's *PHP (unsupported)* jobs run it on 5.6, 7.0, 7.1, 7.2 and 7.3. The main
 PHP jobs run it on the supported versions. With the check removed, PHP 7.0
 stops with a parse error in `includes/Autoloader.php` and PHP 7.3 fails five of
-the checks.
+the checks. On a real site PHP 7.3 then stops too, one step later: at
+`plugins_loaded` the plugin loads `includes/Requirements.php`, which 7.3 cannot
+parse either (41 of the plugin's files use PHP 7.4 syntax).
 
 It found three things before the plugin was ever installed anywhere:
 

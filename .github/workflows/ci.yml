@@ -224,7 +224,10 @@ jobs:
         include:
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.3', browser: '1' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'off', php: '8.3', browser: '' }
-          - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '', gdb: '1' }
+          # setup-php turns on OPcache's tracing JIT, which PHP 8.4 ships
+          # switched off. With it on, this PHP 8.4.26 build segfaults inside
+          # opcache.so within a fresh server's first requests, often but not
+          # always; see docs/QA-1.2.2.md. Run with PHP's own default instead.
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.4', browser: '', ini: 'opcache.jit=disable' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.2', browser: '' }
           - { wp: '7.1.2', wc: '11.1.2', acf: '6.8.10', hpos: 'on', php: '8.1', browser: '' }
@@ -266,8 +269,8 @@ jobs:
           php -r 'foreach (array("opcache.enable", "opcache.enable_cli", "opcache.jit", "opcache.jit_buffer_size") as $k) { echo $k, "=", var_export(ini_get($k), true), "\n"; }'
           php -m | tr '\n' ' '; echo
 
-      # PHP 8.4's built-in web server has crashed in CI while serving storefront
-      # pages. Under gdb, a crash ends the server log with a backtrace.
+      # A row with `gdb: '1'` runs the web server under gdb, so that a crash in
+      # PHP itself ends the server log with a backtrace.
       - name: Install gdb
         if: matrix.gdb
         run: sudo apt-get install -y -q gdb > /dev/null
@@ -291,61 +294,6 @@ jobs:
           name: integration-screens
           path: integration-screens
           if-no-files-found: ignore
-
-  # One-off: does CI's PHP 8.4 JIT crash with only the extensions a store needs?
-  jit-probe:
-    name: PHP 8.4 JIT probe
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: sqlite3, pdo_sqlite, gd, curl, zip
-          coverage: none
-
-      - name: Build a store
-        env:
-          HPOS: 'on'
-        run: tests/integration/install.sh | tail -1 > site.txt
-
-      - name: Serve the storefront, lean and full, with the JIT on
-        run: |
-          set +e
-          site="$(cat site.txt)"
-          lean="-n"
-          for ext in ctype curl dom fileinfo filter gd iconv intl mbstring pdo phar posix simplexml sockets sqlite3 tokenizer xml xmlwriter zip pdo_sqlite xmlreader; do
-            php $lean -d "extension=$ext" -r '' 2>&1 | grep -q . || lean="$lean -d extension=$ext"
-          done
-          lean="$lean -d zend_extension=opcache -d opcache.enable=1 -d opcache.jit=1235 -d opcache.jit_buffer_size=256M -d memory_limit=512M"
-          probe() {
-            label="$1"; shift
-            php "$@" -S 127.0.0.1:8890 -t "$site" tests/integration/router.php > server.log 2>&1 &
-            server=$!
-            sleep 1
-            ok=0
-            codes=""
-            for round in 1 2 3 4 5 6; do
-              for path in / /shop/ '/wp-json/wc/store/v1/products?per_page=1' /cart/ /my-account/ /wp-login.php '/wp-json/wc/store/v1/cart'; do
-                code="$(curl -s -m 60 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
-                codes="$codes $code"
-                [[ "$code" != "000" ]] && ok=$((ok + 1))
-                kill -0 "$server" 2> /dev/null || break 2
-              done
-            done
-            summary="$(echo $codes | tr ' ' '\n' | sort | uniq -c | tr '\n' ' ')"
-            if kill -0 "$server" 2> /dev/null; then echo "$label: alive after $ok answered requests (status codes: $summary)"; kill "$server"; else echo "$label: CRASHED after $ok answered requests (status codes: $summary)"; fi
-            sleep 1
-          }
-          php $lean -m 2>&1 | tr '\n' ' '; echo
-          curl -s -o /dev/null -w 'check: %{http_code}\n' "http://127.0.0.1:1/" 2> /dev/null
-          php $lean -r 'echo "jit=", ini_get("opcache.jit"), " enable=", ini_get("opcache.enable"), "\n";'
-          probe "lean extensions, JIT on (1)" $lean
-          probe "lean extensions, JIT on (2)" $lean
-          probe "all of setup-php's extensions, JIT on" -d opcache.jit=1235
 
   package:
     name: Installable archive

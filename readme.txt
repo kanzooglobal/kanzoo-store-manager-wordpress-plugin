@@ -90,12 +90,12 @@ Compatibility
 * WordPress will not activate the plugin on PHP older than 7.4, but a site
   that already has it active can later be moved to an older PHP. There, the
   plugin's own files could not even be read, and loading it stopped with a
-  fatal error before its version check could run. On PHP 7.0 and older
-  WordPress then showed its "critical error" page until its recovery mode
-  paused the plugin. The main file now checks the PHP version before it loads
-  anything else. On an older PHP the plugin shows an administrator a notice
-  naming the PHP it needs and the PHP the site has, and does nothing else.
-  Checked on PHP 5.6, 7.0, 7.1, 7.2 and 7.3.
+  fatal error before its version check could run: the check itself lived in
+  one of those files. WordPress then showed its "critical error" page until
+  its recovery mode paused the plugin. The main file now checks the PHP
+  version before it loads anything else. On an older PHP the plugin shows an
+  administrator a notice naming the PHP it needs and the PHP the site has,
+  and does nothing else. Checked on PHP 5.6, 7.0, 7.1, 7.2 and 7.3.
 * Deleting the plugin on PHP 7.0 or older stopped with a fatal error in its
   uninstall routine. It now runs on any PHP.
 

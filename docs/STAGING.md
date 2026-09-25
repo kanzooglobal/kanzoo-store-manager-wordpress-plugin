@@ -28,8 +28,29 @@ administrator guide and the ACF support matrix, not this.
 - [ ] The order storage is recorded: **WooCommerce → Settings → Advanced →
       Features → Order data storage** (WooCommerce's own tables, called HPOS,
       or posts), and whether compatibility mode is on.
+- [ ] PHP's JIT is recorded: `opcache.jit` under **Tools → Site Health →
+      Info → Server**, or from the host. PHP 8.4 ships with it off
+      (`disable`). If it is on, see the note below.
 - [ ] The database is exported, so the store can be put back exactly as it
       was.
+
+### If the store's PHP has OPcache's JIT switched on
+
+In CI, one build of PHP 8.4.26 (the one GitHub's runners install), with the
+JIT switched on, crashed within its first few requests, usually but not
+always, and in the samples taken only with this plugin active. The crash is
+inside PHP itself, and the same PHP with the JIT off passes every test. The
+details are in `docs/QA-1.2.2.md`, section 4.
+
+If `opcache.jit` is anything but `disable` or `off` on the client's server:
+
+- [ ] Prefer switching it off (`opcache.jit=disable`). It is PHP 8.4's own
+      default, and WordPress sites rarely gain anything from it.
+- [ ] If it has to stay on, leave staging running with the plugin active
+      for a day, and browse the shop, the cart and the checkout after each
+      PHP restart. Then look in the web server's and PHP-FPM's error logs
+      for "Segmentation fault" or "exited on signal 11". Any such line means
+      the JIT has to be switched off before going live.
 
 ## 2. Installing
 
@@ -259,6 +280,7 @@ portal, save the product once in wp-admin without changes before step 2.
 - [ ] Every row of the test plan has a result.
 - [ ] The conflict report has a finding, or "none", for every active plugin.
 - [ ] The client has approved the extra fields list.
-- [ ] Nothing in the PHP error log names `kanzoo-store-manager`.
+- [ ] Nothing in the PHP error log names `kanzoo-store-manager`, and
+      nothing in the server's logs reports a PHP crash (section 1).
 - [ ] The live site is backed up before the plugin is installed there, from
       the same zip, with the same SHA-256.
