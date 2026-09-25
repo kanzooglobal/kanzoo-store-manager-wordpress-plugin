@@ -317,8 +317,8 @@ jobs:
           set +e
           site="$(cat site.txt)"
           lean="-n"
-          for ext in ctype curl dom fileinfo filter gd iconv intl mbstring pdo_sqlite phar posix simplexml sockets sqlite3 tokenizer xml xmlreader xmlwriter zip; do
-            php -n -d "extension=$ext" -r '' 2> /dev/null && lean="$lean -d extension=$ext"
+          for ext in ctype curl dom fileinfo filter gd iconv intl mbstring pdo phar posix simplexml sockets sqlite3 tokenizer xml xmlwriter zip pdo_sqlite xmlreader; do
+            php $lean -d "extension=$ext" -r '' 2>&1 | grep -q . || lean="$lean -d extension=$ext"
           done
           lean="$lean -d zend_extension=opcache -d opcache.enable=1 -d opcache.jit=1235 -d opcache.jit_buffer_size=256M -d memory_limit=512M"
           probe() {
@@ -327,17 +327,21 @@ jobs:
             server=$!
             sleep 1
             ok=0
+            codes=""
             for round in 1 2 3 4 5 6; do
               for path in / /shop/ '/wp-json/wc/store/v1/products?per_page=1' /cart/ /my-account/ /wp-login.php '/wp-json/wc/store/v1/cart'; do
                 code="$(curl -s -m 60 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
+                codes="$codes $code"
                 [[ "$code" != "000" ]] && ok=$((ok + 1))
                 kill -0 "$server" 2> /dev/null || break 2
               done
             done
-            if kill -0 "$server" 2> /dev/null; then echo "$label: alive after $ok answered requests"; kill "$server"; else echo "$label: CRASHED after $ok answered requests"; fi
+            summary="$(echo $codes | tr ' ' '\n' | sort | uniq -c | tr '\n' ' ')"
+            if kill -0 "$server" 2> /dev/null; then echo "$label: alive after $ok answered requests (status codes: $summary)"; kill "$server"; else echo "$label: CRASHED after $ok answered requests (status codes: $summary)"; fi
             sleep 1
           }
-          php $lean -m | tr '\n' ' '; echo
+          php $lean -m 2>&1 | tr '\n' ' '; echo
+          curl -s -o /dev/null -w 'check: %{http_code}\n' "http://127.0.0.1:1/" 2> /dev/null
           php $lean -r 'echo "jit=", ini_get("opcache.jit"), " enable=", ini_get("opcache.enable"), "\n";'
           probe "lean extensions, JIT on (1)" $lean
           probe "lean extensions, JIT on (2)" $lean
