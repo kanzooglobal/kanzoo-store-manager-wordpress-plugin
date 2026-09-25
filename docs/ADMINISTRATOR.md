@@ -16,7 +16,7 @@ store database and changes nothing about how the shop functions.
 
 Install the plugin from its release zip, the same way as any other WordPress
 plugin. The zip is named after its version, for example
-`kanzoo-store-manager-1.2.2.zip`, and is attached to each release of the
+`kanzoo-store-manager-1.3.0.zip`, and is attached to each release of the
 plugin.
 
 1. In WordPress, go to **Plugins → Add New Plugin**.

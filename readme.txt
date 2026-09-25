@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.2.2
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,50 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.3.0 =
+Interface
+* The portal was redesigned screen by screen to one written standard. Every
+  screen now opens with its own header: the title, a status where there is
+  one, a line of facts and the screen's buttons, which used to sit apart in
+  the top bar. The top bar shows where you are, such as "Coupons / SUMMER20".
+* Lists share one filter bar and turn into cards on phones. On a phone the
+  filters fold behind a Filters button that says how many are in use, and
+  the orders list keeps each order's status.
+* Colour is kept for what needs attention. A normal state, such as
+  Published, In stock or a coupon that is still running, is a small green
+  dot beside plain text.
+* The dashboard leads with what needs doing: orders to fulfil, low and out of
+  stock, then the product count. Its quick actions moved into its header.
+* A product's details, option sets and variations are joined by tabs. Each
+  variation is a row that opens to its own form, so a product with many
+  variations fits on one screen.
+* Inventory is one list grouped by product. An order shows its items and
+  notes beside its status, customer, payment and addresses. Coupons gained a
+  Generate button for codes and keep their rarer restrictions behind "More
+  restrictions". A usage limit of zero is shown as "No limit" rather than 0;
+  what is saved is unchanged.
+* Every save bar says one of five things: Not saved yet, All changes saved,
+  Unsaved changes, Saving… or Could not save.
+* Sign out is in the account menu at the top right of every screen. It is no
+  longer repeated at the foot of the sidebar, where "View store" now opens
+  the shop.
+
+Fixed
+* After a refused save, the message reporting it lay over the Save button
+  and stayed while the pointer rested on it, so Save could not be pressed
+  again until the message was closed. Messages now sit above the save bar.
+* The "product not found" screen had no main heading, and the description
+  editor did not show where the keyboard focus was.
+* On a server without the mbstring extension, the top bar's initials used a
+  function that is not there. They now use the plugin's own text helper.
+
+Testing
+* Every browser suite was brought up to the new screens without dropping a
+  check. The accessibility suite now checks the product editor, option sets
+  and variations; it had been pointed at products the test data does not
+  have. Every screen was checked at 1440, 1280, 1024, 768, 430, 390 and 375
+  pixels in light and dark.
 
 = 1.2.2 =
 Compatibility
@@ -315,6 +359,10 @@ Fixed
   storefront cannot be overwritten by a stale figure.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+A redesign of the portal's screens. Nothing it stores changes, so going back
+to 1.2.2 loses nothing. Replaces any 1.3.0-rc.1 review build.
 
 = 1.2.2 =
 If the server is ever moved to a PHP older than 7.4, the plugin now stops
