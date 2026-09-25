@@ -769,23 +769,6 @@
 		flex-wrap: wrap;
 	}
 
-	.kzsm-section {
-		margin-top: var(--kzsm-space-8);
-	}
-
-	.kzsm-section__header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--kzsm-space-4);
-		min-height: var(--kzsm-control-height-sm);
-		margin-bottom: var(--kzsm-space-3);
-	}
-
-	.kzsm-section__title {
-		font: var(--kzsm-type-section-title);
-	}
-
 	.kzsm-stack {
 		display: flex;
 		flex-direction: column;
@@ -844,12 +827,6 @@
 	.kzsm-editor__main > div:empty,
 	.kzsm-editor__side > div:empty {
 		display: none;
-	}
-
-	/* The columns space themselves with gap, so section margins would double up. */
-	.kzsm-editor__main > .kzsm-section,
-	.kzsm-editor__side > .kzsm-section {
-		margin-top: 0;
 	}
 
 	/*

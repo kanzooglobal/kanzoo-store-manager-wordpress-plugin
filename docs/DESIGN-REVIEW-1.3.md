@@ -11,7 +11,9 @@ The redesign is presentation only. No REST route, payload, capability check, val
 - **Every screen at 1440, 1280, 1024, 768, 430, 390 and 375px, in light and dark:** no screen scrolls sideways, nothing sits past the right edge outside a box that scrolls, each screen has exactly one `h1`, and no console errors appear. That makes 252 screen loads, including the not-found and missing-product screens.
 - **Accessibility:** axe runs on every screen in both colour schemes, and a keyboard walk checks that every stop has a name and a visible ring (`run-accessibility.js`).
 - **Behaviour:** the 14 mock browser suites were brought up to the new interface without removing a check. Where a check's subject was removed by design, it was replaced with the equivalent check on the new design.
-- **Real WordPress:** the integration suites, including the browser suite against WooCommerce and ACF, were run too.
+- **Real WordPress:** the integration suites ran on 11 configurations: WordPress 6.0.16 to 7.1.2, WooCommerce 7.1.1 to 11.1.2, and PHP 7.4 to 8.4.
+  - The run that drives the portal in a real browser against WooCommerce and ACF passed 1,210 of 1,210 checks, including screens at 430, 390 and 375px.
+  - The two PHP 7.4 and 8.0 runs on the older SQLite driver fail the same 5 checkout checks that 1.2.2 failed there, for the reason recorded in `docs/QA-1.2.2.md`: the old SQLite cannot run one WooCommerce coupon query. CI runs those PHP versions on a current SQLite.
 
 ---
 
@@ -21,7 +23,7 @@ The redesign is presentation only. No REST route, payload, capability check, val
 
 - A 240px sidebar in the canvas colour, with the sections in groups: overview; catalogue; sales; insights.
 - The active item sits on a raised surface. It was an accent-tinted pill.
-- Account and "View store" moved to the sidebar's foot.
+- Account and "View store" sit at the sidebar's foot. Sign out, which used to be there as well as in the account menu, is now only in the account menu, at the top right of every screen, phones included.
 - The top bar is 56px. It holds a breadcrumb (section, then record) and the account menu, which shows the person's initials when there is no photo.
 - The page's title and actions moved out of the top bar into a page header at the top of each screen.
 - Customers has its own icon (people). It used to share Account's.

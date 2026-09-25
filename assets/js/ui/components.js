@@ -793,29 +793,6 @@ export function updatePageHeader( header, changes = {} ) {
 }
 
 /**
- * A section wrapper with a heading and optional action.
- *
- * @param {Object} options `title`, `action`, `body`.
- *
- * @return {HTMLElement} Section.
- */
-export function section( options = {} ) {
-	const { title, action, body, className = '' } = options;
-
-	return el(
-		'section',
-		{ class: `kzsm-section${ className ? ` ${ className }` : '' }` },
-		el(
-			'div',
-			{ class: 'kzsm-section__header' },
-			el( 'h2', { class: 'kzsm-section__title' }, title ),
-			action || null
-		),
-		body
-	);
-}
-
-/**
  * A loading placeholder shaped like the content it replaces.
  *
  * @param {Object} options `cards`, `rows`.
