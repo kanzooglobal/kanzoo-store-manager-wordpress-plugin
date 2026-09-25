@@ -312,30 +312,26 @@ jobs:
           HPOS: 'on'
         run: tests/integration/install.sh | tail -1 > site.txt
 
-      - name: Serve the storefront with the plugin off, then on
+      - name: Serve the storefront with the plugin on, logging the JIT's traces
         run: |
+          set +e
           site="$(cat site.txt)"
-          wp="tests/integration/.cache/downloads/wp-cli.phar"
-          probe() {
-            php -S 127.0.0.1:8890 -t "$site" tests/integration/router.php > server.log 2>&1 &
-            server=$!
-            sleep 1
-            ok=0
-            for round in 1 2 3 4 5 6; do
-              for path in / /shop/ '/wp-json/wc/store/v1/products?per_page=1' /cart/ /my-account/ /wp-login.php '/wp-json/wc/store/v1/cart'; do
-                code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
-                [[ "$code" != "000" ]] && ok=$((ok + 1))
-              done
+          php -d opcache.jit_debug=0x7000 -S 127.0.0.1:8890 -t "$site" tests/integration/router.php > server.log 2>&1 &
+          server=$!
+          sleep 1
+          ok=0
+          for round in 1 2 3 4 5 6; do
+            for path in / /shop/ '/wp-json/wc/store/v1/products?per_page=1' /cart/ /my-account/ /wp-login.php '/wp-json/wc/store/v1/cart'; do
+              code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
+              [[ "$code" != "000" ]] && ok=$((ok + 1))
+              kill -0 "$server" 2> /dev/null || break 2
             done
-            if kill -0 "$server" 2> /dev/null; then echo "$1: server alive after $ok answered requests"; kill "$server"; else echo "$1: server CRASHED after $ok answered requests"; grep request: server.log | tail -2; fi
-            sleep 1
-          }
-          php "$wp" --path="$site" --allow-root plugin deactivate kanzoo-store-manager --quiet
-          probe "plugin off (1)"
-          probe "plugin off (2)"
-          php "$wp" --path="$site" --allow-root plugin activate kanzoo-store-manager --quiet
-          probe "plugin on (1)"
-          probe "plugin on (2)"
+          done
+          if kill -0 "$server" 2> /dev/null; then echo "server alive after $ok answered requests"; else echo "server CRASHED after $ok answered requests"; fi
+          echo "---- traces the JIT started or compiled that touch the plugin:"
+          grep -n 'kanzoo-store-manager' server.log | tail -40
+          echo "---- the end of the log:"
+          grep -v -E '(Accepted|Closing)$' server.log | tail -60
 
   package:
     name: Installable archive
