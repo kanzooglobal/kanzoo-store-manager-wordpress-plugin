@@ -292,7 +292,7 @@ jobs:
           path: integration-screens
           if-no-files-found: ignore
 
-  # One-off: does CI's PHP 8.4 JIT crash with the plugin switched off too?
+  # One-off: where in PHP code does CI's PHP 8.4 JIT crash?
   jit-probe:
     name: PHP 8.4 JIT probe
     runs-on: ubuntu-latest
@@ -300,38 +300,71 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up PHP
+      - name: Set up PHP, with debug symbols
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
           extensions: sqlite3, pdo_sqlite, gd, curl, zip
           coverage: none
+          debug: true
+
+      - name: Install gdb
+        run: sudo apt-get install -y -q gdb > /dev/null
 
       - name: Build a store
         env:
           HPOS: 'on'
         run: tests/integration/install.sh | tail -1 > site.txt
 
-      - name: Serve the storefront with the plugin on, logging the JIT's traces
+      - name: Serve the storefront under gdb until PHP crashes
         run: |
           set +e
           site="$(cat site.txt)"
-          php -d opcache.jit_debug=0x7000 -S 127.0.0.1:8890 -t "$site" tests/integration/router.php > server.log 2>&1 &
+          cat > php-stack.py <<'PY'
+          import gdb
+          def php_stack():
+              try:
+                  ed = gdb.parse_and_eval('executor_globals.current_execute_data')
+              except Exception as e:
+                  print('no executor_globals:', e); return
+              for i in range(25):
+                  if int(ed) == 0:
+                      break
+                  func = ed['func']
+                  name = '(main)'
+                  where = '(internal)'
+                  try:
+                      if int(func) != 0:
+                          fn = func['common']['function_name']
+                          if int(fn) != 0:
+                              name = fn['val'].string()
+                          scope = func['common']['scope']
+                          if int(scope) != 0:
+                              name = scope['name']['val'].string() + '::' + name
+                          if int(func['type']) == 2:
+                              where = func['op_array']['filename']['val'].string() + ':' + str(int(ed['opline']['lineno']))
+                  except Exception as e:
+                      where = '? ' + str(e)
+                  print('php #%d %s %s' % (i, name, where))
+                  ed = ed['prev_execute_data']
+          php_stack()
+
+          PY
+          gdb -q -batch -ex run -ex 'bt 25' -ex 'source php-stack.py' --args "$(command -v php)" -S 127.0.0.1:8890 -t "$site" tests/integration/router.php > server.log 2>&1 &
           server=$!
-          sleep 1
+          sleep 3
           ok=0
           for round in 1 2 3 4 5 6; do
             for path in / /shop/ '/wp-json/wc/store/v1/products?per_page=1' /cart/ /my-account/ /wp-login.php '/wp-json/wc/store/v1/cart'; do
-              code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
+              code="$(curl -s -m 60 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8890$path")"
               [[ "$code" != "000" ]] && ok=$((ok + 1))
-              kill -0 "$server" 2> /dev/null || break 2
+              grep -q 'Program received signal' server.log && break 2
             done
           done
-          if kill -0 "$server" 2> /dev/null; then echo "server alive after $ok answered requests"; else echo "server CRASHED after $ok answered requests"; fi
-          echo "---- traces the JIT started or compiled that touch the plugin:"
-          grep -n 'kanzoo-store-manager' server.log | tail -40
-          echo "---- the end of the log:"
-          grep -v -E '(Accepted|Closing)$' server.log | tail -60
+          sleep 5
+          echo "answered $ok requests"
+          grep -v -E '(Accepted|Closing)$' server.log | grep -v -E '^\[New Thread|^\[Thread|libthread_db' | tail -80
+          kill "$server" 2> /dev/null
 
   package:
     name: Installable archive
