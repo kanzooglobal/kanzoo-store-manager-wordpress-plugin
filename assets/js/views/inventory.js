@@ -22,7 +22,7 @@
  * its stock itself, and then its own line holds the number.
  */
 
-import { el, replaceChildren } from '../core/dom.js';
+import { el, icon, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
 import {
 	alert,
@@ -33,12 +33,15 @@ import {
 	failureCard,
 	hiddenLabel,
 	input,
+	pageHeader,
 	pagination,
 	searchInput,
 	select,
 	setBusy,
+	setFilterCount,
 	skeleton,
 	thumbnail,
+	toolbar,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
 
@@ -66,6 +69,13 @@ window.addEventListener( 'beforeunload', ( event ) => {
  * size one after another.
  */
 const BATCH_LIMIT = 100;
+
+/**
+ * The lines the last save stored, so each can say so when the list is drawn
+ * again: a number that changed is confirmed where the person is looking, not
+ * only in a toast in the corner.
+ */
+let justSaved = new Set();
 
 /**
  * Screen state, kept in module scope so returning from a product comes back to
@@ -104,7 +114,7 @@ export default {
 		const options = await api.get( 'inventory/options', {}, { signal } );
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
-		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
+		let bar = buildToolbar( context, options, ( next ) => refresh( next ) );
 
 		/**
 		 * Lines edited but not yet saved, keyed by the id of the thing counted.
@@ -151,7 +161,14 @@ export default {
 
 			return leave;
 		} );
-		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region, savebar.element );
+		const page = el(
+			'div',
+			{ class: 'kzsm-page' },
+			pageHeader( { title: strings.inventoryTitle, subtitle: strings.inventorySubtitle } ),
+			bar,
+			region,
+			savebar.element
+		);
 
 		// The newest request wins, as on the products list and for the same
 		// reason: a slower earlier response must not overwrite a newer one.
@@ -184,8 +201,10 @@ export default {
 			if ( settings.rebuildToolbar ) {
 				const rebuilt = buildToolbar( context, options, ( next ) => refresh( next ) );
 
-				page.replaceChild( rebuilt, toolbar );
-				toolbar = rebuilt;
+				page.replaceChild( rebuilt, bar );
+				bar = rebuilt;
+			} else {
+				setFilterCount( bar, state.filter !== 'all' ? 1 : 0, strings );
 			}
 
 			if ( settings.discard ) {
@@ -273,63 +292,65 @@ export default {
 function buildToolbar( context, options, refresh ) {
 	const { strings } = context;
 
-	return el(
-		'div',
-		{ class: 'kzsm-toolbar' },
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__search' },
-			searchInput( {
-				id: 'kzsm-inventory-search',
-				label: strings.searchStock,
-				placeholder: strings.searchStockPlaceholder,
-				value: state.search,
-				onInput: ( value ) => {
-					if ( value === state.search ) {
-						return;
-					}
+	return toolbar( {
+		strings,
+		active: state.filter !== 'all' ? 1 : 0,
+		search: searchInput( {
+			id: 'kzsm-inventory-search',
+			label: strings.searchStock,
+			placeholder: strings.searchStockPlaceholder,
+			value: state.search,
+			onInput: ( value ) => {
+				if ( value === state.search ) {
+					return;
+				}
 
-					state.search = value;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		),
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__filters' },
-			hiddenLabel( strings.filterStock, 'kzsm-inventory-filter' ),
-			select( {
-				id: 'kzsm-inventory-filter',
-				value: state.filter,
-				choices: options.filters,
-				onChange: ( value ) => {
-					state.filter = value;
-					state.page = 1;
-					refresh();
-				},
-			} ),
-			hiddenLabel( strings.sortBy, 'kzsm-inventory-sort' ),
-			select( {
-				id: 'kzsm-inventory-sort',
-				value: `${ state.orderby }:${ state.order }`,
-				choices: [
-					{ value: 'title:asc', label: strings.sortByName },
-					{ value: 'stock:asc', label: strings.sortByStockLowest },
-					{ value: 'stock:desc', label: strings.sortByStockHighest },
-					{ value: 'modified:desc', label: strings.sortByUpdated },
-				],
-				onChange: ( value ) => {
-					const [ orderby, order ] = value.split( ':' );
+				state.search = value;
+				state.page = 1;
+				refresh();
+			},
+		} ),
+		filters: [
+			el(
+				'div',
+				{},
+				hiddenLabel( strings.filterStock, 'kzsm-inventory-filter' ),
+				select( {
+					id: 'kzsm-inventory-filter',
+					value: state.filter,
+					choices: options.filters,
+					onChange: ( value ) => {
+						state.filter = value;
+						state.page = 1;
+						refresh();
+					},
+				} )
+			),
+			el(
+				'div',
+				{},
+				hiddenLabel( strings.sortBy, 'kzsm-inventory-sort' ),
+				select( {
+					id: 'kzsm-inventory-sort',
+					value: `${ state.orderby }:${ state.order }`,
+					choices: [
+						{ value: 'title:asc', label: strings.sortByName },
+						{ value: 'stock:asc', label: strings.sortByStockLowest },
+						{ value: 'stock:desc', label: strings.sortByStockHighest },
+						{ value: 'modified:desc', label: strings.sortByUpdated },
+					],
+					onChange: ( value ) => {
+						const [ orderby, order ] = value.split( ':' );
 
-					state.orderby = orderby;
-					state.order = order;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		)
-	);
+						state.orderby = orderby;
+						state.order = order;
+						state.page = 1;
+						refresh();
+					},
+				} )
+			),
+		],
+	} );
 }
 
 /**
@@ -372,11 +393,15 @@ function buildRows( context, options, rows, refresh, pending, lines, savebar ) {
 		} );
 	}
 
-	return el(
-		'div',
-		{ class: 'kzsm-stack' },
-		rows.map( ( row ) => buildRow( context, options, row, refresh, pending, lines, savebar ) )
-	);
+	// One list in one surface: a stock take reads down a shelf, not across boxes.
+	return card( {
+		flush: true,
+		body: el(
+			'div',
+			{ class: 'kzsm-stock-list' },
+			rows.map( ( row ) => buildRow( context, options, row, refresh, pending, lines, savebar ) )
+		),
+	} );
 }
 
 /**
@@ -455,7 +480,7 @@ function buildRow( context, options, row, refresh, pending, lines, savebar ) {
 		)
 	);
 
-	return card( { body: el( 'div', {}, body, variations ) } );
+	return el( 'div', { class: 'kzsm-stock-group' }, body, variations );
 }
 
 /**
@@ -572,11 +597,40 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 	}
 
 	/**
-	 * Show the low-stock badge when the line is running low.
+	 * Mark the line that needs attention: sold out, on backorder or low.
 	 */
 	const drawBadge = () => {
-		replaceChildren( badgeSlot, draft.isLow ? badge( strings.statLowStock, 'warning', true ) : null );
+		let marker = null;
+
+		// A line chosen from a list already says where it stands; only a counted one needs the word.
+		if ( ! draft.managed ) {
+			replaceChildren( badgeSlot );
+
+			return;
+		}
+
+		if ( 'outofstock' === draft.status ) {
+			marker = badge( strings.outOfStock, 'danger', true );
+		} else if ( 'onbackorder' === draft.status ) {
+			marker = badge( draft.statusLabel || draft.status, 'warning', true );
+		} else if ( draft.isLow ) {
+			marker = badge( strings.statLowStock, 'warning', true );
+		}
+
+		replaceChildren( badgeSlot, marker );
 	};
+
+	/*
+	 * Saved a moment ago: said beside the number that changed, then gone.
+	 */
+	const savedNote = justSaved.has( record.id )
+		? el( 'span', { class: 'kzsm-stock__saved', role: 'status' }, icon( 'check', 'kzsm-icon--sm' ), strings.lineSaved )
+		: null;
+
+	if ( savedNote ) {
+		justSaved.delete( record.id );
+		window.setTimeout( () => savedNote.remove(), 3000 );
+	}
 
 	/**
 	 * Remember, or forget, what this line wants changed.
@@ -652,6 +706,7 @@ function stockControls( context, options, record, pending, lines, savebar, owner
 	return el(
 		'div',
 		{ class: 'kzsm-stock__controls' },
+		savedNote,
 		badgeSlot,
 		draft.managed
 			? el(
@@ -706,7 +761,7 @@ function buildSaveBar( context, pending, lines, refresh ) {
 
 	const discard = button( {
 		label: strings.discardChanges,
-		variant: 'secondary',
+		variant: 'ghost',
 		onClick: () => {
 			replaceChildren( problems );
 			refresh( { discard: true } );
@@ -854,7 +909,9 @@ function buildSaveBar( context, pending, lines, refresh ) {
 
 			if ( ! stopped && failed.length === 0 ) {
 				toasts.success( savedText );
+				justSaved = new Set( saved );
 				await refresh();
+				justSaved = new Set();
 
 				return;
 			}

@@ -150,16 +150,21 @@ export class Shell {
 	 * (Products / Classic Linen Shirt), and is the section alone on the section's
 	 * own page. The page's heading is its own `h1`, drawn by the screen.
 	 *
-	 * @param {string} title Page title.
+	 * @param {string} title   Page title.
+	 * @param {Object} options `section: false` for a page that is its own section.
 	 */
-	setTitle( title ) {
+	setTitle( title, options = {} ) {
 		const text = title || this.defaultTitle;
+
+		if ( options.section !== undefined ) {
+			this.showSection = options.section;
+		}
 
 		if ( this.titleNode ) {
 			this.titleNode.textContent = text;
 		}
 
-		const section = this.section && this.section.label !== text ? this.section : null;
+		const section = this.showSection !== false && this.section && this.section.label !== text ? this.section : null;
 
 		if ( this.crumbSection && this.crumbLink ) {
 			this.crumbSection.hidden = ! section;

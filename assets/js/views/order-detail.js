@@ -12,7 +12,7 @@
  * the customer an email.
  */
 
-import { el, icon, replaceChildren } from '../core/dom.js';
+import { el, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
 import { placeInQueue } from '../core/queue.js';
 import { ApiError } from '../core/api.js';
@@ -23,13 +23,15 @@ import {
 	card,
 	checkbox,
 	field,
-	section,
+	pageHeader,
 	select,
 	setBusy,
 	table,
 	textarea,
 	thumbnail,
+	updatePageHeader,
 } from '../ui/components.js';
+import { orderStatusBadge } from '../ui/status.js';
 import { confirmDialog } from '../ui/modal.js';
 
 /**
@@ -99,6 +101,7 @@ export default {
 		const adopt = ( fresh ) => {
 			order = fresh;
 			shell.setTitle( sprintf( strings.orderNumber, order.number ) );
+			updatePageHeader( header, { status: orderStatusBadge( order.status, order.statusLabel ) } );
 			drawStatus();
 			drawNotes();
 		};
@@ -172,6 +175,7 @@ export default {
 			replaceChildren(
 				statusSlot,
 				card( {
+					title: strings.orderStatusTitle,
 					body: el(
 						'div',
 						{ class: 'kzsm-fieldset' },
@@ -305,6 +309,7 @@ export default {
 			replaceChildren(
 				notesSlot,
 				card( {
+					title: strings.orderNotesTitle,
 					body: el(
 						'div',
 						{ class: 'kzsm-fieldset' },
@@ -343,35 +348,46 @@ export default {
 			);
 		};
 
+		/*
+		 * The header answers what this order is at a glance: its number, where
+		 * it stands, when it came in and how it was paid. The run being worked
+		 * through and printing sit beside it.
+		 */
+		const header = pageHeader( {
+			back: { label: strings.backToOrders, href: router.href( '/orders' ), path: '/orders' },
+			title: sprintf( strings.orderNumber, order.number ),
+			status: orderStatusBadge( order.status, order.statusLabel ),
+			subtitle: [
+				sprintf( strings.placedOn, formatter.dateTime( order.createdAt ) ),
+				order.paymentMethod || strings.noPaymentMethod,
+			].join( ' · ' ),
+			actions: [ queueNav( context, order ), printButton( context ) ],
+		} );
+
 		drawStatus();
 		drawNotes();
-
-		const backlink = el(
-			'a',
-			{ class: 'kzsm-backlink', href: router.href( '/orders' ), dataset: { path: '/orders' } },
-			icon( 'chevron-left', 'kzsm-icon--sm' ),
-			strings.backToOrders
-		);
 
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
-			el( 'div', { class: 'kzsm-orderbar' }, backlink, queueNav( context, order ), printButton( context ) ),
+			header,
 			noticeSlot,
 			el(
 				'div',
-				{ class: 'kzsm-columns' },
+				{ class: 'kzsm-editor' },
 				el(
 					'div',
 					{ class: 'kzsm-editor__main' },
-					section( { title: strings.whatWasBought, body: itemsCard( context, order ) } ),
-					section( { title: strings.orderNotesTitle, body: notesSlot } )
+					itemsCard( context, order ),
+					notesSlot
 				),
 				el(
 					'div',
 					{ class: 'kzsm-editor__side' },
-					section( { title: strings.orderStatusTitle, body: statusSlot } ),
-					section( { title: strings.customerTitle, body: customerCard( context, order ) } )
+					statusSlot,
+					customerCard( context, order ),
+					paymentCard( context, order ),
+					addressCard( context, order )
 				)
 			)
 		);
@@ -462,7 +478,7 @@ function printButton( context ) {
 		label: strings.printOrder,
 		variant: 'secondary',
 		size: 'sm',
-		iconName: 'copy',
+		iconName: 'printer',
 		onClick: () => window.print(),
 	} );
 }
@@ -478,41 +494,49 @@ function itemsCard( context, order ) {
 	].filter( ( [ , value ] ) => value !== 0 );
 
 	return card( {
+		title: strings.whatWasBought,
 		flush: true,
 		body: el(
 			'div',
 			{},
 			table( {
 				caption: strings.whatWasBought,
+				cards: true,
+				cardIndent: 'calc(40px + var(--kzsm-space-3))',
 				columns: [
 					{
 						key: 'name',
 						label: strings.columnProduct,
 						wide: true,
+						priority: 'primary',
 						render: ( item ) =>
 							el(
 								'div',
-								{ class: 'kzsm-stock__product' },
+								{ class: 'kzsm-media-cell' },
 								thumbnail( item.image ? item.image.url : '', item.image ? item.image.alt : '' ),
 								el(
 									'div',
-									{},
-									el( 'p', { class: 'kzsm-table__primary' }, item.name ),
-									item.sku ? el( 'p', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ item.sku }` ) : null
+									{ class: 'kzsm-media-cell__text' },
+									el( 'span', { class: 'kzsm-table__primary' }, item.name ),
+									item.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ item.sku }` ) : null
 								)
 							),
 					},
 					{
 						key: 'quantity',
 						label: strings.columnQuantity,
+						numeric: true,
 						nowrap: true,
-						render: ( item ) => el( 'span', { class: 'kzsm-table__numeric' }, String( item.quantity ) ),
+						cardLabel: true,
+						render: ( item ) => String( item.quantity ),
 					},
 					{
 						key: 'total',
 						label: strings.columnTotal,
+						numeric: true,
 						nowrap: true,
-						render: ( item ) => el( 'span', { class: 'kzsm-table__numeric' }, formatter.money( item.total ) ),
+						priority: 'end',
+						render: ( item ) => formatter.money( item.total ),
 					},
 				],
 				rows: order.items,
@@ -543,7 +567,21 @@ function itemsCard( context, order ) {
 }
 
 /**
- * Who the order is for and where it is going.
+ * A labelled value in a side card, or nothing when there is no value.
+ *
+ * @param {string} label Label.
+ * @param {string} value Value, kept as written (an address keeps its lines).
+ *
+ * @return {Node|null} Block.
+ */
+function detail( label, value ) {
+	return value
+		? el( 'div', { class: 'kzsm-detail' }, el( 'span', { class: 'kzsm-detail__label' }, label ), el( 'p', { class: 'kzsm-address' }, value ) )
+		: null;
+}
+
+/**
+ * Who placed the order and how to reach them.
  *
  * @param {Object} context View context.
  * @param {Object} order   Order record.
@@ -551,28 +589,62 @@ function itemsCard( context, order ) {
  * @return {Node} Card.
  */
 function customerCard( context, order ) {
-	const { strings, formatter } = context;
-
-	const block = ( label, value ) =>
-		value
-			? el( 'div', { class: 'kzsm-field' }, el( 'span', { class: 'kzsm-label' }, label ), el( 'p', { class: 'kzsm-address' }, value ) )
-			: null;
+	const { strings } = context;
 
 	return card( {
+		title: strings.customerTitle,
 		body: el(
 			'div',
-			{ class: 'kzsm-fieldset' },
-			el(
-				'p',
-				{ class: 'kzsm-help' },
-				`${ formatter.dateTime( order.createdAt ) } · ${ order.paymentMethod || strings.noPaymentMethod }`
-			),
-			order.isPaid ? badge( strings.paid, 'success', true ) : badge( strings.awaitingPayment, 'warning', true ),
-			block( strings.billingAddress, order.billing.formatted ),
-			block( strings.shippingAddress, order.shipping.formatted ),
-			block( strings.emailAddress, order.email ),
-			block( strings.phone, order.phone ),
-			order.customerNote ? block( strings.customerNote, order.customerNote ) : null
+			{ class: 'kzsm-details' },
+			order.customer ? el( 'p', { class: 'kzsm-table__primary' }, order.customer ) : null,
+			detail( strings.emailAddress, order.email ),
+			detail( strings.phone, order.phone ),
+			order.customerNote ? detail( strings.customerNote, order.customerNote ) : null
+		),
+	} );
+}
+
+/**
+ * How the order was paid for. The portal takes no payments and changes none:
+ * this only says what WooCommerce recorded.
+ *
+ * @param {Object} context View context.
+ * @param {Object} order   Order record.
+ *
+ * @return {Node} Card.
+ */
+function paymentCard( context, order ) {
+	const { strings } = context;
+
+	return card( {
+		title: strings.paymentTitle,
+		actions: order.isPaid ? badge( strings.paid, 'success', true ) : badge( strings.awaitingPayment, 'warning', true ),
+		body: el( 'p', { class: 'kzsm-address' }, order.paymentMethod || strings.noPaymentMethod ),
+	} );
+}
+
+/**
+ * Where the order is going, and who is billed.
+ *
+ * @param {Object} context View context.
+ * @param {Object} order   Order record.
+ *
+ * @return {Node|null} Card, or nothing when neither address was given.
+ */
+function addressCard( context, order ) {
+	const { strings } = context;
+
+	if ( ! order.shipping.formatted && ! order.billing.formatted ) {
+		return null;
+	}
+
+	return card( {
+		title: strings.addressesTitle,
+		body: el(
+			'div',
+			{ class: 'kzsm-details' },
+			detail( strings.shippingAddress, order.shipping.formatted ),
+			detail( strings.billingAddress, order.billing.formatted )
 		),
 	} );
 }

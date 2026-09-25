@@ -14,24 +14,28 @@
  * stop working, so the editor refuses instead.
  */
 
-import { el, icon, replaceChildren } from '../core/dom.js';
+import { el, replaceChildren } from '../core/dom.js';
 import { sprintf } from '../core/format.js';
 import { ApiError } from '../core/api.js';
 import {
 	alert,
+	badge,
 	button,
 	card,
 	checkbox,
 	chip,
+	disclosure,
 	field,
 	input,
 	inputGroup,
-	section,
+	pageHeader,
+	reveal,
 	select,
 	setBusy,
 	setFieldError,
 	textarea,
 	toggle,
+	updatePageHeader,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
 import { getCatalogOptions } from '../core/catalog.js';
@@ -82,6 +86,22 @@ function same( a, b ) {
 	return String( a ?? '' ) === String( b ?? '' );
 }
 
+/**
+ * A code nobody has to think up: eight characters, with none of the letters
+ * and digits a customer reading it off a card could mistake for another
+ * (no 0 and O, no 1, I and L).
+ *
+ * @return {string} Code.
+ */
+function generatedCode() {
+	const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+	const values = new Uint32Array( 8 );
+
+	window.crypto.getRandomValues( values );
+
+	return Array.from( values, ( value ) => alphabet[ value % alphabet.length ] ).join( '' );
+}
+
 export default {
 	/**
 	 * The page title.
@@ -130,10 +150,42 @@ export default {
 			draft[ key ] = Array.isArray( baseline[ key ] ) ? baseline[ key ].slice() : baseline[ key ];
 		} );
 
+		/**
+		 * Whether the code still works, in the words the list uses.
+		 *
+		 * @param {Object} record Coupon record.
+		 *
+		 * @return {Node} Badge.
+		 */
+		function couponState( record ) {
+			if ( record.isExpired ) {
+				return badge( strings.pastItsDate, '', true );
+			}
+
+			if ( record.isUsedUp ) {
+				return badge( strings.usedUp, '', true );
+			}
+
+			return badge( strings.stillRunning, 'success', false, { quiet: true } );
+		}
+
+		/**
+		 * The line under the code: its kind, and how often it has been used.
+		 *
+		 * @param {Object} record Coupon record.
+		 *
+		 * @return {string} Line.
+		 */
+		function metaLine( record ) {
+			return [ record.typeLabel, sprintf( strings.timesUsedSoFar, record.usageCount ) ].filter( Boolean ).join( ' · ' );
+		}
+
 		const controls = {};
 		const busy = { saving: false };
 		const conflictSlot = el( 'div' );
-		const stateNode = el( 'span', {} );
+		const stateDot = el( 'span', { class: 'kzsm-dot kzsm-dot--saved' } );
+		const stateText = el( 'span', {} );
+		const stateNode = el( 'span', { class: 'kzsm-savebar__state', role: 'status' }, stateDot, stateText );
 
 		if ( ! isNew ) {
 			shell.setTitle( baseline.code );
@@ -142,10 +194,35 @@ export default {
 		/**
 		 * Reflect the form's state in the save bar.
 		 */
-		const refreshState = () => {
-			const dirty = EDITABLE.some( ( key ) => ! same( draft[ key ], baseline[ key ] ) );
+		const isDirty = () => EDITABLE.some( ( key ) => ! same( draft[ key ], baseline[ key ] ) );
 
-			stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
+		const refreshState = () => {
+			if ( busy.saving ) {
+				return;
+			}
+
+			const dirty = isDirty();
+
+			// A coupon that does not exist yet has nothing saved to speak of.
+			if ( isNew && ! dirty ) {
+				stateDot.className = 'kzsm-dot';
+				stateText.textContent = strings.notSavedYet;
+
+				return;
+			}
+
+			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
+			stateText.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
+		};
+
+		/**
+		 * Say that a save is running, or that it failed.
+		 *
+		 * @param {string} which `saving` or `failed`.
+		 */
+		const showSaveState = ( which ) => {
+			stateDot.className = `kzsm-dot kzsm-dot--${ 'saving' === which ? 'saving' : 'error' }`;
+			stateText.textContent = 'saving' === which ? strings.savingState : strings.saveFailedState;
 		};
 
 		/**
@@ -171,6 +248,28 @@ export default {
 			const control = input( { id: `kzsm-${ key }`, value: draft[ key ] ?? '', ...attrs } );
 
 			control.addEventListener( 'input', () => change( key, control.value ) );
+			controls[ key ] = control;
+
+			return control;
+		};
+
+		/*
+		 * A usage limit of zero means there is none. Shown as 0 it read as
+		 * "can be used 0 times", so it is shown empty with "No limit" in its
+		 * place, and emptying the box puts the zero back rather than counting
+		 * as a change.
+		 */
+		const bindLimit = ( key ) => {
+			const control = input( {
+				id: `kzsm-${ key }`,
+				value: Number( draft[ key ] ) > 0 ? draft[ key ] : '',
+				type: 'number',
+				min: '0',
+				step: '1',
+				placeholder: strings.noLimit,
+			} );
+
+			control.addEventListener( 'input', () => change( key, '' === control.value ? 0 : control.value ) );
 			controls[ key ] = control;
 
 			return control;
@@ -241,13 +340,29 @@ export default {
 		controls.emailRestrictions = emailBox;
 
 		const basicsCard = card( {
+			title: strings.couponBasics,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
 				field( {
 					id: 'kzsm-code',
 					label: strings.couponCode,
-					control: codeControl,
+					control: isNew
+						? el(
+							'div',
+							{ class: 'kzsm-input-row' },
+							codeControl,
+							button( {
+								label: strings.generateCode,
+								variant: 'secondary',
+								onClick: () => {
+									codeControl.value = generatedCode();
+									change( 'code', codeControl.value );
+									codeControl.focus();
+								},
+							} )
+						)
+						: codeControl,
 					help: strings.couponCodeHelp,
 				} ),
 				field( {
@@ -265,8 +380,12 @@ export default {
 					optional: true,
 					optionalLabel: strings.optionalLabel,
 				} ),
-				field( { id: 'kzsm-discountType', label: strings.discountKind, control: typeControl } ),
-				amountField,
+				el(
+					'div',
+					{ class: 'kzsm-field-pair' },
+					field( { id: 'kzsm-discountType', label: strings.discountKind, control: typeControl } ),
+					amountField
+				),
 				field( {
 					id: 'kzsm-expiresOn',
 					label: strings.couponExpires,
@@ -340,7 +459,23 @@ export default {
 				onChange: ( picked ) => change( key, picked ),
 			} );
 
+		/*
+		 * How many of the rarer restrictions are in force, so the folded
+		 * section says so while it is closed. A discount narrowed to three
+		 * products must never look like one that applies to everything.
+		 */
+		const advancedInUse = [
+			draft.individualUse,
+			draft.excludeSaleItems,
+			( draft.emailRestrictions || [] ).length,
+			( draft.products || [] ).length,
+			( draft.excludedProducts || [] ).length,
+			( draft.categories || [] ).length,
+			( draft.excludedCategories || [] ).length,
+		].filter( Boolean ).length;
+
 		const restrictionsCard = card( {
+			title: strings.whenItApplies,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
@@ -360,78 +495,89 @@ export default {
 						optionalLabel: strings.optionalLabel,
 					} )
 				),
-				checkbox( {
-					id: 'kzsm-individualUse',
-					label: strings.individualUse,
-					description: strings.individualUseHelp,
-					checked: Boolean( draft.individualUse ),
-					onChange: ( on ) => change( 'individualUse', on ),
-				} ),
-				checkbox( {
-					id: 'kzsm-excludeSaleItems',
-					label: strings.excludeSaleItems,
-					description: strings.excludeSaleItemsHelp,
-					checked: Boolean( draft.excludeSaleItems ),
-					onChange: ( on ) => change( 'excludeSaleItems', on ),
-				} ),
-				field( {
-					id: 'kzsm-emailRestrictions',
-					label: strings.onlyTheseCustomers,
-					control: emailBox,
-					help: strings.onlyTheseCustomersHelp,
-					optional: true,
-					optionalLabel: strings.optionalLabel,
-				} ),
+				disclosure( {
+					id: 'kzsm-more-restrictions',
+					title: strings.moreRestrictions,
+					summary: advancedInUse > 0 ? sprintf( strings.restrictionsInUse, String( advancedInUse ) ) : strings.moreRestrictionsHelp,
+					open: advancedInUse > 0,
+					body: el(
+						'div',
+						{ class: 'kzsm-fieldset' },
+						checkbox( {
+							id: 'kzsm-individualUse',
+							label: strings.individualUse,
+							description: strings.individualUseHelp,
+							checked: Boolean( draft.individualUse ),
+							onChange: ( on ) => change( 'individualUse', on ),
+						} ),
+						checkbox( {
+							id: 'kzsm-excludeSaleItems',
+							label: strings.excludeSaleItems,
+							description: strings.excludeSaleItemsHelp,
+							checked: Boolean( draft.excludeSaleItems ),
+							onChange: ( on ) => change( 'excludeSaleItems', on ),
+						} ),
+						field( {
+							id: 'kzsm-emailRestrictions',
+							label: strings.onlyTheseCustomers,
+							control: emailBox,
+							help: strings.onlyTheseCustomersHelp,
+							optional: true,
+							optionalLabel: strings.optionalLabel,
+						} ),
 
-				/*
-				 * These four were stored and read back untouched because there
-				 * was no way to show them, which meant a discount limited to a
-				 * few products could only be finished in wp-admin. They are the
-				 * same four fields the writer has always accepted.
-				 */
-				field( {
-					id: 'kzsm-products-search',
-					label: strings.onlyTheseProducts,
-					control: productsPicker( 'products', 'productNames' ),
-					help: strings.onlyTheseProductsHelp,
-					optional: true,
-					optionalLabel: strings.optionalLabel,
-				} ),
-				field( {
-					id: 'kzsm-excludedProducts-search',
-					label: strings.notTheseProducts,
-					control: productsPicker( 'excludedProducts', 'excludedProductNames' ),
-					help: strings.notTheseProductsHelp,
-					optional: true,
-					optionalLabel: strings.optionalLabel,
-				} ),
-				field( {
-					id: 'kzsm-categories-choose',
-					label: strings.onlyTheseCategories,
-					control: categoriesPicker( 'categories' ),
-					help: strings.onlyTheseCategoriesHelp,
-					optional: true,
-					optionalLabel: strings.optionalLabel,
-				} ),
-				field( {
-					id: 'kzsm-excludedCategories-choose',
-					label: strings.notTheseCategories,
-					control: categoriesPicker( 'excludedCategories' ),
-					help: strings.notTheseCategoriesHelp,
-					optional: true,
-					optionalLabel: strings.optionalLabel,
+						/*
+						 * These four were stored and read back untouched because there
+						 * was no way to show them, which meant a discount limited to a
+						 * few products could only be finished in wp-admin. They are the
+						 * same four fields the writer has always accepted.
+						 */
+						field( {
+							id: 'kzsm-products-search',
+							label: strings.onlyTheseProducts,
+							control: productsPicker( 'products', 'productNames' ),
+							help: strings.onlyTheseProductsHelp,
+							optional: true,
+							optionalLabel: strings.optionalLabel,
+						} ),
+						field( {
+							id: 'kzsm-excludedProducts-search',
+							label: strings.notTheseProducts,
+							control: productsPicker( 'excludedProducts', 'excludedProductNames' ),
+							help: strings.notTheseProductsHelp,
+							optional: true,
+							optionalLabel: strings.optionalLabel,
+						} ),
+						field( {
+							id: 'kzsm-categories-choose',
+							label: strings.onlyTheseCategories,
+							control: categoriesPicker( 'categories' ),
+							help: strings.onlyTheseCategoriesHelp,
+							optional: true,
+							optionalLabel: strings.optionalLabel,
+						} ),
+						field( {
+							id: 'kzsm-excludedCategories-choose',
+							label: strings.notTheseCategories,
+							control: categoriesPicker( 'excludedCategories' ),
+							help: strings.notTheseCategoriesHelp,
+							optional: true,
+							optionalLabel: strings.optionalLabel,
+						} )
+					),
 				} )
 			),
 		} );
 
 		const limitsCard = card( {
+			title: strings.howOftenItWorks,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
 				field( {
 					id: 'kzsm-usageLimit',
 					label: strings.usageLimit,
-					control: bind( 'usageLimit', { type: 'number', min: '0', step: '1' } ),
+					control: bindLimit( 'usageLimit' ),
 					help: strings.usageLimitHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,
@@ -439,7 +585,7 @@ export default {
 				field( {
 					id: 'kzsm-usageLimitPerUser',
 					label: strings.usageLimitPerUser,
-					control: bind( 'usageLimitPerUser', { type: 'number', min: '0', step: '1' } ),
+					control: bindLimit( 'usageLimitPerUser' ),
 					help: strings.usageLimitPerUserHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,
@@ -451,14 +597,7 @@ export default {
 					help: strings.limitToItemsHelp,
 					optional: true,
 					optionalLabel: strings.optionalLabel,
-				} ),
-				isNew
-					? null
-					: el(
-						'p',
-						{ class: 'kzsm-help' },
-						sprintf( strings.timesUsedSoFar, baseline.usageCount )
-					)
+				} )
 			),
 		} );
 
@@ -480,7 +619,10 @@ export default {
 
 			busy.saving = true;
 			setBusy( saveButton, true );
+			showSaveState( 'saving' );
 			clearErrors();
+
+			let failed = false;
 
 			try {
 				let saved;
@@ -527,7 +669,7 @@ export default {
 				emailBox.value = ( saved.emailRestrictions || [] ).join( '\n' );
 
 				shell.setTitle( saved.code );
-				refreshState();
+				updatePageHeader( header, { title: saved.code, status: couponState( saved ), subtitle: metaLine( saved ) } );
 				toasts.success( strings.couponSaved );
 			} catch ( error ) {
 				/*
@@ -544,6 +686,8 @@ export default {
 
 					return;
 				}
+
+				failed = true;
 
 				if ( error instanceof ApiError && error.status === 409 ) {
 					replaceChildren(
@@ -562,6 +706,8 @@ export default {
 						const node = control && control.isConnected ? control.closest( '.kzsm-field' ) : null;
 
 						if ( node ) {
+							// A field folded away with the rarer restrictions is opened to show its error.
+							reveal( node );
 							setFieldError( node, error.fields[ key ] );
 
 							if ( ! focused ) {
@@ -585,6 +731,12 @@ export default {
 			} finally {
 				busy.saving = false;
 				setBusy( saveButton, false );
+
+				if ( failed ) {
+					showSaveState( 'failed' );
+				} else {
+					refreshState();
+				}
 			}
 		};
 
@@ -622,7 +774,7 @@ export default {
 		const form = el(
 			'form',
 			{
-				class: 'kzsm-columns',
+				class: 'kzsm-editor',
 				onSubmit: ( event ) => {
 					event.preventDefault();
 					save();
@@ -634,10 +786,10 @@ export default {
 				conflictSlot,
 				baseline.isExpired ? alert( { tone: 'warning', title: strings.pastItsDate, text: strings.expiredCouponHelp } ) : null,
 				baseline.isUsedUp ? alert( { tone: 'warning', title: strings.usedUp, text: strings.usedUpCouponHelp } ) : null,
-				section( { title: strings.couponBasics, body: basicsCard } ),
-				section( { title: strings.whenItApplies, body: restrictionsCard } )
+				basicsCard,
+				restrictionsCard
 			),
-			el( 'div', { class: 'kzsm-editor__side' }, section( { title: strings.howOftenItWorks, body: limitsCard } ) )
+			el( 'div', { class: 'kzsm-editor__side' }, limitsCard )
 		);
 
 		refreshState();
@@ -647,18 +799,32 @@ export default {
 			{ class: 'kzsm-savebar' },
 			stateNode,
 			! isNew && baseline.capabilities.canDelete
-				? button( { label: strings.moveToTrash, variant: 'ghost', iconName: 'trash', onClick: () => trash() } )
+				? button( { label: strings.moveToTrash, variant: 'danger-quiet', iconName: 'trash', onClick: () => trash() } )
 				: null,
 			saveButton
 		);
 
-		const backlink = el(
-			'a',
-			{ class: 'kzsm-backlink', href: router.href( '/coupons' ), dataset: { path: '/coupons' } },
-			icon( 'chevron-left', 'kzsm-icon--sm' ),
-			strings.backToCoupons
-		);
+		router.setGuard( async () => {
+			if ( ! isDirty() ) {
+				return true;
+			}
 
-		return el( 'div', { class: 'kzsm-page' }, backlink, form, savebar );
+			return confirmDialog( {
+				title: strings.leaveWithoutSavingTitle,
+				text: strings.leaveWithoutSavingText,
+				confirmLabel: strings.leaveWithoutSaving,
+				cancelLabel: strings.keepEditing,
+				destructive: true,
+			} );
+		} );
+
+		const header = pageHeader( {
+			back: { label: strings.backToCoupons, href: router.href( '/coupons' ), path: '/coupons' },
+			title: isNew ? strings.addCouponTitle : baseline.code,
+			status: isNew ? null : couponState( baseline ),
+			subtitle: isNew ? strings.addCouponSubtitle : metaLine( baseline ),
+		} );
+
+		return el( 'div', { class: 'kzsm-page' }, header, form, savebar );
 	},
 };

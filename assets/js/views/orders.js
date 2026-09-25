@@ -15,19 +15,22 @@ import { sprintf } from '../core/format.js';
 import { rememberQueue } from '../core/queue.js';
 import {
 	alert,
-	badge,
 	button,
 	card,
 	emptyState,
 	failureCard,
 	hiddenLabel,
 	input,
+	pageHeader,
 	pagination,
 	searchInput,
 	select,
+	setFilterCount,
 	skeleton,
 	table,
+	toolbar,
 } from '../ui/components.js';
+import { orderStatusBadge } from '../ui/status.js';
 
 /**
  * Screen state, kept so returning from an order comes back to the same place.
@@ -57,29 +60,6 @@ function statusLabelFor( options, status ) {
 	return found ? found.label : status;
 }
 
-/**
- * The tone a status should be shown in.
- *
- * @param {string} status Order status.
- *
- * @return {string} Badge tone.
- */
-function statusTone( status ) {
-	if ( status === 'completed' ) {
-		return 'success';
-	}
-
-	if ( status === 'processing' || status === 'on-hold' ) {
-		return 'warning';
-	}
-
-	if ( status === 'cancelled' || status === 'failed' ) {
-		return 'danger';
-	}
-
-	return '';
-}
-
 export default {
 	/**
 	 * The page title.
@@ -104,8 +84,14 @@ export default {
 		const options = await api.get( 'orders/options', {}, { signal } );
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
-		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
-		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region );
+		let bar = buildToolbar( context, options, ( next ) => refresh( next ) );
+		const page = el(
+			'div',
+			{ class: 'kzsm-page' },
+			pageHeader( { title: strings.ordersTitle, subtitle: strings.ordersSubtitle } ),
+			bar,
+			region
+		);
 
 		// The newest request wins, as everywhere else that filters a list.
 		let current = null;
@@ -136,8 +122,10 @@ export default {
 			if ( settings.rebuildToolbar ) {
 				const rebuilt = buildToolbar( context, options, ( next ) => refresh( next ) );
 
-				page.replaceChild( rebuilt, toolbar );
-				toolbar = rebuilt;
+				page.replaceChild( rebuilt, bar );
+				bar = rebuilt;
+			} else {
+				setFilterCount( bar, activeFilters(), strings );
 			}
 
 			region.setAttribute( 'aria-busy', 'true' );
@@ -256,49 +244,56 @@ function buildToolbar( context, options, refresh ) {
 			refresh();
 		} );
 
-		return el( 'div', {}, hiddenLabel( label, control.id ), control );
+		return el( 'div', { class: 'kzsm-toolbar__date' }, hiddenLabel( label, control.id ), control );
 	};
 
-	return el(
-		'div',
-		{ class: 'kzsm-toolbar' },
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__search' },
-			searchInput( {
-				id: 'kzsm-orders-search',
-				label: strings.searchOrders,
-				placeholder: strings.searchOrdersPlaceholder,
-				value: state.search,
-				onInput: ( value ) => {
-					if ( value === state.search ) {
-						return;
-					}
+	return toolbar( {
+		strings,
+		active: activeFilters(),
+		search: searchInput( {
+			id: 'kzsm-orders-search',
+			label: strings.searchOrders,
+			placeholder: strings.searchOrdersPlaceholder,
+			value: state.search,
+			onInput: ( value ) => {
+				if ( value === state.search ) {
+					return;
+				}
 
-					state.search = value;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		),
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__filters' },
-			hiddenLabel( strings.filterStatus, 'kzsm-orders-status' ),
-			select( {
-				id: 'kzsm-orders-status',
-				value: state.status,
-				choices: [ { value: '', label: strings.allStatuses } ].concat( options.statuses ),
-				onChange: ( value ) => {
-					state.status = value;
-					state.page = 1;
-					refresh();
-				},
-			} ),
+				state.search = value;
+				state.page = 1;
+				refresh();
+			},
+		} ),
+		filters: [
+			el(
+				'div',
+				{},
+				hiddenLabel( strings.filterStatus, 'kzsm-orders-status' ),
+				select( {
+					id: 'kzsm-orders-status',
+					value: state.status,
+					choices: [ { value: '', label: strings.allStatuses } ].concat( options.statuses ),
+					onChange: ( value ) => {
+						state.status = value;
+						state.page = 1;
+						refresh();
+					},
+				} )
+			),
 			dateField( 'from', strings.ordersFrom ),
-			dateField( 'to', strings.ordersTo )
-		)
-	);
+			dateField( 'to', strings.ordersTo ),
+		],
+	} );
+}
+
+/**
+ * How many filters are narrowing the list, search aside.
+ *
+ * @return {number} Filters in use.
+ */
+function activeFilters() {
+	return [ state.status, state.from, state.to ].filter( Boolean ).length;
 }
 
 /**
@@ -342,7 +337,7 @@ function buildResults( context, rows, paging, refresh ) {
 
 	const count = el(
 		'p',
-		{ class: 'kzsm-toolbar__count', role: 'status' },
+		{ class: paging.total > paging.perPage ? 'kzsm-sr-only' : 'kzsm-toolbar__count', role: 'status' },
 		sprintf( strings.showingRange, ( paging.page - 1 ) * paging.perPage + 1, Math.min( paging.total, paging.page * paging.perPage ), paging.total )
 	);
 
@@ -350,78 +345,86 @@ function buildResults( context, rows, paging, refresh ) {
 		'div',
 		{ class: 'kzsm-stack' },
 		count,
-		table( {
-			caption: strings.ordersTitle,
-			columns: [
-				{
-					key: 'number',
-					label: strings.columnOrder,
-					nowrap: true,
-					render: ( row ) =>
-						el(
-							'a',
-							{
-								class: 'kzsm-table__primary',
-								href: router.href( `/orders/${ row.id }` ),
-								dataset: { path: `/orders/${ row.id }` },
-							},
-							`#${ row.number }`
-						),
-				},
-				{
-					key: 'customer',
-					label: strings.columnCustomer,
-					wide: true,
-					render: ( row ) =>
-						el(
-							'div',
-							{},
-							el( 'p', { class: 'kzsm-table__primary' }, row.customer ),
-							el( 'p', { class: 'kzsm-table__meta' }, 1 === Number( row.itemCount ) ? strings.itemCountOne : sprintf( strings.itemCount, row.itemCount ) )
-						),
-				},
-				{
-					key: 'createdAt',
-					label: strings.columnDate,
-					nowrap: true,
-					hideBelow: 'md',
-					render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, formatter.dateTime( row.createdAt ) ),
-				},
-				{
-					key: 'total',
-					label: strings.columnTotal,
-					nowrap: true,
-					render: ( row ) => el( 'span', { class: 'kzsm-table__numeric' }, formatter.money( row.total ) ),
-				},
-				{
-					key: 'status',
-					label: strings.columnStatus,
-					nowrap: true,
-					render: ( row ) => badge( row.statusLabel, statusTone( row.status ), true ),
-				},
+		card( {
+			flush: true,
+			body: table( {
+				caption: strings.ordersTitle,
+				cards: true,
+				rowOpens: true,
+				columns: [
+					{
+						key: 'number',
+						label: strings.columnOrder,
+						nowrap: true,
+						priority: 'primary',
+						render: ( row ) =>
+							el(
+								'div',
+								{},
+								el(
+									'a',
+									{
+										class: 'kzsm-table__primary',
+										href: router.href( `/orders/${ row.id }` ),
+										dataset: { path: `/orders/${ row.id }` },
+									},
+									`#${ row.number }`
+								),
+								el( 'span', { class: 'kzsm-table__meta' }, formatter.dateTime( row.createdAt ) )
+							),
+					},
+					{
+						key: 'customer',
+						label: strings.columnCustomer,
+						wide: true,
+						render: ( row ) =>
+							el(
+								'div',
+								{},
+								el( 'span', { class: 'kzsm-orders__customer' }, row.customer ),
+								el( 'span', { class: 'kzsm-table__meta' }, 1 === Number( row.itemCount ) ? strings.itemCountOne : sprintf( strings.itemCount, row.itemCount ) )
+							),
+					},
+					{
+						key: 'status',
+						label: strings.columnStatus,
+						nowrap: true,
+						render: ( row ) => orderStatusBadge( row.status, row.statusLabel ),
+					},
+					{
+						key: 'total',
+						label: strings.columnTotal,
+						numeric: true,
+						nowrap: true,
+						priority: 'end',
+						render: ( row ) => formatter.money( row.total ),
+					},
 
-				/*
-				 * Orders were the one list with nothing in the row that looked
-				 * like a way in. Products and coupons both end in an actions
-				 * menu; this ends in the one action an order has.
-				 */
-				{
-					key: 'actions',
-					label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
-					nowrap: true,
-					render: ( row ) =>
-						button( {
-							label: strings.openOrder,
-							ariaLabel: sprintf( strings.openOrderNumber, row.number ),
-							variant: 'secondary',
-							size: 'sm',
-							href: router.href( `/orders/${ row.id }` ),
-							path: `/orders/${ row.id }`,
-						} ),
-				},
-			],
-			rows,
-			rowOpens: true,
+					/*
+					 * Orders were the one list with nothing in the row that
+					 * looked like a way in. Products and coupons both end in an
+					 * actions menu; this ends in the one action an order has.
+					 * On a phone the whole card is the way in.
+					 */
+					{
+						key: 'actions',
+						label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
+						nowrap: true,
+						hideInCards: true,
+						className: 'kzsm-table__actions',
+						render: ( row ) =>
+							button( {
+								label: strings.openOrder,
+								ariaLabel: sprintf( strings.openOrderNumber, row.number ),
+								variant: 'ghost',
+								size: 'sm',
+								href: router.href( `/orders/${ row.id }` ),
+								path: `/orders/${ row.id }`,
+							} ),
+					},
+				],
+				rows,
+			} ),
 		} )
 	);
 }

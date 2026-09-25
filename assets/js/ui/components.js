@@ -344,15 +344,18 @@ function openRow( event, tr ) {
  * remains the real target: it is what a keyboard reaches, what a screen reader
  * announces, and what a middle click opens in a new tab.
  *
+ * `compact` suits a short list of figures read down a column, such as how a
+ * total is worked out, where full-height rows only spread the sum apart.
+ *
  * @param {Object} options `columns` ([{key, label, labelText, numeric, nowrap,
  *                         hideBelow, priority, cardLabel, hideInCards, render}]),
- *                         `rows`, `caption`, `rowOpens`, `cards`, `cardIndent`,
- *                         `rowClass`.
+ *                         `rows`, `caption`, `rowOpens`, `cards`, `compact`,
+ *                         `cardIndent`, `rowClass`.
  *
  * @return {HTMLElement} Scrollable table.
  */
 export function table( options = {} ) {
-	const { columns = [], rows = [], caption, rowOpens = false, cards = false, cardIndent = '', rowClass } = options;
+	const { columns = [], rows = [], caption, rowOpens = false, cards = false, compact = false, cardIndent = '', rowClass } = options;
 
 	/*
 	 * The label a card shows. A header that is a sort button carries its text in
@@ -437,7 +440,7 @@ export function table( options = {} ) {
 		el(
 			'table',
 			{
-				class: `kzsm-table${ cards ? ' kzsm-table--cards' : '' }`,
+				class: [ 'kzsm-table', cards ? 'kzsm-table--cards' : '', compact ? 'kzsm-table--compact' : '' ].filter( Boolean ).join( ' ' ),
 				role: 'table',
 				...( cardIndent ? { style: { '--kzsm-card-indent': cardIndent } } : {} ),
 			},
@@ -470,18 +473,21 @@ export function thumbnail( src, alt = '' ) {
  * Copy should say what the person can do next, in their words, never
  * "No results found".
  *
- * @param {Object} options `iconName`, `title`, `text`, `action`, `compact`.
+ * When the empty state is the whole page, `level` makes its title the page's
+ * heading, so the page still has one.
+ *
+ * @param {Object} options `iconName`, `title`, `text`, `action`, `compact`, `level`.
  *
  * @return {HTMLElement} Empty state.
  */
 export function emptyState( options = {} ) {
-	const { iconName = 'inbox', title, text, action, compact = false } = options;
+	const { iconName = 'inbox', title, text, action, compact = false, level = 'p' } = options;
 
 	return el(
 		'div',
 		{ class: `kzsm-empty${ compact ? ' kzsm-empty--compact' : '' }` },
 		el( 'div', { class: 'kzsm-empty__icon' }, icon( iconName, 'kzsm-icon--lg' ) ),
-		title ? el( 'p', { class: 'kzsm-empty__title' }, title ) : null,
+		title ? el( level, { class: 'kzsm-empty__title' }, title ) : null,
 		text ? el( 'p', { class: 'kzsm-empty__text' }, text ) : null,
 		action || null
 	);
@@ -1168,6 +1174,66 @@ export function setFilterCount( bar, active, strings ) {
 				el( 'span', { class: 'kzsm-sr-only' }, sprintf( strings.filtersInUse, String( active ) ) )
 			)
 		);
+	}
+}
+
+/**
+ * A section of a form that folds away: advanced settings that most people
+ * never need, kept one press from view rather than one scroll from it.
+ *
+ * `summary` says what is inside while it is closed, such as how many of the
+ * settings are in use, so a restriction that applies is never out of sight
+ * without a trace.
+ *
+ * @param {Object} options `id`, `title`, `summary`, `open`, `body`.
+ *
+ * @return {HTMLElement} Disclosure.
+ */
+export function disclosure( options = {} ) {
+	const { id, title, summary = '', open = false, body } = options;
+	const panelId = `${ id }-panel`;
+	const summaryNode = el( 'span', { class: 'kzsm-disclosure__summary' }, summary );
+
+	const trigger = el(
+		'button',
+		{ type: 'button', class: 'kzsm-disclosure__trigger', id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': panelId },
+		el( 'span', { class: 'kzsm-disclosure__heading' }, el( 'span', {}, title ), summaryNode ),
+		icon( 'chevron-down', 'kzsm-icon--sm' )
+	);
+
+	const panel = el( 'div', { class: 'kzsm-disclosure__panel', id: panelId, hidden: ! open }, body );
+
+	trigger.addEventListener( 'click', () => {
+		const next = panel.hidden;
+
+		panel.hidden = ! next;
+		trigger.setAttribute( 'aria-expanded', next ? 'true' : 'false' );
+	} );
+
+	return el( 'div', { class: 'kzsm-disclosure' }, trigger, panel );
+}
+
+/**
+ * Open every folded section a field sits in, so an error on it can be seen and
+ * focused rather than reported against something hidden.
+ *
+ * @param {Element} node A field or control.
+ */
+export function reveal( node ) {
+	let panel = node ? node.closest( '.kzsm-disclosure__panel' ) : null;
+
+	while ( panel ) {
+		if ( panel.hidden ) {
+			const trigger = panel.parentNode.querySelector( '.kzsm-disclosure__trigger' );
+
+			panel.hidden = false;
+
+			if ( trigger ) {
+				trigger.setAttribute( 'aria-expanded', 'true' );
+			}
+		}
+
+		panel = panel.parentNode.closest( '.kzsm-disclosure__panel' );
 	}
 }
 

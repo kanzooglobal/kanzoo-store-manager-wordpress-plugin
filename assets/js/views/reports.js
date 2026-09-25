@@ -23,7 +23,7 @@ import {
 	failureCard,
 	field,
 	input,
-	section,
+	pageHeader,
 	segmented,
 	skeleton,
 	stat,
@@ -53,23 +53,6 @@ export default {
 	},
 
 	/**
-	 * The top bar action.
-	 *
-	 * @param {Object} context View context.
-	 *
-	 * @return {Node} Action.
-	 */
-	actions( context ) {
-		return button( {
-			label: context.strings.refresh,
-			variant: 'secondary',
-			size: 'sm',
-			iconName: 'refresh',
-			onClick: () => context.reload(),
-		} );
-	},
-
-	/**
 	 * Build the page.
 	 *
 	 * @param {Object} context View context.
@@ -81,7 +64,23 @@ export default {
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
 		let controls = buildControls( context, () => refresh(), () => refresh( { rebuild: true } ) );
-		const page = el( 'div', { class: 'kzsm-page' }, controls, region );
+		const page = el(
+			'div',
+			{ class: 'kzsm-page' },
+			pageHeader( {
+				title: strings.reportsTitle,
+				subtitle: strings.reportsSubtitle,
+				actions: button( {
+					label: strings.refresh,
+					variant: 'ghost',
+					iconName: 'refresh',
+					collapse: true,
+					onClick: () => context.reload(),
+				} ),
+			} ),
+			controls,
+			region
+		);
 
 		let current = null;
 
@@ -501,21 +500,19 @@ function buildChart( context, report ) {
 		value: point.netRevenue,
 	} ) );
 
-	return section( {
+	return card( {
 		title: strings.salesOverTime,
-		body: card( {
-			body: barChart( {
-				points,
-				strings,
-				caption: strings.salesOverTime,
-				formatValue: ( value ) => formatter.money( value ),
-				columns: [
-					{ key: 'full', label: strings.columnPeriod, nowrap: true },
-					{ key: 'netRevenue', label: strings.columnSales, numeric: true, nowrap: true, render: ( row ) => formatter.money( row.netRevenue ) },
-					{ key: 'orders', label: strings.columnOrders, numeric: true, nowrap: true, hideBelow: 'sm', render: ( row ) => formatter.number( row.orders ) },
-					{ key: 'itemsSold', label: strings.columnItems, numeric: true, nowrap: true, hideBelow: 'sm', render: ( row ) => formatter.number( row.itemsSold ) },
-				],
-			} ),
+		body: barChart( {
+			points,
+			strings,
+			caption: strings.salesOverTime,
+			formatValue: ( value ) => formatter.money( value ),
+			columns: [
+				{ key: 'full', label: strings.columnPeriod, nowrap: true },
+				{ key: 'netRevenue', label: strings.columnSales, numeric: true, nowrap: true, render: ( row ) => formatter.money( row.netRevenue ) },
+				{ key: 'orders', label: strings.columnOrders, numeric: true, nowrap: true, hideBelow: 'sm', render: ( row ) => formatter.number( row.orders ) },
+				{ key: 'itemsSold', label: strings.columnItems, numeric: true, nowrap: true, hideBelow: 'sm', render: ( row ) => formatter.number( row.itemsSold ) },
+			],
 		} ),
 	} );
 }
@@ -599,28 +596,28 @@ function buildBreakdown( context, report ) {
 	const signed = ( row ) => ( row.sign === '-' ? -row.value : row.value );
 	const total = ( row ) => row.sign === '=';
 
-	return section( {
+	return card( {
 		title: strings.howThisIsWorkedOut,
-		body: card( {
-			flush: true,
-			body: table( {
-				caption: strings.howThisIsWorkedOut,
-				columns: [
-					{
-						key: 'key',
-						label: strings.columnFigure,
-						render: ( row ) => el( 'span', { class: total( row ) ? 'kzsm-table__primary' : '' }, labels[ row.key ] || row.key ),
-					},
-					{
-						key: 'value',
-						label: strings.columnAmount,
-						numeric: true,
-						nowrap: true,
-						render: ( row ) => el( 'span', { class: total( row ) ? 'kzsm-table__primary' : '' }, formatter.money( signed( row ) ) ),
-					},
-				],
-				rows: lines,
-			} ),
+		flush: true,
+		body: table( {
+			caption: strings.howThisIsWorkedOut,
+			compact: true,
+			rowClass: ( row ) => ( total( row ) ? 'kzsm-table__row--total' : '' ),
+			columns: [
+				{
+					key: 'key',
+					label: strings.columnFigure,
+					render: ( row ) => labels[ row.key ] || row.key,
+				},
+				{
+					key: 'value',
+					label: strings.columnAmount,
+					numeric: true,
+					nowrap: true,
+					render: ( row ) => formatter.money( signed( row ) ),
+				},
+			],
+			rows: lines,
 		} ),
 	} );
 }
@@ -700,9 +697,10 @@ function buildProducts( context, report ) {
 
 	show( report.topProducts || [] );
 
-	return section( {
+	return card( {
 		title: strings.bestSellers,
-		action: ranking,
+		actions: ranking,
+		flush: true,
 		body: region,
 	} );
 }
@@ -719,20 +717,24 @@ function buildProductsTable( context, rows ) {
 	const { strings, formatter, bootstrap, router } = context;
 	const productsAvailable = ( bootstrap.navigation || [] ).some( ( item ) => item.path === '/products' );
 
-	const body =
-		rows.length === 0
+	return rows.length === 0
 			? emptyState( {
 				iconName: 'products',
 				title: strings.noSalesTitle,
 				text: strings.noSalesText,
+				compact: true,
 			} )
 			: table( {
 				caption: strings.bestSellers,
+				cards: true,
+				rowOpens: productsAvailable,
+				cardIndent: 'calc(40px + var(--kzsm-space-3))',
 				columns: [
 					{
 						key: 'name',
 						label: strings.columnProduct,
 						wide: true,
+						priority: 'primary',
 						render: ( row ) =>
 							el(
 								'div',
@@ -740,15 +742,15 @@ function buildProductsTable( context, rows ) {
 								thumbnail( row.image ? row.image.url : '', row.image ? row.image.alt : '' ),
 								el(
 									'div',
-									{},
+									{ class: 'kzsm-media-cell__text' },
 									productsAvailable && row.canEdit
 										? el(
 											'a',
-											{ href: router.href( `/products/${ row.id }` ), dataset: { path: `/products/${ row.id }` } },
+											{ class: 'kzsm-table__primary', href: router.href( `/products/${ row.id }` ), dataset: { path: `/products/${ row.id }` } },
 											row.name
 										)
 										: el( 'span', { class: 'kzsm-table__primary' }, row.name ),
-									row.sku ? el( 'span', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ row.sku }` ) : null
+									row.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ row.sku }` ) : null
 								)
 							),
 					},
@@ -757,6 +759,7 @@ function buildProductsTable( context, rows ) {
 						label: strings.columnItems,
 						numeric: true,
 						nowrap: true,
+						cardLabel: true,
 						render: ( row ) => formatter.number( row.itemsSold ),
 					},
 					{
@@ -765,6 +768,7 @@ function buildProductsTable( context, rows ) {
 						numeric: true,
 						nowrap: true,
 						hideBelow: 'sm',
+						cardLabel: true,
 						render: ( row ) => formatter.number( row.orders ),
 					},
 					{
@@ -772,11 +776,10 @@ function buildProductsTable( context, rows ) {
 						label: strings.columnSales,
 						numeric: true,
 						nowrap: true,
+						priority: 'end',
 						render: ( row ) => formatter.money( row.netRevenue ),
 					},
 				],
 				rows,
 			} );
-
-	return card( { body, flush: rows.length > 0 } );
 }

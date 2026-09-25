@@ -121,7 +121,6 @@ final class Strings {
 			'allTypes'                    => __( 'All types', 'kanzoo-store-manager' ),
 			'allCategories'               => __( 'All categories', 'kanzoo-store-manager' ),
 			'allStock'                    => __( 'Any stock level', 'kanzoo-store-manager' ),
-			'columnImage'                 => __( 'Image', 'kanzoo-store-manager' ),
 			'columnType'                  => __( 'Type', 'kanzoo-store-manager' ),
 			'columnPrice'                 => __( 'Price', 'kanzoo-store-manager' ),
 			'columnUpdated'               => __( 'Last updated', 'kanzoo-store-manager' ),
@@ -301,8 +300,6 @@ final class Strings {
 			'manageOptionSets'            => __( 'Edit option sets', 'kanzoo-store-manager' ),
 			'saveOptionSets'              => __( 'Save option sets', 'kanzoo-store-manager' ),
 			'optionSetsSaved'             => __( 'Option sets saved.', 'kanzoo-store-manager' ),
-			'optionsLinkHelp'             => __( 'Option sets describe the choices this product comes in, such as size or colour.', 'kanzoo-store-manager' ),
-			'optionsLinkVariableHelp'     => __( 'This product comes in several variations. Option sets decide what they can be, and each variation has its own price and stock.', 'kanzoo-store-manager' ),
 			'optionSetsSimpleHelp'        => __( 'These appear on the product page as extra details. To sell separate versions with their own prices, change this product’s type to one with options.', 'kanzoo-store-manager' ),
 			'optionSetsVariableHelp'      => __( 'Mark a set as used for variations, then create the variations that go on sale.', 'kanzoo-store-manager' ),
 			'noOptionSetsTitle'           => __( 'No option sets yet', 'kanzoo-store-manager' ),
@@ -333,7 +330,6 @@ final class Strings {
 
 			// Variations.
 			'variationsTitle'             => __( 'Variations', 'kanzoo-store-manager' ),
-			'manageVariations'            => __( 'Edit variations', 'kanzoo-store-manager' ),
 			/* translators: 1: how many variations this product has, 2: the most it may have. */
 			'variationCount'              => __( '%1$s of %2$s variations', 'kanzoo-store-manager' ),
 			'noVariationsTitle'           => __( 'No variations yet', 'kanzoo-store-manager' ),
@@ -366,6 +362,8 @@ final class Strings {
 
 			// Stock.
 			'inventoryTitle'              => __( 'Inventory', 'kanzoo-store-manager' ),
+			'inventorySubtitle'           => __( 'Correct stock counts and see what is running low. Changes are saved together.', 'kanzoo-store-manager' ),
+			'lineSaved'                   => __( 'Saved', 'kanzoo-store-manager' ),
 			'searchStock'                 => __( 'Search stock', 'kanzoo-store-manager' ),
 			'searchStockPlaceholder'      => __( 'Search by name or code', 'kanzoo-store-manager' ),
 			'sortBy'                      => __( 'Sort by', 'kanzoo-store-manager' ),
@@ -402,9 +400,11 @@ final class Strings {
 
 			// Orders.
 			'ordersTitle'                 => __( 'Orders', 'kanzoo-store-manager' ),
+			'ordersSubtitle'              => __( 'Find, check and fulfil the orders your customers place.', 'kanzoo-store-manager' ),
 
 			// Customers: who has bought, how often, and what they ordered.
 			'customersTitle'              => __( 'Customers', 'kanzoo-store-manager' ),
+			'customersSubtitle'           => __( 'Who buys from you, how often, and what they have spent.', 'kanzoo-store-manager' ),
 			'searchCustomers'             => __( 'Search customers', 'kanzoo-store-manager' ),
 			'searchCustomersPlaceholder'  => __( 'Search by name or email', 'kanzoo-store-manager' ),
 			'columnPlace'                 => __( 'Where', 'kanzoo-store-manager' ),
@@ -415,7 +415,7 @@ final class Strings {
 			'sortByOrdersMost'            => __( 'Ordered most often', 'kanzoo-store-manager' ),
 			'sortByLastOrder'             => __( 'Ordered most recently', 'kanzoo-store-manager' ),
 			'customerGuest'               => __( 'Guest', 'kanzoo-store-manager' ),
-			'customerViewOrders'          => __( 'Orders', 'kanzoo-store-manager' ),
+			'customerViewOrders'          => __( 'Order history', 'kanzoo-store-manager' ),
 			'customerNoOrders'            => __( 'No orders to show for this customer yet.', 'kanzoo-store-manager' ),
 			'noCustomersTitle'            => __( 'No customers yet', 'kanzoo-store-manager' ),
 			'noCustomersText'             => __( 'Once your shop takes its first order, whoever placed it appears here.', 'kanzoo-store-manager' ),
@@ -450,13 +450,17 @@ final class Strings {
 			/* translators: %s: how many items are on the order. */
 			'itemCount'                   => __( '%s items', 'kanzoo-store-manager' ),
 			'columnQuantity'              => __( 'Quantity', 'kanzoo-store-manager' ),
-			'whatWasBought'               => __( 'What was bought', 'kanzoo-store-manager' ),
+			'whatWasBought'               => __( 'Items', 'kanzoo-store-manager' ),
 			'subtotal'                    => __( 'Items', 'kanzoo-store-manager' ),
 			'discount'                    => __( 'Discount', 'kanzoo-store-manager' ),
 			'shipping'                    => __( 'Delivery', 'kanzoo-store-manager' ),
 			'tax'                         => __( 'Tax', 'kanzoo-store-manager' ),
 			'refunded'                    => __( 'Refunded', 'kanzoo-store-manager' ),
 			'customerTitle'               => __( 'Customer', 'kanzoo-store-manager' ),
+			'paymentTitle'                => __( 'Payment', 'kanzoo-store-manager' ),
+			'addressesTitle'              => __( 'Addresses', 'kanzoo-store-manager' ),
+			/* translators: %s: date and time the order was placed. */
+			'placedOn'                    => __( 'Placed %s', 'kanzoo-store-manager' ),
 			'billingAddress'              => __( 'Billing address', 'kanzoo-store-manager' ),
 			'shippingAddress'             => __( 'Delivery address', 'kanzoo-store-manager' ),
 			'phone'                       => __( 'Phone', 'kanzoo-store-manager' ),
@@ -470,7 +474,7 @@ final class Strings {
 			 * a status change moves stock and emails the customer, and finding
 			 * that out afterwards is finding out too late.
 			 */
-			'orderStatusTitle'            => __( 'Where this order is', 'kanzoo-store-manager' ),
+			'orderStatusTitle'            => __( 'Status', 'kanzoo-store-manager' ),
 			/* translators: %s: the order's current status. */
 			'currentStatusIs'             => __( 'This order is currently %s.', 'kanzoo-store-manager' ),
 			'changeStatusTo'              => __( 'Move it to', 'kanzoo-store-manager' ),
@@ -499,6 +503,7 @@ final class Strings {
 
 			// Coupons.
 			'couponsTitle'                => __( 'Coupons', 'kanzoo-store-manager' ),
+			'couponsSubtitle'             => __( 'Discount codes customers type at checkout.', 'kanzoo-store-manager' ),
 			'addCoupon'                   => __( 'Add coupon', 'kanzoo-store-manager' ),
 			'addCouponTitle'              => __( 'Add coupon', 'kanzoo-store-manager' ),
 			'editCouponTitle'             => __( 'Edit coupon', 'kanzoo-store-manager' ),
@@ -535,9 +540,15 @@ final class Strings {
 			'couponConflictTitle'         => __( 'Someone else changed this coupon', 'kanzoo-store-manager' ),
 
 			// The coupon editor.
-			'couponBasics'                => __( 'The coupon', 'kanzoo-store-manager' ),
-			'whenItApplies'               => __( 'When it applies', 'kanzoo-store-manager' ),
-			'howOftenItWorks'             => __( 'How often it can be used', 'kanzoo-store-manager' ),
+			'couponBasics'                => __( 'Coupon details', 'kanzoo-store-manager' ),
+			'generateCode'                => __( 'Generate', 'kanzoo-store-manager' ),
+			'moreRestrictions'            => __( 'More restrictions', 'kanzoo-store-manager' ),
+			'moreRestrictionsHelp'        => __( 'Products, categories, customers and other offers', 'kanzoo-store-manager' ),
+			/* translators: %s: how many of these restrictions are set. */
+			'restrictionsInUse'           => __( '%s in use', 'kanzoo-store-manager' ),
+			'addCouponSubtitle'           => __( 'Create a code customers type at checkout.', 'kanzoo-store-manager' ),
+			'whenItApplies'               => __( 'Restrictions', 'kanzoo-store-manager' ),
+			'howOftenItWorks'             => __( 'Usage limits', 'kanzoo-store-manager' ),
 			'couponCodeHelp'              => __( 'What customers type at checkout. It is stored in lower case, but customers can type it any way they like.', 'kanzoo-store-manager' ),
 			'couponDescription'           => __( 'Note for your team', 'kanzoo-store-manager' ),
 			'couponDescriptionHelp'       => __( 'Customers never see this. It is here so you remember what the coupon was for.', 'kanzoo-store-manager' ),
@@ -574,6 +585,7 @@ final class Strings {
 			'productNumber'               => __( 'Product %s', 'kanzoo-store-manager' ),
 			'usageLimit'                  => __( 'Times it can be used in total', 'kanzoo-store-manager' ),
 			'usageLimitHelp'              => __( 'Leave empty or zero for no limit.', 'kanzoo-store-manager' ),
+			'noLimit'                     => __( 'No limit', 'kanzoo-store-manager' ),
 			'usageLimitPerUser'           => __( 'Times one customer can use it', 'kanzoo-store-manager' ),
 			'usageLimitPerUserHelp'       => __( 'Leave empty or zero for no limit.', 'kanzoo-store-manager' ),
 			'limitToItems'                => __( 'Most items it applies to', 'kanzoo-store-manager' ),
@@ -645,6 +657,7 @@ final class Strings {
 			'update'                      => __( 'Save changes', 'kanzoo-store-manager' ),
 			'unsavedChanges'              => __( 'Unsaved changes', 'kanzoo-store-manager' ),
 			'allChangesSaved'             => __( 'All changes saved', 'kanzoo-store-manager' ),
+			'notSavedYet'                 => __( 'Not saved yet', 'kanzoo-store-manager' ),
 			'productCreated'              => __( 'Product added.', 'kanzoo-store-manager' ),
 			'productUpdated'              => __( 'Product saved.', 'kanzoo-store-manager' ),
 			'productDuplicated'           => __( 'Copy created. You are now editing the copy.', 'kanzoo-store-manager' ),
@@ -668,8 +681,6 @@ final class Strings {
 			'newVariableHelp'             => __( 'Save the basics first. Next you add the options this product comes in, such as size or colour, and create a variation for each combination with its own price and stock. It stays a draft until you publish it.', 'kanzoo-store-manager' ),
 			'saveAndAddOptions'           => __( 'Save and add options', 'kanzoo-store-manager' ),
 			'variableProductCreated'      => __( 'Saved as a draft. Now add the options this product comes in.', 'kanzoo-store-manager' ),
-			/* translators: %s: number of variations. */
-			'variationCountText'          => __( 'Variations: %s', 'kanzoo-store-manager' ),
 			'noVariationsYetTitle'        => __( 'No variations yet', 'kanzoo-store-manager' ),
 			'noVariationsYetText'         => __( 'Customers cannot buy this product until it has at least one variation with a price. Add its options, then create its variations.', 'kanzoo-store-manager' ),
 			'nextCreateVariations'        => __( 'Next: create the variations', 'kanzoo-store-manager' ),
@@ -679,6 +690,7 @@ final class Strings {
 
 			// Reports.
 			'reportsTitle'                => __( 'Reports', 'kanzoo-store-manager' ),
+			'reportsSubtitle'             => __( 'How your store is trading, worked out from your orders.', 'kanzoo-store-manager' ),
 			'dateRange'                   => __( 'Date range', 'kanzoo-store-manager' ),
 			'rangeToday'                  => __( 'Today', 'kanzoo-store-manager' ),
 			'rangeYesterday'              => __( 'Yesterday', 'kanzoo-store-manager' ),

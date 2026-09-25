@@ -12,7 +12,7 @@ import {
 	card,
 	field,
 	input,
-	section,
+	pageHeader,
 	setBusy,
 	setFieldError,
 } from '../ui/components.js';
@@ -63,6 +63,12 @@ export default {
 		return strings.accountTitle;
 	},
 
+	/*
+	 * The breadcrumb would read "Account / Your account": the page is its own
+	 * section, so the trail is the page alone.
+	 */
+	crumbless: true,
+
 	/**
 	 * Build the page.
 	 *
@@ -74,17 +80,16 @@ export default {
 		const { api, strings, signal } = context;
 		const profile = await api.get( 'profile', {}, { signal } );
 
-		/*
-		 * No page heading here: the top bar already shows "Your account" as the
-		 * page's h1, and repeating it immediately below reads as a mistake. The
-		 * section headings carry the structure instead.
-		 */
 		return el(
 			'div',
 			{ class: 'kzsm-page kzsm-page--narrow' },
-			el( 'p', { class: 'kzsm-page__lede' }, strings.accountSubtitle ),
-			section( { title: strings.yourDetails, body: this.detailsCard( context, profile ) } ),
-			section( { title: strings.password, body: this.passwordCard( context ) } )
+			pageHeader( { title: strings.accountTitle, subtitle: strings.accountSubtitle } ),
+			el(
+				'div',
+				{ class: 'kzsm-stack' },
+				this.detailsCard( context, profile ),
+				this.passwordCard( context )
+			)
 		);
 	},
 
@@ -177,7 +182,7 @@ export default {
 			el( 'div', { class: 'kzsm-row' }, submit )
 		);
 
-		return card( { body: form } );
+		return card( { title: strings.yourDetails, body: form } );
 	},
 
 	/**
@@ -242,6 +247,6 @@ export default {
 			el( 'div', { class: 'kzsm-row' }, submit )
 		);
 
-		return card( { body: form } );
+		return card( { title: strings.password, body: form } );
 	},
 };

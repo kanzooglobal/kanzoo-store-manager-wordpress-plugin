@@ -258,7 +258,7 @@ class App {
 				return;
 			}
 
-			this.shell.setTitle( view.title ? view.title( this.strings, path ) : '' );
+			this.shell.setTitle( view.title ? view.title( this.strings, path ) : '', { section: ! view.crumbless } );
 
 			const content = await view.render( this.context( controller.signal, path ) );
 

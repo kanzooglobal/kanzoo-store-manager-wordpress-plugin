@@ -18,11 +18,14 @@ import {
 	failureCard,
 	hiddenLabel,
 	menuButton,
+	pageHeader,
 	pagination,
 	searchInput,
 	select,
+	setFilterCount,
 	skeleton,
 	table,
+	toolbar,
 } from '../ui/components.js';
 import { confirmDialog } from '../ui/modal.js';
 
@@ -48,27 +51,6 @@ export default {
 	},
 
 	/**
-	 * The top bar action.
-	 *
-	 * @param {Object} context View context.
-	 *
-	 * @return {Node|null} Action.
-	 */
-	actions( context ) {
-		if ( ! context.bootstrap.capabilities[ 'coupons.create' ] ) {
-			return null;
-		}
-
-		return button( {
-			label: context.strings.addCoupon,
-			variant: 'primary',
-			iconName: 'plus',
-			href: context.router.href( '/coupons/new' ),
-			path: '/coupons/new',
-		} );
-	},
-
-	/**
 	 * Build the page.
 	 *
 	 * @param {Object} context View context.
@@ -79,8 +61,26 @@ export default {
 		const { api, strings, signal } = context;
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
-		let toolbar = buildToolbar( context, ( next ) => refresh( next ) );
-		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region );
+		let bar = buildToolbar( context, ( next ) => refresh( next ) );
+		const page = el(
+			'div',
+			{ class: 'kzsm-page' },
+			pageHeader( {
+				title: strings.couponsTitle,
+				subtitle: strings.couponsSubtitle,
+				actions: context.bootstrap.capabilities[ 'coupons.create' ]
+					? button( {
+						label: strings.addCoupon,
+						variant: 'primary',
+						iconName: 'plus',
+						href: context.router.href( '/coupons/new' ),
+						path: '/coupons/new',
+					} )
+					: null,
+			} ),
+			bar,
+			region
+		);
 
 		let current = null;
 
@@ -110,8 +110,10 @@ export default {
 			if ( settings.rebuildToolbar ) {
 				const rebuilt = buildToolbar( context, ( next ) => refresh( next ) );
 
-				page.replaceChild( rebuilt, toolbar );
-				toolbar = rebuilt;
+				page.replaceChild( rebuilt, bar );
+				bar = rebuilt;
+			} else {
+				setFilterCount( bar, state.filter !== 'all' ? 1 : 0, strings );
 			}
 
 			region.setAttribute( 'aria-busy', 'true' );
@@ -189,67 +191,69 @@ export default {
 function buildToolbar( context, refresh ) {
 	const { strings } = context;
 
-	return el(
-		'div',
-		{ class: 'kzsm-toolbar' },
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__search' },
-			searchInput( {
-				id: 'kzsm-coupon-search',
-				label: strings.searchCoupons,
-				placeholder: strings.searchCouponsPlaceholder,
-				value: state.search,
-				onInput: ( value ) => {
-					if ( value === state.search ) {
-						return;
-					}
+	return toolbar( {
+		strings,
+		active: state.filter !== 'all' ? 1 : 0,
+		search: searchInput( {
+			id: 'kzsm-coupon-search',
+			label: strings.searchCoupons,
+			placeholder: strings.searchCouponsPlaceholder,
+			value: state.search,
+			onInput: ( value ) => {
+				if ( value === state.search ) {
+					return;
+				}
 
-					state.search = value;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		),
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__filters' },
-			hiddenLabel( strings.filterCoupons, 'kzsm-coupon-filter' ),
-			select( {
-				id: 'kzsm-coupon-filter',
-				value: state.filter,
-				choices: [
-					{ value: 'all', label: strings.allCoupons },
-					{ value: 'active', label: strings.stillRunning },
-					{ value: 'expired', label: strings.pastItsDate },
-				],
-				onChange: ( value ) => {
-					state.filter = value;
-					state.page = 1;
-					refresh();
-				},
-			} ),
-			hiddenLabel( strings.sortBy, 'kzsm-coupon-sort' ),
-			select( {
-				id: 'kzsm-coupon-sort',
-				value: `${ state.orderby }:${ state.order }`,
-				choices: [
-					{ value: 'date:desc', label: strings.sortByNewest },
-					{ value: 'code:asc', label: strings.sortByCode },
-					{ value: 'expires:asc', label: strings.sortByExpiringSoonest },
-					{ value: 'usage:desc', label: strings.sortByMostUsed },
-				],
-				onChange: ( value ) => {
-					const [ orderby, order ] = value.split( ':' );
+				state.search = value;
+				state.page = 1;
+				refresh();
+			},
+		} ),
+		filters: [
+			el(
+				'div',
+				{},
+				hiddenLabel( strings.filterCoupons, 'kzsm-coupon-filter' ),
+				select( {
+					id: 'kzsm-coupon-filter',
+					value: state.filter,
+					choices: [
+						{ value: 'all', label: strings.allCoupons },
+						{ value: 'active', label: strings.stillRunning },
+						{ value: 'expired', label: strings.pastItsDate },
+					],
+					onChange: ( value ) => {
+						state.filter = value;
+						state.page = 1;
+						refresh();
+					},
+				} )
+			),
+			el(
+				'div',
+				{},
+				hiddenLabel( strings.sortBy, 'kzsm-coupon-sort' ),
+				select( {
+					id: 'kzsm-coupon-sort',
+					value: `${ state.orderby }:${ state.order }`,
+					choices: [
+						{ value: 'date:desc', label: strings.sortByNewest },
+						{ value: 'code:asc', label: strings.sortByCode },
+						{ value: 'expires:asc', label: strings.sortByExpiringSoonest },
+						{ value: 'usage:desc', label: strings.sortByMostUsed },
+					],
+					onChange: ( value ) => {
+						const [ orderby, order ] = value.split( ':' );
 
-					state.orderby = orderby;
-					state.order = order;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		)
-	);
+						state.orderby = orderby;
+						state.order = order;
+						state.page = 1;
+						refresh();
+					},
+				} )
+			),
+		],
+	} );
 }
 
 /**
@@ -323,104 +327,113 @@ function buildResults( context, rows, refresh ) {
 		}
 	};
 
-	return table( {
-		caption: strings.couponsTitle,
-		columns: [
-			{
-				key: 'code',
-				label: strings.couponCode,
-				wide: true,
-				render: ( row ) =>
-					el(
-						'div',
-						{},
+	return card( {
+		flush: true,
+		body: table( {
+			caption: strings.couponsTitle,
+			cards: true,
+			rowOpens: true,
+			columns: [
+				{
+					key: 'code',
+					label: strings.couponCode,
+					wide: true,
+					priority: 'primary',
+					render: ( row ) =>
 						el(
-							'a',
-							{
-								class: 'kzsm-table__primary kzsm-code',
-								href: router.href( `/coupons/${ row.id }` ),
-								dataset: { path: `/coupons/${ row.id }` },
-							},
-							row.code
+							'div',
+							{},
+							el(
+								'a',
+								{
+									class: 'kzsm-table__primary kzsm-code',
+									href: router.href( `/coupons/${ row.id }` ),
+									dataset: { path: `/coupons/${ row.id }` },
+								},
+								row.code
+							),
+							el( 'span', { class: 'kzsm-table__meta' }, row.typeLabel )
 						),
-						el( 'p', { class: 'kzsm-table__meta' }, row.typeLabel )
-					),
-			},
-			{
-				key: 'amount',
-				label: strings.discount,
-				nowrap: true,
-				render: ( row ) =>
-					el(
-						'span',
-						{ class: 'kzsm-table__numeric' },
-						'percent' === row.discountType ? `${ row.amount }%` : formatter.money( Number( row.amount ) )
-					),
-			},
-			{
-				key: 'usageCount',
-				label: strings.timesUsed,
-				nowrap: true,
-				hideBelow: 'md',
-				render: ( row ) =>
-					el(
-						'span',
-						{ class: 'kzsm-table__meta' },
-						row.usageLimit > 0 ? `${ row.usageCount } / ${ row.usageLimit }` : String( row.usageCount )
-					),
-			},
-			{
-				key: 'expiresOn',
-				label: strings.expires,
-				nowrap: true,
-				hideBelow: 'lg',
-				render: ( row ) =>
-					el( 'span', { class: 'kzsm-table__meta' }, row.expiresOn ? formatter.date( row.expiresOn ) : strings.noExpiry ),
-			},
-			{
-				key: 'state',
-				label: strings.columnStatus,
-				nowrap: true,
-				render: ( row ) => {
-					// Two different reasons a code stops working, said apart.
-					if ( row.isExpired ) {
-						return badge( strings.pastItsDate, 'danger', true );
-					}
-
-					if ( row.isUsedUp ) {
-						return badge( strings.usedUp, 'warning', true );
-					}
-
-					return badge( strings.stillRunning, 'success', true );
 				},
-			},
-			{
-				key: 'actions',
-				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
-				nowrap: true,
-				render: ( row ) => {
-					const items = [
-						{
-							label: strings.edit,
-							iconName: 'edit',
-							href: router.href( `/coupons/${ row.id }` ),
-							path: `/coupons/${ row.id }`,
-						},
-					];
-
-					if ( row.capabilities.canDelete ) {
-						items.push( {
-							label: strings.moveToTrash,
-							iconName: 'trash',
-							danger: true,
-							onSelect: () => trash( row ),
-						} );
-					}
-
-					return menuButton( { label: sprintf( strings.actionsForCoupon, row.code ), items } );
+				{
+					key: 'amount',
+					label: strings.discount,
+					numeric: true,
+					nowrap: true,
+					priority: 'end',
+					render: ( row ) =>
+						'percent' === row.discountType ? `${ row.amount }%` : formatter.money( Number( row.amount ) ),
 				},
-			},
-		],
-		rows,
+				{
+					key: 'usageCount',
+					label: strings.timesUsed,
+					numeric: true,
+					nowrap: true,
+					hideBelow: 'md',
+					cardLabel: true,
+					className: 'kzsm-table__muted',
+					render: ( row ) => ( row.usageLimit > 0 ? `${ row.usageCount } / ${ row.usageLimit }` : String( row.usageCount ) ),
+				},
+				{
+					key: 'expiresOn',
+					label: strings.expires,
+					nowrap: true,
+					hideBelow: 'lg',
+					hideInCards: true,
+					className: 'kzsm-table__muted',
+					render: ( row ) => ( row.expiresOn ? formatter.date( row.expiresOn ) : strings.noExpiry ),
+				},
+				{
+					key: 'state',
+					label: strings.columnStatus,
+					nowrap: true,
+					render: ( row ) => {
+						/*
+						 * Two different reasons a code stops working, said apart.
+						 * Neither is an alarm: a coupon running out is how a
+						 * promotion ends.
+						 */
+						if ( row.isExpired ) {
+							return badge( strings.pastItsDate, '', true );
+						}
+
+						if ( row.isUsedUp ) {
+							return badge( strings.usedUp, '', true );
+						}
+
+						return badge( strings.stillRunning, 'success', false, { quiet: true } );
+					},
+				},
+				{
+					key: 'actions',
+					label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
+					nowrap: true,
+					priority: 'actions',
+					className: 'kzsm-table__actions',
+					render: ( row ) => {
+						const items = [
+							{
+								label: strings.edit,
+								iconName: 'edit',
+								href: router.href( `/coupons/${ row.id }` ),
+								path: `/coupons/${ row.id }`,
+							},
+						];
+
+						if ( row.capabilities.canDelete ) {
+							items.push( {
+								label: strings.moveToTrash,
+								iconName: 'trash',
+								danger: true,
+								onSelect: () => trash( row ),
+							} );
+						}
+
+						return menuButton( { label: sprintf( strings.actionsForCoupon, row.code ), items } );
+					},
+				},
+			],
+			rows,
+		} ),
 	} );
 }

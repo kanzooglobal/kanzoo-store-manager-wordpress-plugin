@@ -847,6 +847,15 @@
 		min-width: 0;
 	}
 
+	/*
+	 * A slot kept for a notice that has not happened, such as a save conflict,
+	 * would still take a gap and push its column below the one beside it.
+	 */
+	.kzsm-editor__main > div:empty,
+	.kzsm-editor__side > div:empty {
+		display: none;
+	}
+
 	/* The columns space themselves with gap, so section margins would double up. */
 	.kzsm-editor__main > .kzsm-section,
 	.kzsm-editor__side > .kzsm-section {
@@ -1784,6 +1793,19 @@
 		padding: var(--kzsm-space-3) var(--kzsm-space-4);
 		border-bottom: 1px solid var(--kzsm-border-subtle);
 		vertical-align: middle;
+	}
+
+	.kzsm-table--compact td {
+		height: 44px;
+		padding-top: var(--kzsm-space-2);
+		padding-bottom: var(--kzsm-space-2);
+	}
+
+	/* A subtotal or total closes the lines above it. */
+	.kzsm-table__row--total td {
+		font-weight: 600;
+		color: var(--kzsm-text);
+		border-top: 1px solid var(--kzsm-border);
 	}
 
 	/* The outer cells line up with the card's own padding. */
@@ -2961,10 +2983,23 @@
 		transform: rotate(180deg);
 	}
 
+	.kzsm-disclosure__heading {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
 	.kzsm-disclosure__summary {
 		font: var(--kzsm-type-body-sm);
-		color: var(--kzsm-text-subtle);
-		font-weight: 400;
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-disclosure__summary:empty {
+		display: none;
+	}
+
+	.kzsm-disclosure__trigger:focus-visible {
+		outline-offset: 2px;
 	}
 
 	.kzsm-disclosure__panel {
@@ -3195,6 +3230,16 @@
 
 		.kzsm-toolbar__count {
 			margin-left: auto;
+		}
+
+		/* A sort on its own line spans it, like the search above it. */
+		.kzsm-toolbar__trailing:has(> .kzsm-toolbar__sort) {
+			width: 100%;
+			margin-left: 0;
+		}
+
+		.kzsm-toolbar__sort {
+			flex: 1;
 		}
 
 		.kzsm-pagination {
@@ -3465,13 +3510,29 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--kzsm-space-4);
+		gap: var(--kzsm-space-2) var(--kzsm-space-4);
 		flex-wrap: wrap;
-		padding: var(--kzsm-space-3) 0;
+		min-height: 64px;
+		padding: var(--kzsm-space-3) var(--kzsm-space-5);
 	}
 
-	.kzsm-stock + .kzsm-stock {
+	.kzsm-stock + .kzsm-stock,
+	.kzsm-stock-group + .kzsm-stock-group {
 		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-stock-group {
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-stock__saved {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-1);
+		color: var(--kzsm-success);
+		font-size: var(--kzsm-text-sm);
+		font-weight: 500;
+		animation: kzsm-fade var(--kzsm-duration) var(--kzsm-ease);
 	}
 
 	.kzsm-stock__product {
@@ -3479,13 +3540,37 @@
 		align-items: center;
 		gap: var(--kzsm-space-3);
 		min-width: 0;
-		flex: 1 1 240px;
+		flex: 1 1 160px;
 	}
 
-	/* Variations are indented under the product whose stock they hold. */
+	/*
+	 * Variations sit under the product whose stock they hold, their names in
+	 * line with the product's name, so the parent is read before the child.
+	 */
 	.kzsm-stock--child {
-		padding-inline-start: var(--kzsm-space-6);
+		min-height: 56px;
+		margin-inline-start: calc(var(--kzsm-space-5) + 40px + var(--kzsm-space-3));
+		padding-inline: var(--kzsm-space-3) var(--kzsm-space-5);
 		border-inline-start: 2px solid var(--kzsm-border);
+	}
+
+	.kzsm-stock + .kzsm-stock--child {
+		border-top: 0;
+	}
+
+	.kzsm-stock--child + .kzsm-stock--child {
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	@media (max-width: 640px) {
+		.kzsm-stock {
+			padding-inline: var(--kzsm-space-4);
+		}
+
+		.kzsm-stock--child {
+			margin-inline-start: var(--kzsm-space-6);
+			padding-inline: var(--kzsm-space-3) var(--kzsm-space-4);
+		}
 	}
 
 	.kzsm-stock__controls {
@@ -3525,11 +3610,9 @@
 		margin-top: 0;
 	}
 
-	@media (max-width: 599px) {
-		.kzsm-stock__controls {
-			width: 100%;
-			justify-content: flex-end;
-		}
+	.kzsm-stock__controls {
+		margin-left: auto;
+		justify-content: flex-end;
 	}
 
 	/* ---- Orders -------------------------------------------------------- */
@@ -3636,7 +3719,15 @@
 	 * dates and totals were drawn and unreadable.
 	 */
 	.kzsm-customer-orders__holder {
-		margin-top: var(--kzsm-space-1);
+		margin-top: 2px;
+	}
+
+	/* Its chevron lines up with the name and email above it, not indented past them. */
+	.kzsm-customer-orders__holder > .kzsm-button {
+		min-height: 28px;
+		margin-left: calc(-1 * var(--kzsm-space-2));
+		padding: 0 var(--kzsm-space-2);
+		color: var(--kzsm-text-muted);
 	}
 
 	.kzsm-customer-orders {
@@ -4435,5 +4526,41 @@
 		.kzsm-variation__panel {
 			padding: var(--kzsm-space-4);
 		}
+	}
+}
+
+/* ==========================================================================
+   Details in a side card: a label over its value
+   ========================================================================== */
+
+@layer kzsm.components {
+	.kzsm-details {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+	}
+
+	.kzsm-detail__label {
+		display: block;
+		margin-bottom: var(--kzsm-space-1);
+		font: var(--kzsm-type-label);
+		color: var(--kzsm-text-muted);
+	}
+
+	.kzsm-detail .kzsm-address {
+		overflow-wrap: anywhere;
+	}
+}
+
+@layer kzsm.components {
+	/* A control with a button beside it, such as a coupon code and Generate. */
+	.kzsm-input-row {
+		display: flex;
+		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-input-row > .kzsm-input {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 }

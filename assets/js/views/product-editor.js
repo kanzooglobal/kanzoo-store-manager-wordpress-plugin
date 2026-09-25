@@ -293,6 +293,14 @@ export default {
 				return;
 			}
 
+			// A product that does not exist yet has nothing saved to speak of.
+			if ( isNew && ! dirty ) {
+				stateDot.className = 'kzsm-dot';
+				stateNode.textContent = strings.notSavedYet;
+
+				return;
+			}
+
 			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
 			stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
 		};
