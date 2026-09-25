@@ -16,10 +16,12 @@ import { sprintf } from '../core/format.js';
  * short labels a table repeats down a column: five buttons all called "Open"
  * are announced out of their row and are then all the same button.
  *
- * `collapse` lets a button with an icon drop its words on a phone.
+ * `collapse` lets a button with an icon drop its words on a phone, and
+ * `external` opens a link, such as the product on the storefront, in a new tab.
  *
  * @param {Object} options `label`, `ariaLabel`, `variant`, `size`, `iconName`,
- *                         `onClick`, `href`, `disabled`, `type`, `block`, `collapse`.
+ *                         `onClick`, `href`, `disabled`, `type`, `block`, `collapse`,
+ *                         `external`.
  *
  * @return {HTMLElement} Button or link styled as a button.
  */
@@ -37,6 +39,7 @@ export function button( options = {} ) {
 		type = 'button',
 		block = false,
 		collapse = false,
+		external = false,
 	} = options;
 
 	const className = [
@@ -60,6 +63,7 @@ export function button( options = {} ) {
 				...( ariaLabel ? { 'aria-label': ariaLabel } : {} ),
 				...( path !== undefined ? { dataset: { path } } : {} ),
 				...( disabled ? { 'aria-disabled': 'true' } : {} ),
+				...( external ? { target: '_blank', rel: 'noopener' } : {} ),
 			},
 			children
 		);
@@ -557,13 +561,16 @@ export function failureCard( options = {} ) {
 /**
  * A labelled form field with help text and error slot.
  *
+ * `hideLabel` keeps the label for assistive technology only, for a field whose
+ * card title already says what it is.
+ *
  * @param {Object} options `id`, `label`, `control`, `help`, `error`, `optional`,
- *                         `optionalLabel`.
+ *                         `optionalLabel`, `hideLabel`.
  *
  * @return {HTMLElement} Field.
  */
 export function field( options = {} ) {
-	const { id, label, control, help, error, optional = false, optionalLabel = '' } = options;
+	const { id, label, control, help, error, optional = false, optionalLabel = '', hideLabel = false } = options;
 	const helpId = help ? `${ id }-help` : null;
 	const errorId = `${ id }-error`;
 	const labelId = `${ id }-label`;
@@ -600,7 +607,7 @@ export function field( options = {} ) {
 		{ class: 'kzsm-field' },
 		el(
 			'label',
-			{ class: 'kzsm-label', id: labelId, for: id },
+			{ class: hideLabel ? 'kzsm-sr-only' : 'kzsm-label', id: labelId, for: id },
 			label,
 			optional && optionalLabel ? el( 'span', { class: 'kzsm-label__optional' }, optionalLabel ) : null
 		),
@@ -693,8 +700,9 @@ export function input( options = {} ) {
  * what you can do here (the actions, primary last). A detail screen passes
  * `back`, the list it belongs to.
  *
- * @param {Object} options `title`, `subtitle`, `status` (node), `actions`
- *                         (node or nodes), `back` ({label, href, path}).
+ * @param {Object} options `title`, `subtitle` (text, or a node the caller keeps
+ *                         to update), `status` (node), `actions` (node or
+ *                         nodes), `back` ({label, href, path}).
  *
  * @return {HTMLElement} Page header.
  */
@@ -725,7 +733,7 @@ export function pageHeader( options = {} ) {
 					el( 'h1', { class: 'kzsm-page__title', 'data-kzsm-heading': '' }, title ),
 					status || null
 				),
-				subtitle ? el( 'p', { class: 'kzsm-page__subtitle' }, subtitle ) : null
+				subtitle instanceof Node ? subtitle : subtitle ? el( 'p', { class: 'kzsm-page__subtitle' }, subtitle ) : null
 			),
 			actionNodes.length > 0 ? el( 'div', { class: 'kzsm-page-header__actions' }, actionNodes ) : null
 		)
@@ -1068,6 +1076,99 @@ export function inputGroup( addon, control ) {
 		el( 'span', { class: 'kzsm-input-group__addon', 'aria-hidden': 'true' }, addon ),
 		control
 	);
+}
+
+/**
+ * The filter bar above a list: search, then filters, then anything that acts on
+ * the list as a whole (such as export), at the far end.
+ *
+ * On a phone the filters fold behind one button, which says how many are in
+ * use, so the list starts near the top of the screen and a filter that is on is
+ * never invisibly on.
+ *
+ * @param {Object} options `search` (node), `filters` (nodes), `trailing`
+ *                         (nodes), `active` (filters in use), `strings`.
+ *
+ * @return {HTMLElement} Filter bar.
+ */
+export function toolbar( options = {} ) {
+	const { search, filters = [], trailing = [], active = 0, strings = {} } = options;
+	const shown = filters.filter( Boolean );
+	const filtersId = `kzsm-filters-${ ++toolbar.counter }`;
+	const box = shown.length > 0 ? el( 'div', { class: 'kzsm-toolbar__filters is-collapsible', id: filtersId }, shown ) : null;
+
+	const toggle = box
+		? el(
+			'button',
+			{
+				type: 'button',
+				class: 'kzsm-button kzsm-button--secondary kzsm-toolbar__toggle',
+				'aria-expanded': 'false',
+				'aria-controls': filtersId,
+				onClick: () => {
+					const open = ! box.classList.contains( 'is-open' );
+
+					box.classList.toggle( 'is-open', open );
+					toggle.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+				},
+			},
+			icon( 'filter', 'kzsm-icon--sm' ),
+			el( 'span', {}, strings.filters ),
+			active > 0
+				? el(
+					'span',
+					{ class: 'kzsm-toolbar__toggle-count' },
+					el( 'span', { 'aria-hidden': 'true' }, String( active ) ),
+					el( 'span', { class: 'kzsm-sr-only' }, sprintf( strings.filtersInUse, String( active ) ) )
+				)
+				: null
+		)
+		: null;
+
+	const ends = trailing.filter( Boolean );
+
+	return el(
+		'div',
+		{ class: 'kzsm-toolbar' },
+		search ? el( 'div', { class: 'kzsm-toolbar__search' }, search ) : null,
+		toggle,
+		box,
+		ends.length > 0 ? el( 'div', { class: 'kzsm-toolbar__trailing' }, ends ) : null
+	);
+}
+
+toolbar.counter = 0;
+
+/**
+ * Update how many filters a bar says are in use, after one changed.
+ *
+ * @param {HTMLElement} bar     Bar from `toolbar()`.
+ * @param {number}      active  Filters in use.
+ * @param {Object}      strings Translated strings.
+ */
+export function setFilterCount( bar, active, strings ) {
+	const toggle = bar ? bar.querySelector( '.kzsm-toolbar__toggle' ) : null;
+
+	if ( ! toggle ) {
+		return;
+	}
+
+	const existing = toggle.querySelector( '.kzsm-toolbar__toggle-count' );
+
+	if ( existing ) {
+		existing.remove();
+	}
+
+	if ( active > 0 ) {
+		toggle.appendChild(
+			el(
+				'span',
+				{ class: 'kzsm-toolbar__toggle-count' },
+				el( 'span', { 'aria-hidden': 'true' }, String( active ) ),
+				el( 'span', { class: 'kzsm-sr-only' }, sprintf( strings.filtersInUse, String( active ) ) )
+			)
+		);
+	}
 }
 
 /**

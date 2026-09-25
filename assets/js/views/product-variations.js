@@ -22,13 +22,15 @@ import {
 	field,
 	input,
 	inputGroup,
-	section,
+	pageHeader,
 	select,
 	setBusy,
 	setFieldError,
 	textarea,
+	thumbnail,
 	toggle,
 } from '../ui/components.js';
+import { productTabs } from './product-tabs.js';
 import { confirmDialog } from '../ui/modal.js';
 import { pickImages } from '../ui/media-picker.js';
 import { buildCustomFields, setCustomFieldError } from './custom-fields.js';
@@ -111,12 +113,18 @@ export default {
 		const attributes = ( meta.attributes || [] ).filter( ( attribute ) => attribute.variation );
 		const limits = meta.limits || {};
 
-		const listSlot = el( 'div', { class: 'kzsm-stack' } );
+		const listSlot = el( 'div', { class: 'kzsm-variations' } );
 		const noticeSlot = el( 'div' );
 
 		// Kept and updated on every redraw, so it still counts after
 		// variations are created or deleted.
-		const countNode = el( 'p', { class: 'kzsm-toolbar__count', role: 'status' } );
+		const countNode = el( 'p', { class: 'kzsm-page__subtitle', role: 'status' } );
+
+		/*
+		 * Every row on screen, so opening one can close the others and leaving
+		 * the screen can ask about any that hold unsaved work.
+		 */
+		let rows = [];
 
 		/**
 		 * Reload the list from the server.
@@ -157,7 +165,72 @@ export default {
 				return;
 			}
 
-			replaceChildren( listSlot, variations.map( ( variation ) => row( variation ) ) );
+			rows = [];
+
+			const items = variations.map( ( variation ) => row( variation ) );
+
+			replaceChildren( listSlot, el( 'div', { class: 'kzsm-card kzsm-variations__list' }, items ) );
+
+			// One variation has nothing to choose between: it opens straight away.
+			if ( rows.length === 1 ) {
+				rows[ 0 ].setOpen( true );
+			}
+		};
+
+		/**
+		 * The price a row's summary shows: what customers pay now, with the
+		 * regular price struck through beside it during a sale.
+		 *
+		 * @param {Object} record Variation record.
+		 *
+		 * @return {Node} Price.
+		 */
+		const priceSummary = ( record ) => {
+			if ( record.activePrice === null || record.activePrice === undefined || '' === record.activePrice ) {
+				return el( 'span', { class: 'kzsm-table__meta' }, strings.noPrice );
+			}
+
+			const current = el( 'span', {}, context.formatter.money( record.activePrice ) );
+
+			if ( record.isOnSale && record.regularPrice !== '' && Number( record.regularPrice ) !== Number( record.activePrice ) ) {
+				return el( 'span', {}, current, ' ', el( 's', { class: 'kzsm-table__meta' }, context.formatter.money( record.regularPrice ) ) );
+			}
+
+			return current;
+		};
+
+		/**
+		 * Where a row's stock stands, in the words and colour every list uses.
+		 *
+		 * @param {Object} record Variation record.
+		 *
+		 * @return {Node} Badge.
+		 */
+		const stockSummary = ( record ) => {
+			if ( record.manageStock ) {
+				const quantity = Number( record.stockQuantity || 0 );
+
+				return quantity > 0
+					? badge( sprintf( strings.unitsInStock, quantity ), 'success', false, { quiet: true } )
+					: badge( strings.outOfStock, 'danger', true );
+			}
+
+			if ( record.stockFromParent ) {
+				return badge( strings.stockOnProduct, '', false, { quiet: true } );
+			}
+
+			const status = ( catalogue.stockStatuses || [] ).find( ( entry ) => entry.value === record.stockStatus );
+			const label = status ? status.label : record.stockStatus;
+
+			if ( record.stockStatus === 'outofstock' ) {
+				return badge( label, 'danger', true );
+			}
+
+			if ( record.stockStatus === 'onbackorder' ) {
+				return badge( label, 'warning', true );
+			}
+
+			return badge( label, 'success', false, { quiet: true } );
 		};
 
 		/**
@@ -237,7 +310,7 @@ export default {
 			/**
 			 * Reflect the row's state in its save bar.
 			 */
-			const markDirty = () => {
+			let markDirty = () => {
 				const dirty = isDirty();
 
 				stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
@@ -272,7 +345,7 @@ export default {
 				return control;
 			};
 
-			const imageSlot = el( 'div', { class: 'kzsm-photo' } );
+			const imageSlot = el( 'div', { class: 'kzsm-photo kzsm-photo--compact' } );
 
 			/**
 			 * Redraw this variation's photo and its controls.
@@ -496,6 +569,7 @@ export default {
 					// Drawn again from what was stored, which is what the
 					// variation now counts: its own number, or the product's.
 					drawStock();
+					drawSummary();
 					markDirty();
 					toasts.success( strings.variationSaved );
 				} catch ( error ) {
@@ -659,23 +733,93 @@ export default {
 				)
 			);
 
+			/*
+			 * Closed, a variation is one line: what it is, its price, its stock
+			 * and whether it is on sale. Opened, it is the form. The line shows
+			 * what is saved, and says so when the form below holds more.
+			 */
+			const panelId = `kzsm-v${ record.id }-panel`;
+			const summary = el( 'button', {
+				type: 'button',
+				class: 'kzsm-variation__summary',
+				'aria-expanded': 'false',
+				'aria-controls': panelId,
+			} );
+
+			const drawSummary = () => {
+				replaceChildren(
+					summary,
+					thumbnail( record.image ? record.image.preview || record.image.url : '', '' ),
+					el(
+						'span',
+						{ class: 'kzsm-variation__name' },
+						el( 'span', { class: 'kzsm-table__primary' }, record.summary || strings.anyCombination ),
+						el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, record.sku ? `${ strings.sku }: ${ record.sku }` : '' )
+					),
+					el( 'span', { class: 'kzsm-variation__price' }, priceSummary( record ) ),
+					el( 'span', { class: 'kzsm-variation__stock' }, stockSummary( record ) ),
+					el(
+						'span',
+						{ class: 'kzsm-variation__state' },
+						record.enabled ? badge( strings.available, 'success', false, { quiet: true } ) : badge( strings.unavailable, '', true )
+					),
+					el( 'span', { class: 'kzsm-variation__dirty' }, badge( strings.unsavedChanges, 'warning', true ) ),
+					icon( 'chevron-down', 'kzsm-icon--sm kzsm-variation__chevron' )
+				);
+			};
+
+			drawSummary();
+
+			const panel = el(
+				'div',
+				{ class: 'kzsm-variation__panel', id: panelId, hidden: true },
+				toggle( {
+					id: `kzsm-v${ record.id }-enabled`,
+					label: strings.availableForSale,
+					checked: Boolean( draft.enabled ),
+					onChange: ( on ) => change( 'enabled', on ),
+				} ),
+				form
+			);
+
+			const item = el( 'div', { class: 'kzsm-variation' }, summary, panel );
+
+			const setOpen = ( open ) => {
+				panel.hidden = ! open;
+				summary.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+				item.classList.toggle( 'is-open', open );
+			};
+
+			summary.addEventListener( 'click', () => {
+				const opening = panel.hidden;
+
+				/*
+				 * One open at a time, so the list stays a list. A row holding
+				 * unsaved work is left open rather than folded away out of sight.
+				 */
+				if ( opening ) {
+					rows.forEach( ( other ) => {
+						if ( other.item !== item && ! other.isDirty() ) {
+							other.setOpen( false );
+						}
+					} );
+				}
+
+				setOpen( opening );
+			} );
+
+			// The summary follows whatever the row now holds.
+			const redrawAfterChange = markDirty;
+
+			markDirty = () => {
+				redrawAfterChange();
+				item.classList.toggle( 'is-dirty', isDirty() );
+			};
+
+			rows.push( { item, setOpen, isDirty } );
 			markDirty();
 
-			return card( {
-				title: record.summary || strings.anyCombination,
-				actions: el(
-					'div',
-					{ class: 'kzsm-card__badges' },
-					record.enabled ? badge( strings.available, 'success', true ) : badge( strings.unavailable, '', true ),
-					toggle( {
-						id: `kzsm-v${ record.id }-enabled`,
-						label: strings.availableForSale,
-						checked: Boolean( draft.enabled ),
-						onChange: ( on ) => change( 'enabled', on ),
-					} )
-				),
-				body: form,
-			} );
+			return item;
 		};
 
 		/**
@@ -737,33 +881,33 @@ export default {
 
 		draw();
 
-		const backlink = el(
-			'a',
-			{ class: 'kzsm-backlink', href: router.href( `/products/${ productId }` ), dataset: { path: `/products/${ productId }` } },
-			icon( 'chevron-left', 'kzsm-icon--sm' ),
-			strings.backToProduct
-		);
+		// Leaving with a variation half edited asks first, as every editor does.
+		router.setGuard( async () => {
+			if ( ! rows.some( ( entry ) => entry.isDirty() ) ) {
+				return true;
+			}
+
+			return confirmDialog( {
+				title: strings.leaveWithoutSavingTitle,
+				text: strings.leaveWithoutSavingText,
+				confirmLabel: strings.leaveWithoutSaving,
+				cancelLabel: strings.keepEditing,
+				destructive: true,
+			} );
+		} );
 
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
-			backlink,
+			pageHeader( {
+				back: { label: strings.backToProduct, href: router.href( `/products/${ productId }` ), path: `/products/${ productId }` },
+				title: product.name || strings.variationsTitle,
+				subtitle: countNode,
+				actions: attributes.length ? generateButton( strings.createMissingVariations ) : null,
+			} ),
+			productTabs( context, product, 'variations' ),
 			noticeSlot,
-			el(
-				'div',
-				{ class: 'kzsm-toolbar' },
-				countNode,
-				button( {
-					label: strings.manageOptionSets,
-					variant: 'secondary',
-					href: router.href( `/products/${ productId }/options` ),
-					path: `/products/${ productId }/options`,
-				} ),
-				attributes.length
-					? generateButton( strings.createMissingVariations )
-					: null
-			),
-			section( { title: strings.variationsTitle, body: listSlot } )
+			listSlot
 		);
 	},
 };

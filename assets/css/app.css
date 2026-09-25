@@ -1978,6 +1978,7 @@
 		.kzsm-table.kzsm-table--cards td:first-child,
 		.kzsm-table.kzsm-table--cards td:last-child {
 			display: block;
+			width: auto;
 			height: auto;
 			padding: 0;
 			border: 0;
@@ -2711,9 +2712,15 @@
 		font-weight: 600;
 	}
 
-	.kzsm-toolbar__spreadsheet {
+	.kzsm-toolbar__spreadsheet,
+	.kzsm-toolbar__trailing {
 		display: flex;
+		align-items: center;
 		gap: var(--kzsm-space-2);
+	}
+
+	.kzsm-toolbar__trailing {
+		margin-left: auto;
 	}
 
 	/* A sortable column header is a button, so it is reachable from the keyboard. */
@@ -2752,6 +2759,11 @@
 
 	.kzsm-sort[data-sort="descending"] .kzsm-sort__arrow {
 		transform: rotate(180deg);
+	}
+
+	/* Over a right-aligned column the arrow goes first, so the words line up with the figures. */
+	.kzsm-table__numeric .kzsm-sort {
+		flex-direction: row-reverse;
 	}
 
 	.kzsm-pagination {
@@ -4172,6 +4184,256 @@
 
 		.kzsm-dashboard__tiles .kzsm-stat__hint {
 			display: none;
+		}
+	}
+}
+
+/* ==========================================================================
+   Product editor
+   ========================================================================== */
+
+@layer kzsm.screens {
+	.kzsm-media-editor {
+		display: grid;
+		gap: var(--kzsm-space-6);
+		grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+		align-items: start;
+	}
+
+	.kzsm-media-editor__gallery {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-2);
+		min-width: 0;
+	}
+
+	.kzsm-media-editor .kzsm-photo__frame {
+		max-width: none;
+	}
+
+	.kzsm-media-editor .kzsm-photo-grid {
+		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	}
+
+	@media (max-width: 640px) {
+		.kzsm-media-editor {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.kzsm-media-editor .kzsm-photo__frame {
+			max-width: 240px;
+		}
+	}
+}
+
+/* ==========================================================================
+   Tabs: a record's screens
+   ========================================================================== */
+
+@layer kzsm.layout {
+	.kzsm-page-header:has(+ .kzsm-tabs) {
+		margin-bottom: var(--kzsm-space-4);
+	}
+
+	.kzsm-tabs {
+		margin-bottom: var(--kzsm-space-6);
+		border-bottom: 1px solid var(--kzsm-border);
+		overflow-x: auto;
+	}
+
+	.kzsm-tabs__list {
+		display: flex;
+		gap: var(--kzsm-space-6);
+	}
+
+	.kzsm-tabs__link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--kzsm-space-2);
+		min-height: 40px;
+		margin-bottom: -1px;
+		border-bottom: 2px solid transparent;
+		border-radius: 0;
+		color: var(--kzsm-text-muted);
+		font-weight: 500;
+		white-space: nowrap;
+		transition: color var(--kzsm-duration-fast) var(--kzsm-ease), border-color var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-tabs__link:hover {
+		color: var(--kzsm-text);
+		text-decoration: none;
+	}
+
+	.kzsm-tabs__link.is-current {
+		color: var(--kzsm-text);
+		border-bottom-color: var(--kzsm-accent-edge);
+	}
+
+	.kzsm-tabs__link:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.kzsm-tabs__count {
+		min-width: 20px;
+		padding: 0 var(--kzsm-space-1);
+		border-radius: var(--kzsm-radius-sm);
+		background: var(--kzsm-surface-sunken);
+		color: var(--kzsm-text-muted);
+		font-size: var(--kzsm-text-xs);
+		line-height: 20px;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+/* ==========================================================================
+   Variations: one line each, the form under the one being edited
+   ========================================================================== */
+
+@layer kzsm.screens {
+	.kzsm-variations__list {
+		overflow: hidden;
+	}
+
+	.kzsm-variation + .kzsm-variation {
+		border-top: 1px solid var(--kzsm-border-subtle);
+	}
+
+	.kzsm-variation__summary {
+		display: grid;
+		grid-template-columns: 40px minmax(0, 1fr) minmax(88px, auto) minmax(120px, auto) minmax(112px, auto) auto 16px;
+		align-items: center;
+		gap: var(--kzsm-space-4);
+		width: 100%;
+		min-height: 64px;
+		padding: var(--kzsm-space-3) var(--kzsm-space-5);
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+		transition: background var(--kzsm-duration-fast) var(--kzsm-ease);
+	}
+
+	.kzsm-variation__summary:hover,
+	.kzsm-variation.is-open .kzsm-variation__summary {
+		background: var(--kzsm-surface-hover);
+	}
+
+	.kzsm-variation__summary:focus-visible {
+		outline-offset: -2px;
+		border-radius: 0;
+	}
+
+	.kzsm-variation__name {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.kzsm-variation__price {
+		text-align: right;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.kzsm-variation__dirty {
+		display: none;
+	}
+
+	.kzsm-variation.is-dirty .kzsm-variation__dirty {
+		display: inline-flex;
+	}
+
+	.kzsm-variation__chevron {
+		color: var(--kzsm-text-subtle);
+		transition: transform var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	.kzsm-variation.is-open .kzsm-variation__chevron {
+		transform: rotate(180deg);
+	}
+
+	/* Code, prices and sale dates on one line where there is room for them. */
+	.kzsm-variation__panel .kzsm-grid--2 {
+		grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+	}
+
+	.kzsm-variation__panel {
+		display: flex;
+		flex-direction: column;
+		gap: var(--kzsm-space-4);
+		padding: var(--kzsm-space-5);
+		border-top: 1px solid var(--kzsm-border-subtle);
+		animation: kzsm-fade var(--kzsm-duration) var(--kzsm-ease);
+	}
+
+	/* A variation's own photo: small, beside its buttons, not a square the width of the form. */
+	.kzsm-photo--compact {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--kzsm-space-4);
+	}
+
+	.kzsm-photo--compact .kzsm-photo__frame {
+		width: 96px;
+		height: 96px;
+		flex: none;
+		border-radius: var(--kzsm-radius);
+	}
+
+	.kzsm-photo--compact .kzsm-photo__frame--empty {
+		padding: var(--kzsm-space-2);
+		font-size: var(--kzsm-text-xs);
+		text-align: center;
+	}
+
+	@media (max-width: 900px) {
+		.kzsm-variation__summary {
+			grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+			row-gap: var(--kzsm-space-2);
+			padding-inline: var(--kzsm-space-4);
+		}
+
+		.kzsm-variation__summary > .kzsm-thumb {
+			grid-row: 1 / span 2;
+		}
+
+		.kzsm-variation__name {
+			grid-column: 2;
+			grid-row: 1;
+		}
+
+		.kzsm-variation__price {
+			grid-column: 3;
+			grid-row: 1;
+		}
+
+		.kzsm-variation__stock {
+			grid-column: 2;
+			grid-row: 2;
+		}
+
+		.kzsm-variation__state {
+			grid-column: 3;
+			grid-row: 2;
+			justify-self: end;
+		}
+
+		.kzsm-variation__dirty {
+			grid-column: 2 / 4;
+			grid-row: 3;
+		}
+
+		.kzsm-variation__chevron {
+			grid-column: 4;
+			grid-row: 1 / span 2;
+		}
+
+		.kzsm-variation__panel {
+			padding: var(--kzsm-space-4);
 		}
 	}
 }

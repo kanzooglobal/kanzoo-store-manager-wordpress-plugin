@@ -110,6 +110,7 @@ final class Strings {
 
 			// Products list.
 			'productsTitle'               => __( 'Products', 'kanzoo-store-manager' ),
+			'productsSubtitle'            => __( 'Manage your catalogue, prices and availability.', 'kanzoo-store-manager' ),
 			'searchProducts'              => __( 'Search products', 'kanzoo-store-manager' ),
 			'searchProductsPlaceholder'   => __( 'Search by name or SKU', 'kanzoo-store-manager' ),
 			'filterStatus'                => __( 'Status', 'kanzoo-store-manager' ),
@@ -201,6 +202,9 @@ final class Strings {
 			'importClose'                 => __( 'Close', 'kanzoo-store-manager' ),
 			/* translators: 1: first row number, 2: last row number, 3: total number of products. */
 			'showingRange'                => __( 'Showing %1$s to %2$s of %3$s', 'kanzoo-store-manager' ),
+			'filters'                     => __( 'Filters', 'kanzoo-store-manager' ),
+			/* translators: %s: how many filters are switched on. */
+			'filtersInUse'                => __( '%s in use', 'kanzoo-store-manager' ),
 			'pagination'                  => __( 'Pagination', 'kanzoo-store-manager' ),
 			'previousPage'                => __( 'Previous', 'kanzoo-store-manager' ),
 			'nextPage'                    => __( 'Next', 'kanzoo-store-manager' ),
@@ -215,7 +219,12 @@ final class Strings {
 			// Product editor.
 			'addProductTitle'             => __( 'Add product', 'kanzoo-store-manager' ),
 			'editProductTitle'            => __( 'Edit product', 'kanzoo-store-manager' ),
-			'sectionGeneral'              => __( 'Basic information', 'kanzoo-store-manager' ),
+			'productDetailsTab'           => __( 'Details', 'kanzoo-store-manager' ),
+			'productSectionsLabel'        => __( 'Product sections', 'kanzoo-store-manager' ),
+			'addProductSubtitle'          => __( 'Fill in what customers will see, then publish it or keep it as a draft.', 'kanzoo-store-manager' ),
+			/* translators: %s: date and time the product was last changed. */
+			'lastUpdatedOn'               => __( 'Last updated %s', 'kanzoo-store-manager' ),
+			'sectionGeneral'              => __( 'Product information', 'kanzoo-store-manager' ),
 			'sectionPricing'              => __( 'Pricing', 'kanzoo-store-manager' ),
 			'sectionInventory'            => __( 'Inventory', 'kanzoo-store-manager' ),
 			'sectionOrganization'         => __( 'Organization', 'kanzoo-store-manager' ),
@@ -349,6 +358,7 @@ final class Strings {
 			'variationDescriptionHelp'    => __( 'Shown to customers when they choose this combination.', 'kanzoo-store-manager' ),
 			'usesMainPhoto'               => __( 'Uses the product’s main photo', 'kanzoo-store-manager' ),
 			'stockFromParentTitle'        => __( 'Stock is counted on the product', 'kanzoo-store-manager' ),
+			'stockOnProduct'              => __( 'Counted on the product', 'kanzoo-store-manager' ),
 			'stockFromParentText'         => __( 'This variation sells from the product’s own stock. Change the number on the product, or count stock for this variation to give it a number of its own.', 'kanzoo-store-manager' ),
 			'trackStock'                  => __( 'Count stock for this variation', 'kanzoo-store-manager' ),
 			'trackStockHelp'              => __( 'Turn this on to keep a number that goes down as customers buy.', 'kanzoo-store-manager' ),
@@ -572,7 +582,7 @@ final class Strings {
 			'timesUsedSoFar'              => __( 'Used %s times so far.', 'kanzoo-store-manager' ),
 			'expiredCouponHelp'           => __( 'Customers cannot use this code until you give it a later date, or clear the date altogether.', 'kanzoo-store-manager' ),
 			'usedUpCouponHelp'            => __( 'It has been used as many times as it is allowed. Raise the limit to let it work again.', 'kanzoo-store-manager' ),
-			'sectionPublishing'           => __( 'Publishing', 'kanzoo-store-manager' ),
+			'sectionPublishing'           => __( 'Status', 'kanzoo-store-manager' ),
 			'sectionMoreDetails'          => __( 'More details', 'kanzoo-store-manager' ),
 			'productName'                 => __( 'Product name', 'kanzoo-store-manager' ),
 			'productNamePlaceholder'      => __( 'For example, Hand-thrown ceramic mug', 'kanzoo-store-manager' ),
@@ -654,7 +664,7 @@ final class Strings {
 			'hasOptionsText'              => __( 'Prices and availability are set on each variation. Everything else on this page is edited and saved here.', 'kanzoo-store-manager' ),
 			'productTypeLabel'            => __( 'Kind of product', 'kanzoo-store-manager' ),
 			'savingState'                 => __( 'Saving…', 'kanzoo-store-manager' ),
-			'saveFailedState'             => __( 'Not saved', 'kanzoo-store-manager' ),
+			'saveFailedState'             => __( 'Could not save', 'kanzoo-store-manager' ),
 			'newVariableHelp'             => __( 'Save the basics first. Next you add the options this product comes in, such as size or colour, and create a variation for each combination with its own price and stock. It stays a draft until you publish it.', 'kanzoo-store-manager' ),
 			'saveAndAddOptions'           => __( 'Save and add options', 'kanzoo-store-manager' ),
 			'variableProductCreated'      => __( 'Saved as a draft. Now add the options this product comes in.', 'kanzoo-store-manager' ),
