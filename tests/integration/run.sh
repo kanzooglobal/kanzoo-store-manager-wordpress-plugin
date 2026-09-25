@@ -70,6 +70,7 @@ run_wp_suite products.php
 run_wp_suite acf.php setup
 run_wp_suite acf.php before
 run_wp_suite acf.php after
+run_wp_suite acf.php reach
 run_wp_suite orders.php
 run_wp_suite coupons.php
 run_wp_suite inventory.php

@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.2.2
+Stable tag: 1.3.0-rc.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,48 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.3.0-rc.2 =
+A release candidate for staging review, not for live stores yet.
+
+Fixed
+* An approved custom field could be missing from the product editor while
+  WordPress's own product screen showed it. The Extra fields page runs
+  inside wp-admin and the portal does not, and four kinds of field were
+  offered for approval there and then never reached the portal:
+  * A field group limited to the back end with ACF's "Current User is
+    Viewing back end" rule. The portal is where the store is run from, so
+    it now counts as the back end, and these fields appear.
+  * A field group the theme or a plugin registers only inside wp-admin.
+    The portal cannot load such a group, so the Extra fields page now says
+    so beside each approved field of it, and what the site's developer has
+    to change.
+  * A field whose name starts with an underscore or is one WordPress keeps
+    for itself. The portal leaves such names alone, so the Extra fields page
+    no longer offers them for approval and says why.
+  * Two approved fields with the same name, of which the portal can only
+    show one. The Extra fields page now names the field each one shares its
+    name with.
+* Nothing about which fields need approval changed: each still has to be
+  approved on the Extra fields page first, password fields are still never
+  shown, and no stored value is changed by any of this.
+
+Interface
+* The 1.3 redesign of every portal screen, as in 1.3.0-rc.1: page headers
+  that carry each screen's title, status and buttons; lists that share one
+  filter bar and turn into cards on phones; a product's details, option sets
+  and variations joined by tabs, with each variation a row that opens to its
+  own form; inventory as one list grouped by product; an order laid out as
+  items and notes beside status, customer, payment and addresses; coupons
+  with a Generate button and their rarer restrictions behind "More
+  restrictions"; and a save bar that always says where things stand.
+
+Testing
+* The real-store suites now set up ACF groups the ways a live store does:
+  limited to the back end or the front end, registered only inside
+  wp-admin, with a name the portal refuses and with a name another group
+  uses, and check each in the portal, on the Extra fields page and in a
+  real browser.
 
 = 1.2.2 =
 Compatibility
@@ -315,6 +357,11 @@ Fixed
   storefront cannot be overwritten by a stale figure.
 
 == Upgrade Notice ==
+
+= 1.3.0-rc.2 =
+A release candidate for staging review. Brings back approved custom fields
+that were missing from the product editor. Nothing stored changes, so going
+back to 1.2.2 loses nothing.
 
 = 1.2.2 =
 If the server is ever moved to a PHP older than 7.4, the plugin now stops

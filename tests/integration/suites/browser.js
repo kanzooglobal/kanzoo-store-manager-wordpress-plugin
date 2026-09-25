@@ -189,6 +189,10 @@ const check = (ok, label, detail) => {
     await page.goto(BASE + `/manage/products/${ boardId }/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#kzsm-cf-sub_title', { timeout: 15000 }).catch(() => {});
     check(await page.locator('#kzsm-cf-sub_title').count() === 1, 'An approved ACF field is on the product screen');
+    // A group limited to ACF's back end, empty on this product: shown, and empty.
+    check(await page.locator('#kzsm-cf-back_note').count() === 1, 'An approved field from a group limited to the back end is on the product screen');
+    check(await page.inputValue('#kzsm-cf-back_note').catch(() => 'missing') === '', 'An approved field with nothing stored is shown empty');
+    check(await page.locator('#kzsm-cf-front_note, #kzsm-cf-admin_only_note, [id="kzsm-cf-_trade_code"]').count() === 0, 'Fields the portal does not show are not on the product screen');
     check(await page.locator('#kzsm-cf-trade_password').count() === 0, 'A password field is not on the product screen');
     check(!(await page.content()).includes('S3cret-Trade-Pass'), 'A password value is nowhere in the page');
 

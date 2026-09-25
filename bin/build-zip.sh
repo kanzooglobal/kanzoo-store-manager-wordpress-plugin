@@ -20,7 +20,9 @@ set -euo pipefail
 
 root="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 slug="kanzoo-store-manager"
-version="$( sed -n 's/^ \* Version: *\([0-9.]*\).*/\1/p' "$root/$slug.php" | head -1 )"
+# The whole version, a release candidate's suffix included: a candidate
+# named as the release it leads to would be mistaken for it.
+version="$( sed -n 's/^ \* Version: *\([0-9A-Za-z.-]*\).*/\1/p' "$root/$slug.php" | head -1 )"
 
 if [[ -z "$version" ]]; then
 	echo "Could not read the version from the plugin header." >&2

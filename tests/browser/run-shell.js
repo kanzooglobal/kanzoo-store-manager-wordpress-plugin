@@ -393,8 +393,8 @@ const pass = (m) => { results.push(['ok  ', m]); };
 
   // The version served has to be the plugin's own, not one written twice.
   const headerVersion = (await (await page.request.get(BASE + '/plugin/kanzoo-store-manager.php')).text())
-    .match(/^ \* Version:\s+([0-9.]+)/m);
-  const servedVersion = (moduleRequests[0] || '').match(/\?ver=([0-9.]+)/);
+    .match(/^ \* Version:\s+([0-9A-Za-z.-]+)/m);
+  const servedVersion = (moduleRequests[0] || '').match(/\?ver=([0-9A-Za-z.-]+)/);
 
   headerVersion && servedVersion && headerVersion[1] === servedVersion[1]
     ? pass(`the version served (${servedVersion[1]}) is the one in the plugin header`)

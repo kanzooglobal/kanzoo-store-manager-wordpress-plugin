@@ -12,6 +12,7 @@ namespace Kanzoo\StoreManager\Admin;
 use Kanzoo\StoreManager\Capabilities;
 use Kanzoo\StoreManager\Diagnostics\SiteInspector;
 use Kanzoo\StoreManager\Fields\FieldApprovals;
+use Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider;
 use Kanzoo\StoreManager\Permissions;
 use Kanzoo\StoreManager\Plugin;
 use Kanzoo\StoreManager\Router;
@@ -1017,13 +1018,35 @@ final class SettingsPage {
 			$notes[] = esc_html__( 'Has conditions in ACF that the portal cannot follow, so the portal always shows it', 'kanzoo-store-manager' );
 		}
 
+		/*
+		 * Two ways a field can be switched on here and still never reach the
+		 * portal. Both are invisible from this page without being said: the
+		 * page runs inside wp-admin, and each field looks fine on its own.
+		 */
+		$warnings = array();
+
+		if ( $supported && null !== $entry && $entry['enabled'] && in_array( $id, AcfFieldProvider::not_loaded(), true ) ) {
+			$warnings[] = esc_html__( 'Switched on, but the portal cannot show it: WordPress loads this field only inside the WordPress admin, not when the portal asks for it. Ask whoever built your site to register its field group on ACF’s acf/init hook for every request, not only for the admin.', 'kanzoo-store-manager' );
+		}
+
+		if ( $supported && ! empty( $field['sharesName'] ) ) {
+			$warnings[] = esc_html(
+				sprintf(
+					/* translators: %s: other fields with the same name, as "Group › Field". */
+					__( 'Has the same name as %s. The portal shows one field for each name, so only one of them can appear. Switch on just one, or give the other a different name in ACF.', 'kanzoo-store-manager' ),
+					implode( ', ', array_map( 'strval', (array) $field['sharesName'] ) )
+				)
+			);
+		}
+
 		$description = sprintf(
 			'<label for="%1$s"><strong>%2$s</strong></label><br><span class="description"><code>%3$s</code> · %4$s</span>%5$s',
 			esc_attr( $control ),
 			esc_html( (string) ( $field['label'] ?? '' ) ),
 			esc_html( (string) ( $field['name'] ?? '' ) ),
 			esc_html( (string) ( $field['type'] ?? '' ) ),
-			array() === $notes ? '' : '<br><span class="description">' . implode( ' · ', $notes ) . '</span>'
+			( array() === $notes ? '' : '<br><span class="description">' . implode( ' · ', $notes ) . '</span>' )
+			. ( array() === $warnings ? '' : '<br><span class="kzsm-field-warning" style="color:#b32d2e;">' . implode( '<br>', $warnings ) . '</span>' )
 		);
 
 		if ( ! $supported ) {

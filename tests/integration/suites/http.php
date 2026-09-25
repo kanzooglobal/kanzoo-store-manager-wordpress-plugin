@@ -249,6 +249,14 @@ check( 302 === $admin_login['status'], 'An administrator can sign in', $admin_lo
 $admin_dashboard = http( 'admin', 'GET', '/wp-admin/' );
 check( 200 === $admin_dashboard['status'], 'An administrator still reaches wp-admin', $admin_dashboard['status'] . ' ' . $admin_dashboard['location'] );
 $settings = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings' );
+
+// The Extra fields page runs inside wp-admin, where every field looks fine on
+// its own. It has to say which approved fields the portal cannot show.
+$fields_tab = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings&tab=fields' );
+check( 200 === $fields_tab['status'], 'An administrator opens the Extra fields page', $fields_tab['status'] );
+check( false !== strpos( $fields_tab['body'], 'loads this field only inside the WordPress admin' ), 'It flags the approved field WordPress loads only inside wp-admin' );
+check( false !== strpos( $fields_tab['body'], 'only one of them can appear' ), 'It says which fields share a name' );
+check( false !== strpos( $fields_tab['body'], '_trade_code' ) && false !== strpos( $fields_tab['body'], 'leaves it alone' ), 'It explains why a name the portal refuses cannot be approved' );
 check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm' ), 'An administrator reaches the plugin settings', $settings['status'] );
 
 // The rest of wp-admin works for an administrator as it did without the

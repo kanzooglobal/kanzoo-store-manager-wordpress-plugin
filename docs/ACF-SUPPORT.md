@@ -1,7 +1,7 @@
 # Advanced Custom Fields support
 
 Which kinds of ACF field the Store Manager portal can edit, how it stores
-each one, and which kinds it leaves alone. Written against version 1.2.2 of
+each one, and which kinds it leaves alone. Written against version 1.3.0-rc.2 of
 the plugin and read from `integrations/Acf/AcfFieldProvider.php`. If this
 page and that file disagree, the file is right and this page is out of date.
 
@@ -138,6 +138,38 @@ A group shown on "everything except products" is not a product group.
 Which fields a given product is offered is still decided by ACF itself, from
 the product's own details. An approved field never appears on a product where
 ACF would not show it.
+
+One ACF rule is answered for the portal rather than by ACF: **Current User is
+Viewing back end** (or front end). ACF decides it by whether the page is inside
+wp-admin, and the portal is not. The portal is where the store is run from, so
+from 1.3.0-rc.2 it counts as the back end: a group limited to the back end is
+shown there as it is in wp-admin, and one limited to the front end is not.
+
+## When an approved field does not appear
+
+The Extra fields page runs inside wp-admin and the portal does not. From
+1.3.0-rc.2 the page says so beside a field in each of these cases, which used
+to be approvable and then never appear:
+
+- **Registered only inside wp-admin.** Some themes and plugins register their
+  field groups only for the admin. The portal cannot load such a group, so
+  the page flags each approved field of it once the portal has looked for it
+  (after someone opens a product in the portal). The fix is the site's: the
+  group has to be registered for every request, on ACF's `acf/init` hook.
+- **A name the portal refuses.** A name starting with an underscore, or one
+  WordPress keeps for its own records, is left alone. Such a field is listed
+  as not available, with the reason, and cannot be approved. Renaming it in
+  ACF makes it available.
+- **Two fields with one name.** The portal knows a field by its name, and ACF
+  stores it under that name, so of two approved fields with the same name on
+  products (or on variations) only the first appears. The page names the
+  field each shares its name with.
+
+For one product, `bin/diagnose-fields.php` in the plugin's repository traces
+every field through each step and names the one that stops it. Run it with
+WP-CLI as the person who uses the portal:
+`wp eval-file diagnose-fields.php <product-id> --user=<login>`. It changes
+nothing and never prints what a field holds.
 
 ## Fields added by hand
 

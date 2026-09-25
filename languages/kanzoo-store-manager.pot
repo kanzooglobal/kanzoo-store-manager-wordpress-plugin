@@ -2,12 +2,12 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Kanzoo Store Manager 1.2.2\n"
+"Project-Id-Version: Kanzoo Store Manager 1.3.0-rc.2\n"
 "Report-Msgid-Bugs-To: https://github.com/kanzooglobal/kanzoo-store-manager/issues\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-25 03:14+0000\n"
+"POT-Creation-Date: 2026-09-25 05:21+0000\n"
 "X-Generator: bin/make-pot.php\n"
 "X-Domain: kanzoo-store-manager\n"
 
@@ -17,7 +17,7 @@ msgid "%1$s changed. %2$s could not be, and each one is named below."
 msgstr ""
 
 #. translators: 1: number of fields switched on, 2: number of fields in the group.
-#: includes/Admin/SettingsPage.php:915
+#: includes/Admin/SettingsPage.php:916
 msgid "%1$s of %2$s field shown"
 msgid_plural "%1$s of %2$s fields shown"
 msgstr[0] ""
@@ -69,7 +69,7 @@ msgid "%s (no longer offered)"
 msgstr ""
 
 #. translators: %s: number of fields nobody has reviewed yet.
-#: includes/Admin/SettingsPage.php:929
+#: includes/Admin/SettingsPage.php:930
 msgid "%s field here has not been reviewed yet."
 msgid_plural "%s fields here have not been reviewed yet."
 msgstr[0] ""
@@ -173,7 +173,7 @@ msgstr ""
 msgid "%s will be taken off your store straight away and customers will no longer be able to see or buy it. An administrator can restore it afterwards."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:757
+#: includes/Admin/SettingsPage.php:758
 msgid "(always available)"
 msgstr ""
 
@@ -181,7 +181,7 @@ msgstr ""
 msgid "(optional)"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:601
+#: includes/Admin/SettingsPage.php:602
 msgid "(this role also needs the portal access capability)"
 msgstr ""
 
@@ -266,7 +266,7 @@ msgstr ""
 msgid "A percentage cannot be more than 100."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:474
+#: includes/Admin/SettingsPage.php:475
 msgid "A portal you built for somebody else needs somewhere for them to go when something is wrong, and it is not the plugin author. Fill this in and a link appears in their account menu, on the page they see if something fails to load, and on the screen somebody sees if they are signed in without access. Leave it empty and none of those appear."
 msgstr ""
 
@@ -298,23 +298,23 @@ msgstr ""
 msgid "A share of the order, so 10 takes off a tenth."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:400
+#: includes/Admin/SettingsPage.php:401
 msgid "A single word, letters and dashes only. Changing this rebuilds the site permalinks automatically."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:490
+#: includes/Admin/SettingsPage.php:491
 msgid "A web address or an email address. An email address becomes a link that opens their mail program."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:447
+#: includes/Admin/SettingsPage.php:448
 msgid "A wide logo around 240 by 56 pixels works best."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:520
+#: includes/Admin/SettingsPage.php:521
 msgid "Accent colour"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:313
+#: includes/Admin/SettingsPage.php:314
 msgid "Access"
 msgstr ""
 
@@ -349,7 +349,7 @@ msgstr ""
 msgid "Add a note"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:809
+#: includes/Admin/SettingsPage.php:810
 msgid "Add a row for each piece of information your team should be able to edit on a product beyond the standard WooCommerce fields. Only the fields listed here are ever shown or saved by the portal. Leave the name blank to remove a row."
 msgstr ""
 
@@ -383,7 +383,7 @@ msgstr ""
 msgid "Add tag"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:641
+#: includes/Admin/SettingsPage.php:642
 msgid "Add this line to wp-config.php to restore admin access for everyone, whatever these settings say:"
 msgstr ""
 
@@ -391,8 +391,8 @@ msgstr ""
 msgid "Add your first product"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1062
-#: includes/Admin/SettingsPage.php:1146
+#: includes/Admin/SettingsPage.php:1085
+#: includes/Admin/SettingsPage.php:1169
 #: includes/Fields/FieldRegistry.php:250
 msgid "Additional Information"
 msgstr ""
@@ -401,19 +401,19 @@ msgstr ""
 msgid "Addresses"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:614
+#: includes/Admin/SettingsPage.php:615
 msgid "Administrators are never affected. Background requests, uploads and integrations keep working."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:723
+#: includes/Admin/SettingsPage.php:724
 msgid "Administrators can always open it and are not listed."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:607
+#: includes/Admin/SettingsPage.php:608
 msgid "Administrators can always open the portal. A user needs both a role on this list and the portal access capability, which the Store Manager role has by default."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:878
+#: includes/Admin/SettingsPage.php:879
 msgid "Advanced Custom Fields is active, but none of its field groups are attached to products or variations. Once a group is attached to products, its fields will be listed here for you to review."
 msgstr ""
 
@@ -475,7 +475,7 @@ msgstr ""
 msgid "Any combination"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1221
+#: includes/Admin/SettingsPage.php:1244
 msgid "Any of several"
 msgstr ""
 
@@ -487,7 +487,7 @@ msgstr ""
 msgid "Anything worth recording about this order…"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:630
+#: includes/Admin/SettingsPage.php:631
 msgid "Applies while they browse the public site. Administrators keep their toolbar."
 msgstr ""
 
@@ -496,16 +496,16 @@ msgid "Apply"
 msgstr ""
 
 #. translators: 1: contrast ratio, 2: the colour links are drawn in.
-#: includes/Admin/SettingsPage.php:527
+#: includes/Admin/SettingsPage.php:528
 msgid "As text this colour measures %1$s against the page, under the 4.5 that body text needs, so links and the current section are drawn in %2$s instead — the same colour, darkened until it can be read. Buttons and highlights still use exactly the colour you chose."
 msgstr ""
 
 #. translators: %s: contrast ratio.
-#: includes/Admin/SettingsPage.php:533
+#: includes/Admin/SettingsPage.php:534
 msgid "As text this colour measures %s against the page, which clears what body text needs, so it is used exactly as chosen throughout."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1077
+#: includes/Admin/SettingsPage.php:1100
 msgid "Auto"
 msgstr ""
 
@@ -526,8 +526,8 @@ msgstr ""
 msgid "Available for sale"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:748
 #: includes/Admin/SettingsPage.php:749
+#: includes/Admin/SettingsPage.php:750
 msgid "Available sections"
 msgstr ""
 
@@ -580,7 +580,7 @@ msgstr ""
 msgid "Bold"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:312
+#: includes/Admin/SettingsPage.php:313
 msgid "Branding"
 msgstr ""
 
@@ -588,7 +588,7 @@ msgstr ""
 msgid "Breadcrumb"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:461
+#: includes/Admin/SettingsPage.php:462
 msgid "Browser tab icon"
 msgstr ""
 
@@ -628,12 +628,12 @@ msgstr ""
 msgid "Change these products?"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:816
+#: includes/Admin/SettingsPage.php:817
 msgid "Choices"
 msgstr ""
 
 #. translators: %s: field label, e.g. "Logo".
-#: includes/Admin/SettingsPage.php:567
+#: includes/Admin/SettingsPage.php:568
 msgid "Choose %s"
 msgstr ""
 
@@ -642,7 +642,7 @@ msgstr ""
 msgid "Choose a colour for %s"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:273
+#: includes/Admin/SettingsPage.php:274
 msgid "Choose a logo"
 msgstr ""
 
@@ -711,7 +711,7 @@ msgstr ""
 msgid "Confirm new password"
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:486
+#: integrations/Acf/AcfFieldProvider.php:597
 msgid "Copied into this group from another one by a clone field. It stays editable in the WordPress admin."
 msgstr ""
 
@@ -719,7 +719,7 @@ msgstr ""
 msgid "Copy created. You are now editing the copy."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1290
+#: includes/Admin/SettingsPage.php:1313
 msgid "Copy report"
 msgstr ""
 
@@ -792,7 +792,7 @@ msgstr ""
 msgid "Create your first coupon"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:401
+#: includes/Admin/SettingsPage.php:402
 msgid "Current address:"
 msgstr ""
 
@@ -800,7 +800,7 @@ msgstr ""
 msgid "Current password"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1272
+#: includes/Admin/SettingsPage.php:1295
 msgid "Custom field systems"
 msgstr ""
 
@@ -851,12 +851,12 @@ msgstr ""
 msgid "Dashboard"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1216
+#: includes/Admin/SettingsPage.php:1239
 #: includes/Strings.php:76
 msgid "Date"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1217
+#: includes/Admin/SettingsPage.php:1240
 msgid "Date and time"
 msgstr ""
 
@@ -885,11 +885,11 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1274
+#: includes/Admin/SettingsPage.php:1297
 msgid "Detected"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:316
+#: includes/Admin/SettingsPage.php:317
 msgid "Diagnostics"
 msgstr ""
 
@@ -933,7 +933,7 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1218
+#: includes/Admin/SettingsPage.php:1241
 msgid "Dropdown"
 msgstr ""
 
@@ -941,7 +941,7 @@ msgstr ""
 msgid "Duplicate"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1156
+#: includes/Admin/SettingsPage.php:1179
 msgid "Each variation"
 msgstr ""
 
@@ -965,7 +965,7 @@ msgstr ""
 msgid "Edit the code"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1214
+#: includes/Admin/SettingsPage.php:1237
 #: includes/Strings.php:99
 msgid "Email address"
 msgstr ""
@@ -974,11 +974,11 @@ msgstr ""
 msgid "Email this note to the customer"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:385
+#: includes/Admin/SettingsPage.php:386
 msgid "Enable the Store Manager portal"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1267
+#: includes/Admin/SettingsPage.php:1290
 msgid "Environment"
 msgstr ""
 
@@ -1010,11 +1010,11 @@ msgstr ""
 msgid "Export"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:315
+#: includes/Admin/SettingsPage.php:316
 msgid "Extra fields"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:806
+#: includes/Admin/SettingsPage.php:807
 msgid "Extra product fields"
 msgstr ""
 
@@ -1022,11 +1022,11 @@ msgstr ""
 msgid "Fewest in stock first"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:945
+#: includes/Admin/SettingsPage.php:946
 msgid "Field"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:873
+#: includes/Admin/SettingsPage.php:874
 msgid "Fields from Advanced Custom Fields"
 msgstr ""
 
@@ -1038,7 +1038,7 @@ msgstr ""
 msgid "File"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1226
+#: includes/Admin/SettingsPage.php:1249
 msgid "File, such as a PDF"
 msgstr ""
 
@@ -1074,7 +1074,7 @@ msgstr ""
 msgid "For your security, confirm your password before changing your email address."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1212
+#: includes/Admin/SettingsPage.php:1235
 msgid "Formatted text"
 msgstr ""
 
@@ -1086,15 +1086,15 @@ msgstr ""
 msgid "From"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:384
+#: includes/Admin/SettingsPage.php:385
 msgid "Frontend manager"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1287
+#: includes/Admin/SettingsPage.php:1310
 msgid "Full report"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:311
+#: includes/Admin/SettingsPage.php:312
 msgid "General"
 msgstr ""
 
@@ -1131,15 +1131,20 @@ msgstr ""
 msgid "Guest"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1017
+#: includes/Admin/SettingsPage.php:1018
 msgid "Has conditions in ACF that the portal cannot follow, so the portal always shows it"
+msgstr ""
+
+#. translators: %s: other fields with the same name, as "Group › Field".
+#: includes/Admin/SettingsPage.php:1036
+msgid "Has the same name as %s. The portal shows one field for each name, so only one of them can appear. Switch on just one, or give the other a different name in ACF."
 msgstr ""
 
 #: includes/Strings.php:611
 msgid "Heading"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:629
+#: includes/Admin/SettingsPage.php:630
 msgid "Hide the WordPress toolbar for portal users"
 msgstr ""
 
@@ -1147,11 +1152,11 @@ msgstr ""
 msgid "History and notes"
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:99
+#: integrations/Acf/AcfFieldProvider.php:117
 msgid "Holds a password or another secret. The portal never shows fields like this to anybody."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:95
+#: integrations/Acf/AcfFieldProvider.php:113
 msgid "Holds several values arranged together, which the portal cannot show without risking what is stored. It stays editable in the WordPress admin."
 msgstr ""
 
@@ -1163,7 +1168,7 @@ msgstr ""
 msgid "How your store is trading, worked out from your orders."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1224
+#: includes/Admin/SettingsPage.php:1247
 msgid "Image"
 msgstr ""
 
@@ -1225,8 +1230,13 @@ msgstr ""
 msgid "Items sold"
 msgstr ""
 
+#. translators: %s: the field's name in ACF.
+#: integrations/Acf/AcfFieldProvider.php:609
+msgid "Its name, “%s”, starts with an underscore or is one WordPress keeps for its own records, so the portal leaves it alone. Give it another name in ACF to edit it here."
+msgstr ""
+
 #. translators: %s: ACF field group title.
-#: includes/Admin/SettingsPage.php:1060
+#: includes/Admin/SettingsPage.php:1083
 msgid "Its own group (%s)"
 msgstr ""
 
@@ -1267,21 +1277,21 @@ msgstr ""
 msgid "Kind of product"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:815
-#: includes/Admin/SettingsPage.php:1132
+#: includes/Admin/SettingsPage.php:816
+#: includes/Admin/SettingsPage.php:1155
 msgid "Kind of value"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:814
+#: includes/Admin/SettingsPage.php:815
 msgid "Label shown to your team"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:946
+#: includes/Admin/SettingsPage.php:947
 msgid "Label your team sees"
 msgstr ""
 
 #. translators: %s: field label.
-#: includes/Admin/SettingsPage.php:1055
+#: includes/Admin/SettingsPage.php:1078
 msgid "Label your team sees for %s"
 msgstr ""
 
@@ -1336,7 +1346,7 @@ msgid "Leave empty or zero for no limit."
 msgstr ""
 
 #. translators: %s: the site title.
-#: includes/Admin/SettingsPage.php:438
+#: includes/Admin/SettingsPage.php:439
 msgid "Leave empty to use the site title (%s)."
 msgstr ""
 
@@ -1364,7 +1374,7 @@ msgstr ""
 msgid "Leave without saving?"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:481
+#: includes/Admin/SettingsPage.php:482
 msgid "Link text"
 msgstr ""
 
@@ -1380,19 +1390,19 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:640
+#: includes/Admin/SettingsPage.php:641
 msgid "Locked out?"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:445
+#: includes/Admin/SettingsPage.php:446
 msgid "Logo"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:453
+#: includes/Admin/SettingsPage.php:454
 msgid "Logo for dark mode"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1211
+#: includes/Admin/SettingsPage.php:1234
 msgid "Long text"
 msgstr ""
 
@@ -1422,13 +1432,13 @@ msgstr ""
 msgid "Mark at least one option set as “used for variations”, and give it some values, before creating variations."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:314
+#: includes/Admin/SettingsPage.php:315
 msgid "Modules"
 msgstr ""
 
 #: includes/Fields/FieldValues.php:139
 #: includes/Strings.php:598
-#: integrations/Acf/AcfFieldProvider.php:1016
+#: integrations/Acf/AcfFieldProvider.php:1193
 msgid "More details"
 msgstr ""
 
@@ -1504,8 +1514,8 @@ msgstr ""
 msgid "Never these products"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:925
-#: includes/Admin/SettingsPage.php:1002
+#: includes/Admin/SettingsPage.php:926
+#: includes/Admin/SettingsPage.php:1003
 msgid "New"
 msgstr ""
 
@@ -1526,7 +1536,7 @@ msgstr ""
 msgid "Next: create the variations"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1312
+#: includes/Admin/SettingsPage.php:1335
 msgid "No"
 msgstr ""
 
@@ -1571,7 +1581,7 @@ msgstr ""
 msgid "No limit"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:448
+#: includes/Admin/SettingsPage.php:449
 msgid "No logo set. The portal shows the store initials instead."
 msgstr ""
 
@@ -1615,7 +1625,7 @@ msgstr ""
 msgid "No products were selected."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:660
+#: includes/Admin/SettingsPage.php:661
 msgid "No roles are on the list, so nobody but an administrator can open the portal."
 msgstr ""
 
@@ -1628,7 +1638,7 @@ msgstr ""
 msgid "No variations yet"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:703
+#: includes/Admin/SettingsPage.php:704
 msgid "Nobody outside the administrators can open the portal yet. Give somebody one of the roles above, and check that role has the portal access capability."
 msgstr ""
 
@@ -1637,7 +1647,7 @@ msgid "Not available"
 msgstr ""
 
 #. translators: %s: why the field cannot be offered.
-#: includes/Admin/SettingsPage.php:1033
+#: includes/Admin/SettingsPage.php:1056
 msgid "Not available in Store Manager. %s"
 msgstr ""
 
@@ -1653,11 +1663,11 @@ msgstr ""
 msgid "Not set"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:456
+#: includes/Admin/SettingsPage.php:457
 msgid "Not set. The main logo is used on dark backgrounds too."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:464
+#: includes/Admin/SettingsPage.php:465
 msgid "Not set. The portal uses the site icon."
 msgstr ""
 
@@ -1725,7 +1735,7 @@ msgstr ""
 msgid "Notifications"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1213
+#: includes/Admin/SettingsPage.php:1236
 msgid "Number"
 msgstr ""
 
@@ -1749,7 +1759,7 @@ msgstr ""
 msgid "Once your shop takes its first order, whoever placed it appears here."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1220
+#: includes/Admin/SettingsPage.php:1243
 msgid "One of several"
 msgstr ""
 
@@ -1842,11 +1852,11 @@ msgstr ""
 msgid "Option sets saved."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:463
+#: includes/Admin/SettingsPage.php:464
 msgid "Optional, and square: a wide logo shrunk into a browser tab is a smudge. Without one the portal uses the site icon from Settings → General."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:455
+#: includes/Admin/SettingsPage.php:456
 msgid "Optional. The portal follows the reader's light or dark setting, and a logo drawn in dark ink disappears on a dark background. Leave this empty if your logo reads on both."
 msgstr ""
 
@@ -1858,8 +1868,8 @@ msgstr ""
 msgid "Or create one for this product"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:948
-#: includes/Admin/SettingsPage.php:1078
+#: includes/Admin/SettingsPage.php:949
+#: includes/Admin/SettingsPage.php:1101
 #: includes/Strings.php:74
 #: includes/Strings.php:425
 msgid "Order"
@@ -1940,7 +1950,7 @@ msgstr ""
 msgid "Paid"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:204
+#: includes/Admin/SettingsPage.php:205
 msgid "Part of this form did not reach the server, which accepts only so many values at once, so the fields it left out were kept as they were. Ask your host to raise max_input_vars, or change fewer fields at a time."
 msgstr ""
 
@@ -2094,11 +2104,11 @@ msgstr ""
 msgid "Please enter %s or more."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:943
+#: integrations/Acf/AcfFieldProvider.php:1120
 msgid "Please enter a colour as a code such as #336699, or as rgba(51, 102, 153, 0.5) to make it see-through."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:942
+#: integrations/Acf/AcfFieldProvider.php:1119
 msgid "Please enter a colour as a code such as #336699."
 msgstr ""
 
@@ -2122,7 +2132,7 @@ msgstr ""
 msgid "Please enter a sale price as a number, or leave it empty."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:933
+#: integrations/Acf/AcfFieldProvider.php:1110
 msgid "Please enter a time as hours and minutes, such as 14:30."
 msgstr ""
 
@@ -2211,19 +2221,19 @@ msgstr ""
 msgid "Please write something before adding a note."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:96
+#: integrations/Acf/AcfFieldProvider.php:114
 msgid "Points at other content on your site, such as a page, a product or a person. It stays editable in the WordPress admin."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:396
+#: includes/Admin/SettingsPage.php:397
 msgid "Portal address"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:426
+#: includes/Admin/SettingsPage.php:427
 msgid "Portal name"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1270
+#: includes/Admin/SettingsPage.php:1293
 msgid "Portal route"
 msgstr ""
 
@@ -2273,8 +2283,8 @@ msgstr ""
 msgid "Product %s"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1061
-#: includes/Admin/SettingsPage.php:1145
+#: includes/Admin/SettingsPage.php:1084
+#: includes/Admin/SettingsPage.php:1168
 #: includes/Fields/FieldRegistry.php:245
 msgid "Product Details"
 msgstr ""
@@ -2307,7 +2317,7 @@ msgstr ""
 msgid "Product with variations"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1155
+#: includes/Admin/SettingsPage.php:1178
 #: includes/Strings.php:59
 #: includes/Strings.php:112
 #: modules/Products/ProductsModule.php:35
@@ -2347,8 +2357,8 @@ msgstr ""
 msgid "Read aloud to customers who cannot see the picture, and used by search engines. A short sentence is enough."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:819
-#: includes/Admin/SettingsPage.php:949
+#: includes/Admin/SettingsPage.php:820
+#: includes/Admin/SettingsPage.php:950
 msgid "Read-only"
 msgstr ""
 
@@ -2376,7 +2386,7 @@ msgstr ""
 msgid "Regular price"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:569
+#: includes/Admin/SettingsPage.php:570
 #: includes/Strings.php:329
 msgid "Remove"
 msgstr ""
@@ -2423,7 +2433,7 @@ msgstr ""
 msgid "Replace photo"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:275
+#: includes/Admin/SettingsPage.php:276
 msgid "Report copied to the clipboard."
 msgstr ""
 
@@ -2432,7 +2442,7 @@ msgstr ""
 msgid "Reports"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1006
+#: includes/Admin/SettingsPage.php:1007
 msgid "Required in ACF"
 msgstr ""
 
@@ -2444,8 +2454,8 @@ msgstr ""
 msgid "Review fields"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:585
 #: includes/Admin/SettingsPage.php:586
+#: includes/Admin/SettingsPage.php:587
 msgid "Roles with portal access"
 msgstr ""
 
@@ -2584,10 +2594,10 @@ msgstr ""
 msgid "Search stock"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:817
-#: includes/Admin/SettingsPage.php:947
-#: includes/Admin/SettingsPage.php:1065
-#: includes/Admin/SettingsPage.php:1148
+#: includes/Admin/SettingsPage.php:818
+#: includes/Admin/SettingsPage.php:948
+#: includes/Admin/SettingsPage.php:1088
+#: includes/Admin/SettingsPage.php:1171
 msgid "Section"
 msgstr ""
 
@@ -2600,7 +2610,7 @@ msgstr ""
 msgid "Select every product on this page"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:613
+#: includes/Admin/SettingsPage.php:614
 msgid "Send portal users back to the portal if they open the WordPress admin"
 msgstr ""
 
@@ -2608,15 +2618,15 @@ msgstr ""
 msgid "Sent to the customer"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:295
+#: includes/Admin/SettingsPage.php:296
 msgid "Settings"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1219
+#: includes/Admin/SettingsPage.php:1242
 msgid "Several from a list"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1225
+#: includes/Admin/SettingsPage.php:1248
 msgid "Several images"
 msgstr ""
 
@@ -2628,11 +2638,11 @@ msgstr ""
 msgid "Short description"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1210
+#: includes/Admin/SettingsPage.php:1233
 msgid "Short text"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:944
+#: includes/Admin/SettingsPage.php:945
 #: includes/Strings.php:514
 msgid "Show"
 msgstr ""
@@ -2645,7 +2655,7 @@ msgstr ""
 msgid "Show the numbers"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:621
+#: includes/Admin/SettingsPage.php:622
 msgid "Show the store's logo and colours on the sign-in screen"
 msgstr ""
 
@@ -2659,7 +2669,7 @@ msgid "Showing %1$s to %2$s of %3$s"
 msgstr ""
 
 #. translators: %s: how many people are listed.
-#: includes/Admin/SettingsPage.php:728
+#: includes/Admin/SettingsPage.php:729
 msgid "Showing the first %s."
 msgstr ""
 
@@ -2667,16 +2677,16 @@ msgstr ""
 msgid "Showing the first matches only"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:428
+#: includes/Admin/SettingsPage.php:429
 msgid "Shown in the browser tab and above the navigation. The internal plugin name is never shown to the client."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:818
-#: includes/Admin/SettingsPage.php:1158
+#: includes/Admin/SettingsPage.php:819
+#: includes/Admin/SettingsPage.php:1181
 msgid "Shown on"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1015
+#: includes/Admin/SettingsPage.php:1016
 msgid "Shown only when another field has a certain value, in the portal as in ACF"
 msgstr ""
 
@@ -2698,7 +2708,7 @@ msgstr ""
 msgid "Sign out"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:620
+#: includes/Admin/SettingsPage.php:621
 msgid "Sign-in screen"
 msgstr ""
 
@@ -2821,13 +2831,13 @@ msgstr ""
 msgid "Stops a discount stacking on top of a sale price."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:813
+#: includes/Admin/SettingsPage.php:814
 msgid "Storage name"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:80
 #: includes/Admin/SettingsPage.php:81
-#: includes/Admin/SettingsPage.php:327
+#: includes/Admin/SettingsPage.php:82
+#: includes/Admin/SettingsPage.php:328
 #: includes/Branding.php:68
 #: includes/Capabilities.php:120
 #: templates/app.php:28
@@ -2836,15 +2846,15 @@ msgid "Store Manager"
 msgstr ""
 
 #. translators: %s: the ACF field type, such as icon_picker.
-#: integrations/Acf/AcfFieldProvider.php:132
+#: integrations/Acf/AcfFieldProvider.php:150
 msgid "Store Manager cannot edit fields of the “%s” kind in this version. Its value is left untouched and stays editable in the WordPress admin."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:329
+#: includes/Admin/SettingsPage.php:330
 msgid "Store Manager settings sections"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:886
+#: includes/Admin/SettingsPage.php:887
 msgid "Store Manager shows only the fields you switch on here. Leave off anything your team should not edit, such as costs, supplier references or codes that other plugins rely on. A field added in ACF later starts switched off and is marked New."
 msgstr ""
 
@@ -2852,7 +2862,7 @@ msgstr ""
 msgid "Store Manager:"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:434
+#: includes/Admin/SettingsPage.php:435
 msgid "Store name"
 msgstr ""
 
@@ -2860,19 +2870,23 @@ msgstr ""
 msgid "Store sections"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:939
+#: includes/Admin/SettingsPage.php:940
 msgid "Switch on every field in this group"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:940
+#: includes/Admin/SettingsPage.php:941
 msgid "Switch them all off"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:776
+#: includes/Admin/SettingsPage.php:1029
+msgid "Switched on, but the portal cannot show it: WordPress loads this field only inside the WordPress admin, not when the portal asks for it. Ask whoever built your site to register its field group on ACF’s acf/init hook for every request, not only for the admin."
+msgstr ""
+
+#: includes/Admin/SettingsPage.php:777
 msgid "Switching a section off hides it from the portal and refuses its endpoints. It never changes or removes any store data."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1274
+#: includes/Admin/SettingsPage.php:1297
 msgid "System"
 msgstr ""
 
@@ -2918,7 +2932,7 @@ msgstr ""
 msgid "That email address is already in use on this site."
 msgstr ""
 
-#: integrations/Acf/AcfFieldProvider.php:666
+#: integrations/Acf/AcfFieldProvider.php:843
 msgid "That field cannot be saved right now. Please try again later."
 msgstr ""
 
@@ -2928,7 +2942,7 @@ msgstr ""
 
 #: includes/Fields/FieldValues.php:377
 #: includes/Fields/Providers/MetaFieldProvider.php:241
-#: integrations/Acf/AcfFieldProvider.php:694
+#: integrations/Acf/AcfFieldProvider.php:871
 msgid "That field could not be saved."
 msgstr ""
 
@@ -3232,7 +3246,7 @@ msgstr ""
 msgid "The stock for this product changed after the preview, so nothing in this row was changed. Import the file again to see the current numbers."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:835
+#: includes/Admin/SettingsPage.php:836
 msgid "The storage name is the key the value is saved under. Use lowercase letters, numbers and underscores. Choices apply to the dropdown, radio and checklist kinds: enter one per line as value|Label, or just the label to use it as both."
 msgstr ""
 
@@ -3244,7 +3258,7 @@ msgstr ""
 msgid "The variations of this kind of product have settings this screen cannot show, so they cannot be changed here."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1269
+#: includes/Admin/SettingsPage.php:1292
 msgid "Theme"
 msgstr ""
 
@@ -3421,7 +3435,7 @@ msgid "This row has no product code, so there is nothing to match it to."
 msgstr ""
 
 #. translators: %s: the server's max_input_vars setting.
-#: includes/Admin/SettingsPage.php:976
+#: includes/Admin/SettingsPage.php:977
 msgid "This site has a lot of fields, and the server accepts at most %s values per form. Some changes on this screen may not save. Ask your host to raise max_input_vars, or review a few groups at a time."
 msgstr ""
 
@@ -3429,7 +3443,7 @@ msgstr ""
 msgid "This site is not set up to accept uploads of this kind."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:411
+#: includes/Admin/SettingsPage.php:412
 msgid "This site uses plain permalinks, so the portal runs from a query-string address instead of a clean one. Choosing any other permalink setting under Settings → Permalinks gives the portal a proper address."
 msgstr ""
 
@@ -3458,7 +3472,7 @@ msgstr ""
 msgid "Those options make %1$s combinations, and at most %2$s can be created at once. Use fewer values, or add the variations you need one at a time."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1223
+#: includes/Admin/SettingsPage.php:1246
 msgid "Tick box"
 msgstr ""
 
@@ -3482,7 +3496,7 @@ msgstr ""
 msgid "Too many incorrect attempts. Please wait a few minutes and try again."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:628
+#: includes/Admin/SettingsPage.php:629
 msgid "Toolbar"
 msgstr ""
 
@@ -3556,7 +3570,7 @@ msgid "Unsaved changes"
 msgstr ""
 
 #. translators: %s: the largest number of extra fields allowed.
-#: includes/Admin/SettingsPage.php:846
+#: includes/Admin/SettingsPage.php:847
 msgid "Up to %s fields can be added. Names belonging to WordPress or WooCommerce are refused, because editing them from the portal would break the store."
 msgstr ""
 
@@ -3608,7 +3622,7 @@ msgstr ""
 msgid "Use this file"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:274
+#: includes/Admin/SettingsPage.php:275
 msgid "Use this logo"
 msgstr ""
 
@@ -3621,7 +3635,7 @@ msgstr ""
 msgid "Used %s times so far."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:523
+#: includes/Admin/SettingsPage.php:524
 msgid "Used for buttons, links and highlights. Hover, edge and text colours are derived from it so the result stays readable whichever colour you choose."
 msgstr ""
 
@@ -3661,8 +3675,8 @@ msgstr ""
 msgid "View all"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1085
-#: includes/Admin/SettingsPage.php:1166
+#: includes/Admin/SettingsPage.php:1108
+#: includes/Admin/SettingsPage.php:1189
 msgid "View only"
 msgstr ""
 
@@ -3743,7 +3757,7 @@ msgstr ""
 msgid "We could not save your details. Please try again."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1215
+#: includes/Admin/SettingsPage.php:1238
 msgid "Web address"
 msgstr ""
 
@@ -3767,11 +3781,11 @@ msgstr ""
 msgid "What kind of file: a photo, or any other file."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:483
+#: includes/Admin/SettingsPage.php:484
 msgid "What the link says, for example \"Get help\" or your company name. Defaults to \"Get help\"."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1264
+#: includes/Admin/SettingsPage.php:1287
 msgid "What this site actually contains. Use it to decide which custom product fields the portal should manage before switching the product editor on. Nothing listed here is editable in the portal until it is explicitly approved."
 msgstr ""
 
@@ -3783,7 +3797,7 @@ msgstr ""
 msgid "When it runs out"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:386
+#: includes/Admin/SettingsPage.php:387
 msgid "When this is off the portal address returns a normal page-not-found and every portal endpoint refuses access."
 msgstr ""
 
@@ -3791,7 +3805,7 @@ msgstr ""
 msgid "Where"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:488
+#: includes/Admin/SettingsPage.php:489
 msgid "Where it goes"
 msgstr ""
 
@@ -3799,7 +3813,7 @@ msgstr ""
 msgid "Where should this link go?"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:471
+#: includes/Admin/SettingsPage.php:472
 msgid "Where your client goes for help"
 msgstr ""
 
@@ -3807,29 +3821,29 @@ msgstr ""
 msgid "Who buys from you, how often, and what they have spent."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:722
+#: includes/Admin/SettingsPage.php:723
 msgid "Who can open the portal"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1268
+#: includes/Admin/SettingsPage.php:1291
 msgid "WooCommerce"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:612
+#: includes/Admin/SettingsPage.php:613
 #: templates/app.php:190
 msgid "WordPress admin"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:622
+#: includes/Admin/SettingsPage.php:623
 msgid "WordPress still does the signing in, so two-factor, single sign-on and security plugins are unaffected. Everyone who signs in to this site sees it, including administrators."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1281
-#: includes/Admin/SettingsPage.php:1312
+#: includes/Admin/SettingsPage.php:1304
+#: includes/Admin/SettingsPage.php:1335
 msgid "Yes"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1222
+#: includes/Admin/SettingsPage.php:1245
 msgid "Yes or no"
 msgstr ""
 
@@ -3883,7 +3897,7 @@ msgstr ""
 msgid "You do not have permission to do that."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:307
+#: includes/Admin/SettingsPage.php:308
 msgid "You do not have permission to manage these settings."
 msgstr ""
 
@@ -3985,7 +3999,7 @@ msgstr ""
 msgid "e.g. Finish"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1129
+#: includes/Admin/SettingsPage.php:1152
 msgid "e.g. Material"
 msgstr ""
 
@@ -3993,7 +4007,7 @@ msgstr ""
 msgid "e.g. Matte"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1122
+#: includes/Admin/SettingsPage.php:1145
 msgid "e.g. material"
 msgstr ""
 
@@ -4009,15 +4023,15 @@ msgstr ""
 msgid "nothing in the period before"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1104
+#: includes/Admin/SettingsPage.php:1127
 msgid "on products"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1101
+#: includes/Admin/SettingsPage.php:1124
 msgid "on products and variations"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1104
+#: includes/Admin/SettingsPage.php:1127
 msgid "on variations"
 msgstr ""
 
@@ -4025,7 +4039,7 @@ msgstr ""
 msgid "products.csv"
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:1137
+#: includes/Admin/SettingsPage.php:1160
 msgid "small|Small\nlarge|Large"
 msgstr ""
 
@@ -4065,6 +4079,6 @@ msgstr ""
 msgid "“%s” is not one of the values this product offers."
 msgstr ""
 
-#: includes/Admin/SettingsPage.php:839
+#: includes/Admin/SettingsPage.php:840
 msgid "“Shown on” decides whether a field belongs to the product as a whole or to each of its variations. A view-only field is shown in the portal but cannot be changed there."
 msgstr ""

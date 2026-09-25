@@ -132,7 +132,14 @@ $kzsm_out();
 
 // ---- Every ACF group, and where each field stops ------------------------------
 
-$kzsm_screen    = acf_get_location_screen( array( 'post_id' => $kzsm_id ) );
+$kzsm_screen = acf_get_location_screen( array( 'post_id' => $kzsm_id ) );
+
+// From 1.3.0-rc.2 the portal counts as the back end for ACF's "Current User"
+// rule, so this check asks the same way when the plugin installed does.
+if ( method_exists( AcfFieldProvider::class, 'as_back_end' ) ) {
+	add_filter( 'acf/location/match_rule/type=current_user', array( AcfFieldProvider::class, 'as_back_end' ), 10, 2 );
+}
+
 $kzsm_rule_text = static function ( array $rule ): string {
 	return ( $rule['param'] ?? '?' ) . ' ' . ( $rule['operator'] ?? '==' ) . ' ' . ( $rule['value'] ?? '' );
 };
@@ -197,12 +204,12 @@ foreach ( (array) acf_get_field_groups() as $kzsm_group ) {
 			$kzsm_why = '';
 		} elseif ( '' !== AcfFieldProvider::unsupported_reason( (string) $kzsm_field['type'] ) ) {
 			$kzsm_why = 'its kind (' . $kzsm_field['type'] . ') is not one the portal edits';
+		} elseif ( ReservedKeys::is_reserved( $kzsm_name ) ) {
+			$kzsm_why = 'its name "' . $kzsm_name . '" starts with an underscore or is one WordPress uses, so the portal refuses it';
 		} elseif ( null === $kzsm_entry ) {
 			$kzsm_why = 'not approved on the Extra fields page';
 		} elseif ( ! $kzsm_entry['enabled'] ) {
 			$kzsm_why = 'switched off on the Extra fields page';
-		} elseif ( ReservedKeys::is_reserved( $kzsm_name ) ) {
-			$kzsm_why = 'its name "' . $kzsm_name . '" starts with an underscore or is one WordPress uses, so the portal refuses it';
 		} elseif ( ! $kzsm_applies ) {
 			$kzsm_why = 'its group does not apply to this product (see the rules above)';
 		} elseif ( isset( $kzsm_by_name[ $kzsm_name ] ) ) {

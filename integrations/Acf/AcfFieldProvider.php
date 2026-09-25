@@ -13,6 +13,7 @@ use Kanzoo\StoreManager\Fields\DiscoversFieldsInterface;
 use Kanzoo\StoreManager\Fields\FieldApprovals;
 use Kanzoo\StoreManager\Fields\FieldConditions;
 use Kanzoo\StoreManager\Fields\FieldDefinition;
+use Kanzoo\StoreManager\Fields\ReservedKeys;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -80,6 +81,23 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	 * @var array<int, string>
 	 */
 	private const LAYOUT_TYPES = array( 'tab', 'message', 'accordion' );
+
+	/**
+	 * Where the portal records approved fields ACF does not load for it.
+	 *
+	 * The Extra fields page runs inside wp-admin and the portal does not, and a
+	 * field group a theme registers only for the admin exists on one and not
+	 * the other. From inside wp-admin nothing looks wrong, so the portal notes
+	 * what it could not find and the page reads the note.
+	 */
+	public const UNLOADED_OPTION = 'kzsm_fields_not_loaded';
+
+	/**
+	 * Whether this request has already noted what it could not load.
+	 *
+	 * @var bool
+	 */
+	private bool $noted = false;
 
 	/**
 	 * Why the ACF types this provider refuses are refused, in plain words.
@@ -173,6 +191,97 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 	}
 
 	/**
+	 * ACF's "Current User is Viewing back end" rule, answered for the portal.
+	 *
+	 * ACF answers it with is_admin(), which is false for every request the
+	 * portal makes, so a group limited to the back end was offered on the Extra
+	 * fields page, approved, and then never shown. The portal is where the store
+	 * is run from, and for the people using it the back end: they edited these
+	 * fields in wp-admin before. So while the portal asks ACF which groups apply,
+	 * "back end" holds and "front end" does not. Every other rule in the group
+	 * still has to hold, and every field in it still needs approval.
+	 *
+	 * @param mixed $result What ACF decided.
+	 * @param mixed $rule   The location rule.
+	 *
+	 * @return mixed
+	 */
+	public static function as_back_end( $result, $rule ) {
+		$value = is_array( $rule ) ? (string) ( $rule['value'] ?? '' ) : '';
+
+		if ( 'viewing_back' !== $value && 'viewing_front' !== $value ) {
+			return $result;
+		}
+
+		$holds = 'viewing_back' === $value;
+
+		return '!=' === (string) ( $rule['operator'] ?? '==' ) ? ! $holds : $holds;
+	}
+
+	/**
+	 * The field groups ACF applies to an object, asked as the portal.
+	 *
+	 * @param array<string, mixed> $location ACF location arguments.
+	 *
+	 * @return array<int, mixed>
+	 */
+	public static function groups_for( array $location ): array {
+		add_filter( 'acf/location/match_rule/type=current_user', array( self::class, 'as_back_end' ), 10, 2 );
+
+		try {
+			return (array) acf_get_field_groups( $location );
+		} finally {
+			remove_filter( 'acf/location/match_rule/type=current_user', array( self::class, 'as_back_end' ), 10 );
+		}
+	}
+
+	/**
+	 * Approved fields the portal last found ACF not loading for it.
+	 *
+	 * @return array<int, string> Approval ids.
+	 */
+	public static function not_loaded(): array {
+		return array_values( array_filter( (array) get_option( self::UNLOADED_OPTION, array() ), 'is_string' ) );
+	}
+
+	/**
+	 * Note the approved fields ACF does not know in this request.
+	 *
+	 * Only outside wp-admin, where the portal runs: inside it, a group
+	 * registered for the admin alone is loaded, and noting from there would
+	 * clear what the portal found. Written only when the list changes.
+	 *
+	 * @param array<string, mixed> $found Fields found for this object, by ACF key.
+	 */
+	private function note_unloaded( array $found ): void {
+		if ( $this->noted || ( function_exists( 'is_admin' ) && is_admin() ) || ! function_exists( 'acf_get_field' ) ) {
+			return;
+		}
+
+		$this->noted = true;
+		$prefix      = $this->id() . ':';
+		$missing     = array();
+
+		foreach ( FieldApprovals::all() as $id => $entry ) {
+			if ( ! $entry['enabled'] || 0 !== strpos( $id, $prefix ) ) {
+				continue;
+			}
+
+			$key = substr( $id, strlen( $prefix ) );
+
+			if ( ! isset( $found[ $key ] ) && ! acf_get_field( $key ) ) {
+				$missing[] = $id;
+			}
+		}
+
+		sort( $missing );
+
+		if ( self::not_loaded() !== $missing ) {
+			update_option( self::UNLOADED_OPTION, $missing, false );
+		}
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public function id(): string {
@@ -212,7 +321,7 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 			? array( 'post_id' => $object_id )
 			: array( 'post_type' => FieldDefinition::SCOPE_VARIATION === $scope ? 'product_variation' : 'product' );
 
-		$groups = acf_get_field_groups( $location );
+		$groups = self::groups_for( $location );
 		$found  = array();
 
 		foreach ( (array) $groups as $group ) {
@@ -229,6 +338,8 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 				}
 			}
 		}
+
+		$this->note_unloaded( $found );
 
 		$fields = array();
 		$order  = 0;
@@ -485,9 +596,24 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 					? self::unsupported_reason( $type )
 					: __( 'Copied into this group from another one by a clone field. It stays editable in the WordPress admin.', 'kanzoo-store-manager' );
 
+				$name = (string) ( $acf_field['name'] ?? '' );
+
+				/*
+				 * The portal refuses a name WordPress keeps for itself, such as
+				 * one starting with an underscore, so the field could be
+				 * approved here and then never appear. It is said here instead.
+				 */
+				if ( '' === $reason && ReservedKeys::is_reserved( $name ) ) {
+					$reason = sprintf(
+						/* translators: %s: the field's name in ACF. */
+						__( 'Its name, “%s”, starts with an underscore or is one WordPress keeps for its own records, so the portal leaves it alone. Give it another name in ACF to edit it here.', 'kanzoo-store-manager' ),
+						$name
+					);
+				}
+
 				$fields[] = array(
 					'id'          => FieldApprovals::id( $this->id(), $key ),
-					'name'        => (string) ( $acf_field['name'] ?? '' ),
+					'name'        => $name,
 					'label'       => (string) ( $acf_field['label'] ?? '' ),
 					'type'        => $type,
 					'supported'   => '' === $reason,
@@ -503,6 +629,57 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 				'scopes' => array_keys( $entry['scopes'] ),
 				'fields' => $fields,
 			);
+		}
+
+		return self::mark_shared_names( $groups );
+	}
+
+	/**
+	 * Say which fields share a name with another one.
+	 *
+	 * The portal knows a field by its name, and ACF stores it under that name
+	 * too, so two fields with one name on the same kind of object are one value
+	 * to the portal: it shows the first and leaves the other out. Approving
+	 * both used to look like it would show both. Each is now told which others
+	 * share its name, as "Group › Label".
+	 *
+	 * @param array<int, array<string, mixed>> $groups Discovered groups.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function mark_shared_names( array $groups ): array {
+		$holders = array();
+
+		foreach ( $groups as $g => $group ) {
+			foreach ( $group['fields'] as $f => $field ) {
+				if ( empty( $field['supported'] ) || '' === $field['name'] ) {
+					continue;
+				}
+
+				foreach ( $group['scopes'] as $scope ) {
+					$holders[ $scope . '|' . $field['name'] ][] = array( $g, $f, $group['title'] . ' › ' . $field['label'] );
+				}
+			}
+		}
+
+		foreach ( $holders as $sharing ) {
+			if ( count( $sharing ) < 2 ) {
+				continue;
+			}
+
+			foreach ( $sharing as $holder ) {
+				$others = array();
+
+				foreach ( $sharing as $other ) {
+					if ( array( $other[0], $other[1] ) !== array( $holder[0], $holder[1] ) ) {
+						$others[] = $other[2];
+					}
+				}
+
+				$current = (array) ( $groups[ $holder[0] ]['fields'][ $holder[1] ]['sharesName'] ?? array() );
+
+				$groups[ $holder[0] ]['fields'][ $holder[1] ]['sharesName'] = array_values( array_unique( array_merge( $current, $others ) ) );
+			}
 		}
 
 		return $groups;

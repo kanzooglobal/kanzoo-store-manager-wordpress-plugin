@@ -289,4 +289,75 @@ final class SettingsPageFieldsTest extends TestCase {
 		$this->assertFalse( $stored[0]['required'] );
 		$this->assertSame( 'product', $stored[0]['scope'] );
 	}
+
+	/**
+	 * One approval row, as the Extra fields page draws it.
+	 *
+	 * @param array<string, mixed>                $field     Discovered field.
+	 * @param array<string, array<string, mixed>> $approvals Stored decisions.
+	 */
+	private function approval_row( array $field, array $approvals ): string {
+		$method = new \ReflectionMethod( SettingsPage::class, 'render_approval_row' );
+
+		$method->setAccessible( true );
+
+		ob_start();
+		$method->invoke( new SettingsPage( Plugin::instance() ), 'kzsm_settings[field_approvals]', $field, $approvals, 'Details' );
+
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * A switched-on field the portal could not load says so, in words.
+	 *
+	 * The page runs inside wp-admin, where the field is loaded, so without the
+	 * portal's note it looked approved and working when it was neither.
+	 */
+	public function test_a_field_the_portal_could_not_load_is_flagged(): void {
+		$field = array(
+			'id'        => 'acf:field_care',
+			'name'      => 'care',
+			'label'     => 'Care',
+			'type'      => 'text',
+			'supported' => true,
+		);
+		$on    = array(
+			'acf:field_care' => array(
+				'enabled'  => true,
+				'label'    => '',
+				'section'  => '',
+				'order'    => null,
+				'readonly' => false,
+			),
+		);
+
+		\WC_Test_State::$options['kzsm_fields_not_loaded'] = array( 'acf:field_care' );
+
+		$this->assertStringContainsString( 'loads this field only inside the WordPress admin', $this->approval_row( $field, $on ) );
+		$this->assertStringNotContainsString( 'loads this field only inside the WordPress admin', $this->approval_row( $field, array() ), 'Not flagged while it is switched off.' );
+
+		unset( \WC_Test_State::$options['kzsm_fields_not_loaded'] );
+
+		$this->assertStringNotContainsString( 'loads this field only inside the WordPress admin', $this->approval_row( $field, $on ) );
+	}
+
+	/**
+	 * A field that shares its name with another one names the other.
+	 */
+	public function test_a_field_sharing_its_name_names_the_other(): void {
+		$row = $this->approval_row(
+			array(
+				'id'         => 'acf:field_a',
+				'name'       => 'subtitle',
+				'label'      => 'Subtitle',
+				'type'       => 'text',
+				'supported'  => true,
+				'sharesName' => array( 'Marketing › Tagline' ),
+			),
+			array()
+		);
+
+		$this->assertStringContainsString( 'Marketing › Tagline', $row );
+		$this->assertStringContainsString( 'only one of them can appear', $row );
+	}
 }
