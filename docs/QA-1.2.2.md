@@ -138,7 +138,7 @@ installable archive; and 11 real-store jobs:
 | 6.6.2 | 9.3.3 | 6.3.6 | posts | 7.4 |
 | 6.0.16 | 7.1.1 | 6.1.8 | posts | 7.4 |
 
-The CI run for the release commit, with each job's result, is in section 13.
+The CI run for the release commit is linked from the release notes (section 13).
 
 ### What CI found along the way
 
@@ -430,4 +430,14 @@ variation's database record is compared before and after an edit.
 
 ## 13. Traceability
 
-TRACE_SECTION
+A file cannot record the commit it is part of, nor the checksum of a zip
+built from that commit, so those are recorded where they can be:
+
+| Item | Where |
+| --- | --- |
+| Version | `1.2.2`: plugin header, `KZSM_VERSION`, `readme.txt` stable tag, translation template |
+| Release commit | The commit tagged `v1.2.2`, which is also the tip of `main` when released |
+| Build command | `./bin/build-zip.sh` from a clean checkout of that commit |
+| Zip | `build/kanzoo-store-manager-1.2.2.zip`; its SHA-256 is in the GitHub release notes, and rebuilding the tag gives the same bytes |
+| CI | The run for the release commit, linked from the release notes; every job must be green |
+| Tested plugin code | Every file that ships in the zip except `readme.txt` and `docs/ADMINISTRATOR.md` is byte-identical to commit `45bbe9c`, where the local runs in section 3 were made |
