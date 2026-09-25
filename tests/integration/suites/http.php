@@ -252,14 +252,15 @@ check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm
 
 // The rest of wp-admin works for an administrator as it did without the
 // plugin: every screen opens, none is sent to the portal, none shows an
-// error, and none but the plugin's own settings carries its files.
+// error, and none but the plugin's own settings carries its files. Orders
+// are a list of posts when they are stored as posts (run.sh's HPOS=off).
 $administrator_pages = array(
 	'Plugins'     => '/wp-admin/plugins.php',
 	'Themes'      => '/wp-admin/themes.php',
 	'Settings'    => '/wp-admin/options-general.php',
 	'Permalinks'  => '/wp-admin/options-permalink.php',
 	'WooCommerce' => '/wp-admin/admin.php?page=wc-settings',
-	'Orders'      => '/wp-admin/admin.php?page=wc-orders',
+	'Orders'      => 'off' === getenv( 'HPOS' ) ? '/wp-admin/edit.php?post_type=shop_order' : '/wp-admin/admin.php?page=wc-orders',
 	'Products'    => '/wp-admin/edit.php?post_type=product',
 	'New product' => '/wp-admin/post-new.php?post_type=product',
 	'Coupons'     => '/wp-admin/edit.php?post_type=shop_coupon',
@@ -270,12 +271,6 @@ $administrator_pages = array(
 
 foreach ( $administrator_pages as $screen => $admin_page ) {
 	$opened = http( 'admin', 'GET', $admin_page );
-
-	// WooCommerce's orders screen is a list of posts when orders are stored
-	// as posts, and it sends an administrator there itself.
-	if ( 302 === $opened['status'] && false !== strpos( $admin_page, 'wc-orders' ) && false !== strpos( $opened['location'], 'post_type=shop_order' ) ) {
-		$opened = http( 'admin', 'GET', $opened['location'] );
-	}
 
 	check(
 		200 === $opened['status'] && false === stripos( $opened['body'], 'critical error' ) && false === stripos( $opened['body'], 'Fatal error' ),
