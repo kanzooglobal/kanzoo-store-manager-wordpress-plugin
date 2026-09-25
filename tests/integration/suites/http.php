@@ -161,7 +161,9 @@ $nonce  = portal_nonce( $portal['body'] );
 
 check( 200 === $portal['status'], 'The portal opens for a store manager', $portal['status'] );
 check( '' !== $nonce, 'The portal page carries a REST nonce for its own script' );
-check( 1 === preg_match( '#kanzoo-store-manager/assets/js/app\.js\?ver=([0-9.]+)#', $portal['body'], $ver ), 'The portal loads its script with the version on it' );
+check( 1 === preg_match( '#kanzoo-store-manager/assets/js/app\.js\?ver=([0-9A-Za-z.-]+)#', $portal['body'], $ver ), 'The portal loads its script with the version on it' );
+$installed = (string) file_get_contents( getenv( 'KZSM_IT_SITE' ) . '/wp-content/plugins/kanzoo-store-manager/kanzoo-store-manager.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+check( 1 === preg_match( '/^ \* Version:\s+(\S+)/m', $installed, $header ) && $header[1] === ( $ver[1] ?? '' ), 'The version on it is the installed plugin\'s whole version, a release candidate\'s suffix included', ( $header[1] ?? '?' ) . ' / ' . ( $ver[1] ?? '?' ) );
 check( false === strpos( $portal['body'], 'id="wpadminbar"' ), 'The WordPress toolbar is not on the portal' );
 check( 1 === preg_match( '/<meta name="robots" content="[^"]*noindex/i', $portal['body'] ) || false !== stripos( (string) ( $portal['headers']['x-robots-tag'] ?? '' ), 'noindex' ), 'The portal asks not to be indexed', $portal['headers']['x-robots-tag'] ?? null );
 
@@ -249,6 +251,14 @@ check( 302 === $admin_login['status'], 'An administrator can sign in', $admin_lo
 $admin_dashboard = http( 'admin', 'GET', '/wp-admin/' );
 check( 200 === $admin_dashboard['status'], 'An administrator still reaches wp-admin', $admin_dashboard['status'] . ' ' . $admin_dashboard['location'] );
 $settings = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings' );
+
+// The Extra fields page runs inside wp-admin, where every field looks fine on
+// its own. It has to say which approved fields the portal cannot show.
+$fields_tab = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings&tab=fields' );
+check( 200 === $fields_tab['status'], 'An administrator opens the Extra fields page', $fields_tab['status'] );
+check( false !== strpos( $fields_tab['body'], 'loads this field only inside the WordPress admin' ), 'It flags the approved field WordPress loads only inside wp-admin' );
+check( false !== strpos( $fields_tab['body'], 'only one of them can appear' ), 'It says which fields share a name' );
+check( false !== strpos( $fields_tab['body'], '_trade_code' ) && false !== strpos( $fields_tab['body'], 'leaves it alone' ), 'It explains why a name the portal refuses cannot be approved' );
 check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm' ), 'An administrator reaches the plugin settings', $settings['status'] );
 
 // The rest of wp-admin works for an administrator as it did without the

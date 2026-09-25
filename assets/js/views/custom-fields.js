@@ -14,7 +14,6 @@ import {
 	checkbox,
 	field,
 	input,
-	section,
 	select,
 	setFieldError,
 	textarea,
@@ -236,11 +235,10 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 
 		inGroup.forEach( ( definition ) => drawn.add( definition.key ) );
 
-		const body = card( {
+		const node = card( {
+			title: label,
 			body: el( 'div', { class: 'kzsm-fieldset' }, inGroup.map( draw ) ),
 		} );
-
-		const node = section( { title: label, body } );
 
 		sectionNodes.push( { node, keys: inGroup.map( ( definition ) => definition.key ) } );
 
@@ -256,11 +254,9 @@ export function buildCustomFields( context, record, onChange, options = {} ) {
 	const orphans = definitions.filter( ( definition ) => ! drawn.has( definition.key ) );
 
 	if ( orphans.length > 0 ) {
-		const node = section( {
+		const node = card( {
 			title: strings.sectionMoreDetails,
-			body: card( {
-				body: el( 'div', { class: 'kzsm-fieldset' }, orphans.map( draw ) ),
-			} ),
+			body: el( 'div', { class: 'kzsm-fieldset' }, orphans.map( draw ) ),
 		} );
 
 		sectionNodes.push( { node, keys: orphans.map( ( definition ) => definition.key ) } );

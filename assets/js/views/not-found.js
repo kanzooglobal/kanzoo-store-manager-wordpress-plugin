@@ -36,6 +36,7 @@ export default {
 			emptyState( {
 				iconName: 'search',
 				title: strings.notFoundHeading,
+				level: 'h1',
 				text: strings.notFoundText,
 				action: button( {
 					label: strings.backToDashboard,

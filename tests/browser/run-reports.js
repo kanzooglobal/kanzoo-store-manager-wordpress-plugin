@@ -9,6 +9,10 @@ const fail = (m) => results.push(['FAIL', m]);
 
 const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
 
+// The chart, breakdown and best sellers are sibling titled cards since 1.3, so
+// each is found by its own title rather than by where it falls on the page.
+const titledCard = (title) => `section.kzsm-card:has(> .kzsm-card__header .kzsm-card__title:text-is("${title}"))`;
+
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 950 } });
@@ -104,7 +108,7 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
     : fail(`${chartRows.length} table rows for ${summary.data.points.length} points`);
 
   // ---- The breakdown adds up ----
-  const lines = await page.$$eval('.kzsm-section:nth-of-type(2) .kzsm-table tbody tr', (rows) =>
+  const lines = await page.$$eval(titledCard('How this is worked out') + ' .kzsm-table tbody tr', (rows) =>
     rows.map((row) => [row.cells[0].textContent.trim(), row.cells[1].textContent.trim()]));
   const amount = (label) => {
     const row = lines.find((l) => l[0] === label);
@@ -187,8 +191,9 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
   await settle();
   await page.waitForTimeout(250);
 
+  const bestSellers = titledCard('Best sellers');
   const sellers = () => page.$$eval(
-    '.kzsm-section:last-of-type .kzsm-table tbody tr td:first-child',
+    bestSellers + ' .kzsm-table tbody tr td:first-child',
     (cells) => cells.map((c) => c.textContent.trim().split('SKU')[0].trim()));
 
   const bySales = await sellers();
@@ -196,20 +201,25 @@ const money = (text) => Number(String(text).replace(/[^0-9.-]/g, ''));
   const anyReport = (url) => url.pathname.includes('/v1/reports');
 
   await page.route(anyReport, async (route) => { asked.push(route.request().url()); await route.continue(); });
-  await page.click('.kzsm-segmented__option:has-text("By items sold")');
+  // The ranking belongs to the list, so it sits in the best sellers card's own header.
+  await page.click(bestSellers + ' .kzsm-card__header .kzsm-segmented__option:has-text("By items sold")');
   await page.waitForTimeout(700);
   const byItems = await sellers();
   await page.unroute(anyReport);
 
-  JSON.stringify(bySales) !== JSON.stringify(byItems)
+  // A list that emptied would differ from the one before it too.
+  byItems.length > 0 && JSON.stringify(bySales) !== JSON.stringify(byItems)
     ? pass('ranking by items sold reorders the list')
-    : fail('the ranking did not change the order: ' + JSON.stringify(bySales));
+    : fail('the ranking did not change the order: ' + JSON.stringify(bySales) + ' became ' + JSON.stringify(byItems));
   asked.length === 1 && /reports\/products/.test(asked[0])
     ? pass('changing the ranking reloads only the list, not the whole report')
     : fail('requests were ' + JSON.stringify(asked));
 
-  const deleted = await page.$$eval('.kzsm-section:last-of-type .kzsm-table tbody tr', (rows) =>
-    rows.filter((r) => r.textContent.includes('no longer in your store')).map((r) => !!r.querySelector('a')));
+  // A best sellers row can now open its product on a click anywhere on it, so
+  // a row that does so is as much a link as an anchor inside it.
+  const deleted = await page.$$eval(bestSellers + ' .kzsm-table tbody tr', (rows) =>
+    rows.filter((r) => r.textContent.includes('no longer in your store'))
+      .map((r) => !!r.querySelector('a') || r.classList.contains('kzsm-table__row--opens')));
   deleted.length === 1 && deleted[0] === false
     ? pass('a product that has since been deleted is listed, but not linked to')
     : fail('deleted product rows were ' + JSON.stringify(deleted));

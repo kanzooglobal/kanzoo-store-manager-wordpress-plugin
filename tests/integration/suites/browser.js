@@ -156,11 +156,14 @@ const check = (ok, label, detail) => {
     const priceBoxes = page.locator('[id^="kzsm-v"][id$="-regularPrice"]');
     check(await priceBoxes.count() === 2, 'One variation is made for each colour', await priceBoxes.count());
 
-    for (let i = 0; i < await priceBoxes.count(); i++) {
-      const box = priceBoxes.nth(i);
-      const id = (await box.getAttribute('id')).match(/kzsm-v(\d+)-/)[1];
-      await box.fill(String(20 + i * 5));
-      await page.locator('.kzsm-card', { has: page.locator(`#kzsm-v${ id }-regularPrice`) }).locator('.kzsm-savebar .kzsm-button--primary').click();
+    // Each variation is a row that opens to its own form and its own Save.
+    const rows = page.locator('.kzsm-variation');
+    for (let i = 0; i < await rows.count(); i++) {
+      const row = rows.nth(i);
+      const summary = row.locator('.kzsm-variation__summary');
+      if (await summary.getAttribute('aria-expanded') !== 'true') await summary.click();
+      await row.locator('[id^="kzsm-v"][id$="-regularPrice"]').fill(String(20 + i * 5));
+      await row.locator('.kzsm-savebar .kzsm-button--primary').click();
       await settle();
     }
 
@@ -186,6 +189,10 @@ const check = (ok, label, detail) => {
     await page.goto(BASE + `/manage/products/${ boardId }/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('#kzsm-cf-sub_title', { timeout: 15000 }).catch(() => {});
     check(await page.locator('#kzsm-cf-sub_title').count() === 1, 'An approved ACF field is on the product screen');
+    // A group limited to ACF's back end, empty on this product: shown, and empty.
+    check(await page.locator('#kzsm-cf-back_note').count() === 1, 'An approved field from a group limited to the back end is on the product screen');
+    check(await page.inputValue('#kzsm-cf-back_note').catch(() => 'missing') === '', 'An approved field with nothing stored is shown empty');
+    check(await page.locator('#kzsm-cf-front_note, #kzsm-cf-admin_only_note, [id="kzsm-cf-_trade_code"]').count() === 0, 'Fields the portal does not show are not on the product screen');
     check(await page.locator('#kzsm-cf-trade_password').count() === 0, 'A password field is not on the product screen');
     check(!(await page.content()).includes('S3cret-Trade-Pass'), 'A password value is nowhere in the page');
 
@@ -316,7 +323,10 @@ const check = (ok, label, detail) => {
 
       const layout = await page.evaluate(() => ({
         overflow: document.documentElement.scrollWidth - window.innerWidth,
+        // The top bar names the screen and the screen opens with its own heading.
         heading: Boolean(document.querySelector('[data-kzsm-page-title]') && document.querySelector('[data-kzsm-page-title]').textContent.trim())
+          && document.querySelectorAll('#kzsm-main h1').length === 1
+          && Boolean(document.querySelector('#kzsm-main h1').textContent.trim())
           && Boolean(document.querySelector('#kzsm-main .kzsm-page, #kzsm-main .kzsm-editor, #kzsm-main table')),
         failure: Boolean(document.querySelector('.kzsm-page .kzsm-alert--danger')),
       }));

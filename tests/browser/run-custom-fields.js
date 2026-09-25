@@ -53,12 +53,18 @@ const fail = (m) => results.push(['FAIL', m]);
   });
 
   await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
-  await page.waitForSelector('label.kzsm-toggle:has-text("Gift wrapped")', { timeout: 6000 });
+  await page.waitForSelector('label.kzsm-toggle:has-text("Gift wrapped")', { state: 'attached', timeout: 6000 });
 
-  // Each variation is a card holding its own fields; the rows are found by
+  // Each variation is a row holding its own fields; the rows are found by
   // what they contain rather than by id, since ids are what is under test.
-  const rows = page.locator('.kzsm-card:has(.kzsm-savebar--inline)');
+  const rows = page.locator('.kzsm-variation:has(.kzsm-savebar--inline)');
   const wrapIn = (row) => rows.nth(row).locator('label.kzsm-toggle:has-text("Gift wrapped") input');
+  // A row's form stays folded until the row is opened, as a person would.
+  const openRow = async (list, row) => {
+    const summary = list.nth(row).locator('.kzsm-variation__summary');
+    if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
+  };
+  await openRow(rows, 1);
 
   const ids = await page.$$eval('[id]', (nodes) => nodes.map((node) => node.id).filter((id) => /gift_wrap|finish_note/.test(id)));
   const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
@@ -159,12 +165,17 @@ const fail = (m) => results.push(['FAIL', m]);
 
   // Each variation follows its own switch.
   await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
-  await page.waitForSelector('label.kzsm-toggle:has-text("Warranty on this one")', { timeout: 6000 });
-  const variationRows = page.locator('.kzsm-card:has(.kzsm-savebar--inline)');
+  await page.waitForSelector('label.kzsm-toggle:has-text("Warranty on this one")', { state: 'attached', timeout: 6000 });
+  const variationRows = page.locator('.kzsm-variation:has(.kzsm-savebar--inline)');
   const noteShown = (row) => variationRows.nth(row).locator('input[name="warranty_note"]').isVisible();
+  await openRow(variationRows, 1);
   await variationRows.nth(1).locator('label.kzsm-toggle:has-text("Warranty on this one")').click();
-  !(await noteShown(0)) && (await noteShown(1))
-    ? pass('on the variations screen each row shows its own dependent field') : fail(`first shown=${await noteShown(0)} second shown=${await noteShown(1)}`);
+  // The first row is opened too (the changed second one stays open), so its
+  // note is hidden by its own switch rather than by a folded row.
+  await openRow(variationRows, 0);
+  const firstOpen = await variationRows.nth(0).locator('label.kzsm-toggle:has-text("Warranty on this one")').isVisible();
+  firstOpen && !(await noteShown(0)) && (await noteShown(1))
+    ? pass('on the variations screen each row shows its own dependent field') : fail(`first open=${firstOpen} first shown=${await noteShown(0)} second shown=${await noteShown(1)}`);
 
   // Typed into, then hidden again: the only change is to a field nobody can
   // see, so there is nothing to save.
@@ -325,7 +336,7 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('once the missing photo is removed, the new order saves') : fail('gallery sent ' + JSON.stringify(galleryWrites.bodies));
 
   // The product's own gallery uses the same counted labels.
-  const ownLabels = await page.$$eval('.kzsm-editor__side .kzsm-photo-grid button[aria-label]', (nodes) => nodes.map((node) => node.getAttribute('aria-label')));
+  const ownLabels = await page.$$eval('.kzsm-media-editor__gallery .kzsm-photo-grid button[aria-label]', (nodes) => nodes.map((node) => node.getAttribute('aria-label')));
   ownLabels.length > 0 && ownLabels.every((label) => !label.includes('%')) && ownLabels.includes('Move photo 1 later')
     ? pass('photo buttons say which photo they move') : fail('labels were ' + JSON.stringify(ownLabels));
 

@@ -12,22 +12,25 @@ import { sprintf } from '../core/format.js';
 import { getCatalogOptions } from '../core/catalog.js';
 import {
 	alert,
-	badge,
 	button,
 	card,
 	emptyState,
 	failureCard,
 	hiddenLabel,
 	menuButton,
+	pageHeader,
 	pagination,
 	searchInput,
 	select,
 	setBusy,
 	skeleton,
+	setFilterCount,
 	sortButton,
 	table,
 	thumbnail,
+	toolbar,
 } from '../ui/components.js';
+import { productStatusBadge, stockBadge } from '../ui/status.js';
 import { confirmDialog } from '../ui/modal.js';
 import { exportProducts, importProducts } from './spreadsheet.js';
 
@@ -37,21 +40,6 @@ const SORTABLE = {
 	price: 'price',
 	stock: 'stock',
 	updatedAt: 'modified',
-};
-
-/** Stock status to badge tone. */
-const STOCK_TONES = {
-	instock: 'success',
-	outofstock: 'danger',
-	onbackorder: 'warning',
-};
-
-/** Post status to badge tone. */
-const STATUS_TONES = {
-	publish: 'success',
-	draft: '',
-	pending: 'warning',
-	private: 'info',
 };
 
 /** List state, deliberately persistent for the lifetime of the page. */
@@ -138,8 +126,8 @@ function spreadsheetControls( context, refresh ) {
 	const download = button( {
 		label: strings.exportLabel,
 		variant: 'secondary',
-		size: 'sm',
 		iconName: 'upload',
+		collapse: true,
 		onClick: () => exportProducts( context, currentFilters(), download ),
 	} );
 
@@ -168,8 +156,8 @@ function spreadsheetControls( context, refresh ) {
 	const upload = button( {
 		label: strings.importLabel,
 		variant: 'secondary',
-		size: 'sm',
 		iconName: 'inbox',
+		collapse: true,
 		onClick: () => file.click(),
 	} );
 
@@ -209,38 +197,32 @@ function buildToolbar( context, options, refresh ) {
 			} )
 		);
 
-	return el(
-		'div',
-		{ class: 'kzsm-toolbar' },
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__search' },
-			searchInput( {
-				id: 'kzsm-product-search',
-				label: strings.searchProducts,
-				placeholder: strings.searchProductsPlaceholder,
-				value: state.search,
-				onInput: ( value ) => {
-					if ( value === state.search ) {
-						return;
-					}
+	return toolbar( {
+		strings,
+		active: [ state.status, state.type, state.category, state.stock ].filter( Boolean ).length,
+		search: searchInput( {
+			id: 'kzsm-product-search',
+			label: strings.searchProducts,
+			placeholder: strings.searchProductsPlaceholder,
+			value: state.search,
+			onInput: ( value ) => {
+				if ( value === state.search ) {
+					return;
+				}
 
-					state.search = value;
-					state.page = 1;
-					refresh();
-				},
-			} )
-		),
-		el(
-			'div',
-			{ class: 'kzsm-toolbar__filters' },
+				state.search = value;
+				state.page = 1;
+				refresh();
+			},
+		} ),
+		filters: [
 			filter( 'status', strings.filterStatus, options.statuses, strings.allStatuses ),
 			filter( 'type', strings.filterType, options.types, strings.allTypes ),
 			filter( 'category', strings.filterCategory, options.categories, strings.allCategories ),
 			filter( 'stock', strings.filterStock, options.stock, strings.allStock ),
-			spreadsheetControls( context, refresh )
-		)
-	);
+		],
+		trailing: [ spreadsheetControls( context, refresh ) ],
+	} );
 }
 
 /**
@@ -261,9 +243,14 @@ function nameCell( context, row ) {
 
 	return el(
 		'div',
-		{},
-		label,
-		row.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ row.sku }` ) : null
+		{ class: 'kzsm-media-cell' },
+		thumbnail( row.image ? row.image.url : '', row.image ? row.image.alt : '' ),
+		el(
+			'div',
+			{ class: 'kzsm-media-cell__text' },
+			label,
+			row.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ row.sku }` ) : null
+		)
 	);
 }
 
@@ -294,38 +281,6 @@ function priceCell( formatter, strings, row ) {
 	}
 
 	return current;
-}
-
-/**
- * The stock cell.
- *
- * @param {Object} strings Translated strings.
- * @param {Object} row     Product row.
- *
- * @return {Node} Cell contents.
- */
-function stockCell( strings, row ) {
-	const stock = row.stock;
-
-	if ( stock.status === 'outofstock' ) {
-		return badge( strings.outOfStock, 'danger' );
-	}
-
-	if ( stock.status === 'onbackorder' ) {
-		return badge( stock.statusLabel, 'warning' );
-	}
-
-	/*
-	 * Only an exception gets a badge. Giving every healthy row one trains
-	 * people to stop reading them, which defeats the point of the column.
-	 */
-	if ( ! stock.managed || stock.quantity === null ) {
-		return el( 'span', { class: 'kzsm-table__meta' }, stock.statusLabel );
-	}
-
-	const label = sprintf( strings.unitsInStock, stock.quantity );
-
-	return stock.isLow ? badge( label, 'warning' ) : el( 'span', { class: 'kzsm-table__meta' }, label );
 }
 
 /**
@@ -463,6 +418,20 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 	} );
 
 	/**
+	 * A ticked row is shown as chosen, so a long selection can be checked at a
+	 * glance before anything is done to it.
+	 *
+	 * @param {HTMLInputElement} box The row's tick box.
+	 */
+	const markRow = ( box ) => {
+		const row = box.closest( 'tr' );
+
+		if ( row ) {
+			row.classList.toggle( 'is-selected', box.checked );
+		}
+	};
+
+	/**
 	 * Keep the header box in step with the rows under it.
 	 */
 	const syncHeader = () => {
@@ -486,6 +455,7 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 
 			if ( box ) {
 				box.checked = selectAll.checked;
+				markRow( box );
 			}
 		} );
 
@@ -511,6 +481,12 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 
 	return table( {
 		caption: strings.productsTitle,
+		cards: true,
+		rowOpens: true,
+
+		// A card's second line starts under the name: past the tick box, the photo and their gaps.
+		cardIndent: 'calc(16px + 40px + 2 * var(--kzsm-space-3))',
+		rowClass: ( row ) => ( selected.has( row.id ) ? 'is-selected' : '' ),
 		columns: [
 			{
 				key: 'select',
@@ -521,6 +497,8 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 					selectAll
 				),
 				nowrap: true,
+				priority: 'select',
+				className: 'kzsm-table__select',
 				render: ( row ) => {
 					if ( ! row.canEdit && ! row.canDelete ) {
 						return el( 'span', {} );
@@ -541,6 +519,7 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 							selected.delete( row.id );
 						}
 
+						markRow( box );
 						syncHeader();
 					} );
 
@@ -553,16 +532,11 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 				},
 			},
 			{
-				key: 'image',
-				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnImage ),
-				nowrap: true,
-				hideBelow: 'sm',
-				render: ( row ) => thumbnail( row.image ? row.image.url : '', row.image ? row.image.alt : '' ),
-			},
-			{
 				key: 'name',
 				...sortable( 'name', strings.columnProduct ),
+				labelText: strings.columnProduct,
 				wide: true,
+				priority: 'primary',
 				render: ( row ) => nameCell( context, row ),
 			},
 			{
@@ -570,37 +544,46 @@ function buildTable( context, rows, refresh, selected, bulkbar ) {
 				label: strings.columnType,
 				nowrap: true,
 				hideBelow: 'lg',
-				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, row.typeLabel ),
+				hideInCards: true,
+				className: 'kzsm-table__muted',
+				render: ( row ) => row.typeLabel,
 			},
 			{
 				key: 'price',
 				...sortable( 'price', strings.columnPrice ),
+				labelText: strings.columnPrice,
 				numeric: true,
 				nowrap: true,
+				priority: 'end',
 				render: ( row ) => priceCell( formatter, strings, row ),
 			},
 			{
 				key: 'stock',
 				...sortable( 'stock', strings.columnStock ),
+				labelText: strings.columnStock,
 				nowrap: true,
-				render: ( row ) => stockCell( strings, row ),
+				render: ( row ) => stockBadge( strings, row.stock ),
 			},
 			{
 				key: 'status',
 				label: strings.columnStatus,
 				nowrap: true,
-				render: ( row ) => badge( row.statusLabel, STATUS_TONES[ row.status ] ?? '', true ),
+				render: ( row ) => productStatusBadge( row.status, row.statusLabel ),
 			},
 			{
 				key: 'updatedAt',
 				...sortable( 'updatedAt', strings.columnUpdated ),
+				labelText: strings.columnUpdated,
 				nowrap: true,
 				hideBelow: 'md',
-				render: ( row ) => el( 'span', { class: 'kzsm-table__meta' }, formatter.date( row.updatedAt ) ),
+				hideInCards: true,
+				className: 'kzsm-table__muted',
+				render: ( row ) => formatter.date( row.updatedAt ),
 			},
 			{
 				key: 'actions',
 				label: el( 'span', { class: 'kzsm-sr-only' }, strings.columnActions ),
+				priority: 'actions',
 				render: ( row ) => actionsCell( context, row, refresh ),
 			},
 		],
@@ -659,9 +642,13 @@ function buildResults( context, rows, paging, refresh, selected, bulkbar ) {
 	return el(
 		'div',
 		{ class: 'kzsm-stack' },
+		/*
+		 * Announced whenever the results change. It is only seen when the list
+		 * has one page: with more, the pagination under the table says the same.
+		 */
 		el(
 			'p',
-			{ class: 'kzsm-toolbar__count', role: 'status' },
+			{ class: paging.total > paging.perPage ? 'kzsm-sr-only' : 'kzsm-toolbar__count', role: 'status' },
 			sprintf(
 				strings.showingRange,
 				( paging.page - 1 ) * paging.perPage + 1,
@@ -716,13 +703,14 @@ function buildBulkBar( context, selected, refresh ) {
 
 	const trash = button( {
 		label: strings.moveToTrash,
-		variant: 'danger',
+		variant: 'danger-quiet',
+		iconName: 'trash',
 		onClick: () => run( 'trash' ),
 	} );
 
 	const clear = button( {
 		label: strings.bulkClearSelection,
-		variant: 'secondary',
+		variant: 'ghost',
 		onClick: () => refresh(),
 	} );
 
@@ -886,27 +874,6 @@ export default {
 	},
 
 	/**
-	 * Top bar actions.
-	 *
-	 * @param {Object} context View context.
-	 *
-	 * @return {Node|null} Actions.
-	 */
-	actions( context ) {
-		if ( ! context.bootstrap.capabilities[ 'products.create' ] ) {
-			return null;
-		}
-
-		return button( {
-			label: context.strings.addProduct,
-			variant: 'primary',
-			iconName: 'plus',
-			href: context.router.href( '/products/new' ),
-			path: '/products/new',
-		} );
-	},
-
-	/**
 	 * Build the page.
 	 *
 	 * @param {Object} context View context.
@@ -918,7 +885,7 @@ export default {
 		const options = await getCatalogOptions( api, signal );
 
 		const region = el( 'div', { class: 'kzsm-stack' } );
-		let toolbar = buildToolbar( context, options, ( next ) => refresh( next ) );
+		let bar = buildToolbar( context, options, ( next ) => refresh( next ) );
 
 		/**
 		 * Products ticked for a change, keyed by id and holding the row so the
@@ -929,7 +896,20 @@ export default {
 		const selected = new Map();
 
 		const bulkbar = buildBulkBar( context, selected, () => refresh() );
-		const page = el( 'div', { class: 'kzsm-page' }, toolbar, region, bulkbar.element );
+		const header = pageHeader( {
+			title: strings.productsTitle,
+			subtitle: strings.productsSubtitle,
+			actions: context.bootstrap.capabilities[ 'products.create' ]
+				? button( {
+					label: strings.addProduct,
+					variant: 'primary',
+					iconName: 'plus',
+					href: context.router.href( '/products/new' ),
+					path: '/products/new',
+				} )
+				: null,
+		} );
+		const page = el( 'div', { class: 'kzsm-page' }, header, bar, region, bulkbar.element );
 
 		/*
 		 * The newest request wins. Filtering, searching, sorting and paging all
@@ -967,8 +947,10 @@ export default {
 			if ( settings.rebuildToolbar ) {
 				const rebuilt = buildToolbar( context, options, ( next ) => refresh( next ) );
 
-				page.replaceChild( rebuilt, toolbar );
-				toolbar = rebuilt;
+				page.replaceChild( rebuilt, bar );
+				bar = rebuilt;
+			} else {
+				setFilterCount( bar, [ state.status, state.type, state.category, state.stock ].filter( Boolean ).length, strings );
 			}
 
 			selected.clear();

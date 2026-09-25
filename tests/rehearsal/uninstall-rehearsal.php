@@ -19,6 +19,7 @@ $GLOBALS['problems'] = 0;
 $GLOBALS['options']  = array(
 	'kzsm_settings'     => array( 'route_base' => 'manage' ),
 	'kzsm_activated_at' => 1758585600,
+	'kzsm_fields_not_loaded' => array( 'acf:field_admin_only' ),
 	'woocommerce_currency' => 'GBP',
 	'_transient_wc_report_sales' => 'cached',
 );
@@ -85,6 +86,7 @@ echo "\nWhat is left behind:\n";
 
 kzsm_expect( ! isset( $GLOBALS['options']['kzsm_settings'] ), "the plugin's own settings are gone" );
 kzsm_expect( ! isset( $GLOBALS['options']['kzsm_activated_at'] ), "the plugin's own bookkeeping is gone" );
+kzsm_expect( ! isset( $GLOBALS['options']['kzsm_fields_not_loaded'] ), "the portal's note of fields it could not load is gone" );
 kzsm_expect( ! isset( $GLOBALS['roles']['kzsm_store_manager'] ), 'the role the plugin created is gone' );
 
 kzsm_expect( isset( $GLOBALS['options']['woocommerce_currency'] ), "WooCommerce's settings are untouched" );

@@ -55,10 +55,12 @@ const pass = (m) => results.push(['ok  ', m]);
   const navActive = await page.$$eval('.kzsm-nav__link.is-active', (n) => n.map((x) => x.dataset.path));
   navActive.join() === '/products' ? pass('Products is the active navigation item') : fail('active nav was ' + navActive);
 
-  const addButton = await page.textContent('.kzsm-topbar__actions .kzsm-button').catch(() => '');
-  addButton.includes('Add product') ? pass('Add product is the contextual primary action') : fail('top bar action was ' + JSON.stringify(addButton));
+  const addButton = await page.textContent('.kzsm-page-header__actions .kzsm-button').catch(() => '');
+  addButton.includes('Add product') ? pass('Add product is the contextual primary action') : fail('page header action was ' + JSON.stringify(addButton));
 
-  const countText = await page.textContent('.kzsm-toolbar__count[role="status"]');
+  // With more than one page the pagination shows the range, so the count line
+  // is left to screen readers rather than said twice on screen.
+  const countText = await page.textContent('p.kzsm-sr-only[role="status"]').catch(() => '');
   countText.includes('25') ? pass('result count reported (' + countText.trim() + ')') : fail('count text was ' + countText);
 
   const pager = await page.$('.kzsm-pagination');
@@ -242,17 +244,21 @@ const pass = (m) => results.push(['ok  ', m]);
   const nameValue = await page.inputValue('#kzsm-name').catch(() => '');
   nameValue ? pass(`editor loaded the product (“${ nameValue }”)`) : fail('editor did not load a product name');
 
-  const editorTitle = await page.textContent('.kzsm-topbar__title');
-  editorTitle === nameValue ? pass('top bar shows the product name') : fail(`top bar was "${editorTitle}"`);
+  // The name heads the page and ends the breadcrumb in the top bar.
+  const editorTitle = await page.textContent('h1.kzsm-page__title').catch(() => '');
+  const editorCrumb = await page.isVisible('.kzsm-crumbs__current[data-kzsm-page-title]')
+    ? await page.textContent('.kzsm-crumbs__current[data-kzsm-page-title]') : '(hidden)';
+  editorTitle === nameValue && editorCrumb === nameValue
+    ? pass('page heading and breadcrumb show the product name') : fail(`heading was "${editorTitle}", breadcrumb "${editorCrumb}"`);
 
   const editorNav = await page.$$eval('.kzsm-nav__link.is-active', (n) => n.map((x) => x.dataset.path));
   editorNav.join() === '/products' ? pass('Products stays highlighted while editing a product') : fail('active nav in editor was ' + JSON.stringify(editorNav));
 
-  const back = await page.textContent('.kzsm-backlink').catch(() => '');
+  const back = await page.textContent('.kzsm-page-header__back').catch(() => '');
   back.includes('Back to products') ? pass('editor offers a way back to the list') : fail('back link was ' + JSON.stringify(back));
 
-  const sections = await page.$$eval('.kzsm-section__title', (n) => n.map((x) => x.textContent.trim()));
-  ['Basic information', 'Pricing', 'Inventory', 'Publishing', 'Organization'].every((s) => sections.includes(s))
+  const sections = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
+  ['Product information', 'Pricing', 'Inventory', 'Status', 'Organization'].every((s) => sections.includes(s))
     ? pass('editor groups fields into the specified sections') : fail('sections were ' + JSON.stringify(sections));
 
   const saveState = await page.textContent('.kzsm-savebar__state');
@@ -325,6 +331,14 @@ const pass = (m) => results.push(['ok  ', m]);
   const describedBy = ((await page.getAttribute('#kzsm-name', 'aria-describedby')) || '').split(/\s+/);
   describedBy.includes('kzsm-name-error') ? pass('the field is described by its error, so a screen reader says why') : fail('aria-describedby was ' + JSON.stringify(describedBy));
 
+  // Correcting the field and pressing Save again is the very next thing
+  // anybody does, so the toast reporting the refusal must not lie over Save.
+  const saveReachable = await page.$eval('.kzsm-savebar .kzsm-button--primary', (button) => {
+    const r = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+  });
+  saveReachable ? pass('Save can be pressed again after a refused save') : fail('the toast reporting the refusal covered the Save button');
+
   await page.fill('#kzsm-name', 'Renamed by the portal');
   await page.click('.kzsm-savebar .kzsm-button--primary');
   await page.waitForTimeout(900);
@@ -383,7 +397,7 @@ const pass = (m) => results.push(['ok  ', m]);
   await page.goto(BASE + '/manage/products/102/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });
 
-  const fieldSections = await page.$$eval('.kzsm-section__title', (n) => n.map((x) => x.textContent.trim()));
+  const fieldSections = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
   fieldSections.includes('Artisan Information')
     ? pass('custom fields are grouped under the section they were given')
     : fail('sections were ' + JSON.stringify(fieldSections));
@@ -505,9 +519,9 @@ const pass = (m) => results.push(['ok  ', m]);
 
   // ---- Variations ----
   await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
-  await page.waitForSelector('.kzsm-card', { timeout: 6000 });
+  await page.waitForSelector('.kzsm-variation', { timeout: 6000 });
 
-  const variationTitles = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
+  const variationTitles = await page.$$eval('.kzsm-variation__name .kzsm-table__primary', (n) => n.map((x) => x.textContent.trim()));
   variationTitles.length === 2 && variationTitles[0].includes('Indigo')
     ? pass('each variation is listed by its combination') : fail('variations were ' + JSON.stringify(variationTitles));
 
@@ -518,11 +532,13 @@ const pass = (m) => results.push(['ok  ', m]);
   const firstSave = page.locator('.kzsm-savebar--inline .kzsm-button--primary').first();
   await firstSave.isDisabled() ? pass('a row with no changes cannot be saved') : fail('save was enabled on a clean row');
 
+  // With more than one variation every row starts folded to its summary line.
+  await page.click('.kzsm-variation:nth-child(1) .kzsm-variation__summary');
   await page.fill('#kzsm-v9001-regularPrice', '31.50');
   await page.waitForTimeout(200);
   await firstSave.isDisabled() ? fail('save stayed disabled after an edit') : pass('editing a row enables its save');
 
-  const otherState = await page.textContent('.kzsm-card:nth-of-type(2) .kzsm-savebar__state');
+  const otherState = await page.textContent('.kzsm-variation:nth-child(2) .kzsm-savebar__state');
   otherState.includes('All changes saved')
     ? pass('editing one variation leaves the others clean') : fail('the other row read ' + JSON.stringify(otherState));
 
@@ -558,7 +574,7 @@ const pass = (m) => results.push(['ok  ', m]);
   // ---- New product ----
   await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 }).catch(() => {});
-  const newTitle = await page.textContent('.kzsm-topbar__title');
+  const newTitle = await page.textContent('h1.kzsm-page__title').catch(() => '');
   newTitle === 'Add product' ? pass('new product screen titled correctly') : fail('new title was ' + JSON.stringify(newTitle));
 
   const newButtons = await page.$$eval('.kzsm-savebar .kzsm-button', (n) => n.map((x) => x.textContent.trim()));
@@ -966,15 +982,17 @@ const pass = (m) => results.push(['ok  ', m]);
   await page.goto(BASE + '/manage/products/', { waitUntil: 'networkidle' });
   await settle();
 
-  const mobileHeaders = await page.$$eval('.kzsm-table th', (n) =>
-    n.filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent.trim()).filter(Boolean));
-  const keeps = ['Product', 'Price', 'Stock', 'Status'];
-  keeps.every((h) => mobileHeaders.some((m) => m.startsWith(h)))
-    ? pass('phone keeps the columns that matter (' + mobileHeaders.join(', ') + ')')
-    : fail('phone columns were ' + JSON.stringify(mobileHeaders));
+  // On a phone each row is drawn as a card and the header row is only there
+  // for screen readers, so what a row still shows is what the card holds.
+  const mobileColumns = await page.$$eval('.kzsm-table tbody tr:first-child td', (n) =>
+    n.filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0).map((x) => x.dataset.column));
+  const keeps = ['name', 'price', 'stock', 'status'];
+  keeps.every((h) => mobileColumns.includes(h))
+    ? pass('phone keeps the columns that matter (' + mobileColumns.join(', ') + ')')
+    : fail('phone columns were ' + JSON.stringify(mobileColumns));
 
-  !mobileHeaders.some((m) => m.startsWith('Type') || m.startsWith('Last updated'))
-    ? pass('phone drops the secondary columns') : fail('secondary columns still shown: ' + JSON.stringify(mobileHeaders));
+  !mobileColumns.some((m) => m === 'type' || m === 'updatedAt')
+    ? pass('phone drops the secondary columns') : fail('secondary columns still shown: ' + JSON.stringify(mobileColumns));
 
   await page.screenshot({ path: (process.env.KZSM_SHOT_DIR || __dirname) + '/products-mobile.png', fullPage: false });
 

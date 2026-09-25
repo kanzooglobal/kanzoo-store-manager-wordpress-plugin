@@ -84,7 +84,14 @@ function applyProps( node, props ) {
 		}
 
 		if ( key === 'style' && typeof value === 'object' ) {
-			Object.assign( node.style, value );
+			// A custom property can only be set through setProperty().
+			Object.keys( value ).forEach( ( name ) => {
+				if ( name.startsWith( '--' ) ) {
+					node.style.setProperty( name, value[ name ] );
+				} else {
+					node.style[ name ] = value[ name ];
+				}
+			} );
 
 			return;
 		}

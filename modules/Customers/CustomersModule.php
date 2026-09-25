@@ -38,7 +38,7 @@ final class CustomersModule extends AbstractModule {
 	 * {@inheritDoc}
 	 */
 	public function icon(): string {
-		return 'user';
+		return 'users';
 	}
 
 	/**

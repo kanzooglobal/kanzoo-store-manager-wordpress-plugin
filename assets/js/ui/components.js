@@ -16,8 +16,12 @@ import { sprintf } from '../core/format.js';
  * short labels a table repeats down a column: five buttons all called "Open"
  * are announced out of their row and are then all the same button.
  *
+ * `collapse` lets a button with an icon drop its words on a phone, and
+ * `external` opens a link, such as the product on the storefront, in a new tab.
+ *
  * @param {Object} options `label`, `ariaLabel`, `variant`, `size`, `iconName`,
- *                         `onClick`, `href`, `disabled`, `type`, `block`.
+ *                         `onClick`, `href`, `disabled`, `type`, `block`, `collapse`,
+ *                         `external`.
  *
  * @return {HTMLElement} Button or link styled as a button.
  */
@@ -34,6 +38,8 @@ export function button( options = {} ) {
 		disabled = false,
 		type = 'button',
 		block = false,
+		collapse = false,
+		external = false,
 	} = options;
 
 	const className = [
@@ -41,6 +47,7 @@ export function button( options = {} ) {
 		`kzsm-button--${ variant }`,
 		size ? `kzsm-button--${ size }` : '',
 		block ? 'kzsm-button--block' : '',
+		collapse && iconName ? 'kzsm-button--collapse' : '',
 	]
 		.filter( Boolean )
 		.join( ' ' );
@@ -56,6 +63,7 @@ export function button( options = {} ) {
 				...( ariaLabel ? { 'aria-label': ariaLabel } : {} ),
 				...( path !== undefined ? { dataset: { path } } : {} ),
 				...( disabled ? { 'aria-disabled': 'true' } : {} ),
+				...( external ? { target: '_blank', rel: 'noopener' } : {} ),
 			},
 			children
 		);
@@ -110,12 +118,16 @@ export function iconButton( options = {} ) {
 /**
  * A surface card, optionally with a header and footer.
  *
- * @param {Object} options `title`, `actions`, `body`, `footer`, `flush`.
+ * The title is an `h2` by default: a card is a section of the page under its
+ * `h1`. A card inside a titled section passes `level: 'h3'`.
+ *
+ * @param {Object} options `title`, `subtitle`, `actions`, `body`, `footer`,
+ *                         `flush`, `level`, `className`.
  *
  * @return {HTMLElement} Card.
  */
 export function card( options = {} ) {
-	const { title, actions, body, footer, flush = false } = options;
+	const { title, subtitle, actions, body, footer, flush = false, level = 'h2', className = '' } = options;
 	const children = [];
 
 	if ( title || actions ) {
@@ -123,7 +135,14 @@ export function card( options = {} ) {
 			el(
 				'div',
 				{ class: 'kzsm-card__header' },
-				title ? el( 'h3', { class: 'kzsm-card__title' }, title ) : el( 'span' ),
+				title
+					? el(
+						'div',
+						{ class: 'kzsm-card__heading' },
+						el( level, { class: 'kzsm-card__title' }, title ),
+						subtitle ? el( 'p', { class: 'kzsm-card__subtitle' }, subtitle ) : null
+					)
+					: el( 'span' ),
 				actions ? el( 'div', { class: 'kzsm-row' }, actions ) : null
 			)
 		);
@@ -135,26 +154,33 @@ export function card( options = {} ) {
 		children.push( el( 'div', { class: 'kzsm-card__footer' }, footer ) );
 	}
 
-	return el( 'section', { class: 'kzsm-card' }, children );
+	return el( 'section', { class: `kzsm-card${ className ? ` ${ className }` : '' }` }, children );
 }
 
 /**
  * A headline figure.
  *
- * @param {Object} options `label`, `value`, `hint`, `iconName`, `tone`.
+ * With `href` the whole tile is a link to where the figure can be acted on,
+ * such as the orders waiting to be fulfilled.
+ *
+ * @param {Object} options `label`, `value`, `hint`, `iconName`, `tone`, `href`, `path`.
  *
  * @return {HTMLElement} Stat card.
  */
 export function stat( options = {} ) {
-	const { label, value, hint, iconName, tone = '' } = options;
-
-	return el(
-		'div',
-		{ class: `kzsm-stat${ tone ? ` kzsm-stat--${ tone }` : '' }` },
+	const { label, value, hint, iconName, tone = '', href, path } = options;
+	const className = `kzsm-stat${ tone ? ` kzsm-stat--${ tone }` : '' }`;
+	const children = [
 		el( 'div', { class: 'kzsm-stat__label' }, iconName ? icon( iconName, 'kzsm-icon--sm' ) : null, label ),
 		el( 'div', { class: 'kzsm-stat__value' }, value ),
-		hint ? el( 'div', { class: 'kzsm-stat__hint' }, hint ) : null
-	);
+		hint ? el( 'div', { class: 'kzsm-stat__hint' }, hint ) : null,
+	];
+
+	if ( href ) {
+		return el( 'a', { class: className, href, ...( path !== undefined ? { dataset: { path } } : {} ) }, children );
+	}
+
+	return el( 'div', { class: className }, children );
 }
 
 /**
@@ -195,21 +221,26 @@ export function statChange( options = {} ) {
 }
 
 /**
- * A status pill.
+ * A status badge.
  *
- * @param {string} label Text.
- * @param {string} tone  One of `success`, `warning`, `danger`, `info`, or ''.
- * @param {boolean} dot  Whether to show a leading dot.
+ * `quiet` tones the dot and leaves the label neutral. It is for the normal state
+ * of almost every row, such as Published or In stock, so that a column of
+ * ordinary rows is not a column of colour.
+ *
+ * @param {string}  label Text.
+ * @param {string}  tone  One of `success`, `warning`, `danger`, `info`, or ''.
+ * @param {boolean} dot   Whether to show a leading dot.
+ * @param {Object}  options `quiet`.
  *
  * @return {HTMLElement} Badge.
  */
-export function badge( label, tone = '', dot = false ) {
-	return el(
-		'span',
-		{ class: `kzsm-badge${ tone ? ` kzsm-badge--${ tone }` : '' }` },
-		dot ? el( 'span', { class: 'kzsm-badge__dot' } ) : null,
-		label
-	);
+export function badge( label, tone = '', dot = false, options = {} ) {
+	const { quiet = false } = options;
+	const className = [ 'kzsm-badge', tone ? `kzsm-badge--${ tone }` : '', quiet ? 'kzsm-badge--quiet' : '' ]
+		.filter( Boolean )
+		.join( ' ' );
+
+	return el( 'span', { class: className }, dot || quiet ? el( 'span', { class: 'kzsm-badge__dot' } ) : null, label );
 }
 
 /**
@@ -225,6 +256,8 @@ function columnClass( column ) {
 		column.nowrap ? 'kzsm-table__nowrap' : '',
 		column.hideBelow ? `kzsm-col-hide-${ column.hideBelow }` : '',
 		column.wide ? 'kzsm-col-wide' : '',
+		column.hideInCards ? 'kzsm-col-hide-cards' : '',
+		column.className || '',
 	]
 		.filter( Boolean )
 		.join( ' ' );
@@ -280,39 +313,69 @@ function openRow( event, tr ) {
 /**
  * A data table.
  *
- * A column may set `numeric` to align right, `nowrap` to keep short values such
- * as dates and totals on one line, and `hideBelow` to drop out of the way on a
- * narrow screen. Without `nowrap` a narrow screen wraps "21 Sept 2026" onto
- * three lines instead of letting the table scroll; without `hideBelow` a wide
- * table pushes the columns that matter most off the side of a phone.
+ * A column may set:
+ *
+ * - `numeric` to align right, header included;
+ * - `nowrap` to keep short values such as dates and totals on one line;
+ * - `hideBelow` (`lg`, `md`, `sm`) to step out of the way on a narrower screen.
+ *
+ * Without `nowrap`, a narrow screen wraps "21 Sept 2026" onto three lines. Without
+ * `hideBelow`, a wide table pushes the columns that matter most off a phone.
+ *
+ * With `cards`, a table becomes a list of cards below 768px. Each column says
+ * where it goes with `priority`:
+ *
+ * - `primary`: the record, leading the first line;
+ * - `end`: the figure that matters most, opposite it;
+ * - `select`: a checkbox before it;
+ * - `actions`: a menu after it;
+ * - `meta`: the default, on the second line.
+ *
+ * `cardLabel` prefixes a meta value with its column name where the value alone
+ * would not say what it is, and `hideInCards` leaves a column out of the card.
+ * Explicit table roles keep it announced as a table once CSS has changed how it
+ * is drawn.
  *
  * With `rowOpens`, clicking anywhere in a row opens whatever that row's first
- * link opens — which is what everybody tries first, and what a list of orders
- * or products offered nowhere until a store manager said they could not open
- * an order at all. Rows without such a link are left alone, so a product
- * somebody may not edit stays unclickable without the caller checking. The
- * link itself remains the real target: it is what a keyboard reaches, what a
- * screen reader announces, and what a middle click opens in a new tab.
+ * link opens. That is what everybody tries first, and what a list of orders or
+ * products offered nowhere until a store manager said they could not open an
+ * order at all. Rows without such a link are left alone, so a product somebody
+ * may not edit stays unclickable without the caller checking. The link itself
+ * remains the real target: it is what a keyboard reaches, what a screen reader
+ * announces, and what a middle click opens in a new tab.
  *
- * @param {Object} options `columns` ([{key, label, numeric, nowrap, hideBelow,
- *                         render}]), `rows`, `caption`, `rowOpens`.
+ * `compact` suits a short list of figures read down a column, such as how a
+ * total is worked out, where full-height rows only spread the sum apart.
+ *
+ * @param {Object} options `columns` ([{key, label, labelText, numeric, nowrap,
+ *                         hideBelow, priority, cardLabel, hideInCards, render}]),
+ *                         `rows`, `caption`, `rowOpens`, `cards`, `compact`,
+ *                         `cardIndent`, `rowClass`.
  *
  * @return {HTMLElement} Scrollable table.
  */
 export function table( options = {} ) {
-	const { columns = [], rows = [], caption, rowOpens = false } = options;
+	const { columns = [], rows = [], caption, rowOpens = false, cards = false, compact = false, cardIndent = '', rowClass } = options;
+
+	/*
+	 * The label a card shows. A header that is a sort button carries its text in
+	 * `labelText`, because a node cannot go into an attribute.
+	 */
+	const labelOf = ( column ) => column.labelText || ( typeof column.label === 'string' ? column.label : '' );
+	const firstMeta = columns.find( ( column ) => ( column.priority || 'meta' ) === 'meta' && ! column.hideInCards );
 
 	const head = el(
 		'thead',
-		{},
+		{ role: 'rowgroup' },
 		el(
 			'tr',
-			{},
+			{ role: 'row' },
 			columns.map( ( column ) =>
 				el(
 					'th',
 					{
 						scope: 'col',
+						role: 'columnheader',
 						class: columnClass( column ),
 						/*
 						 * Named rather than counted. A column added to the left
@@ -322,10 +385,10 @@ export function table( options = {} ) {
 						 */
 						dataset: { column: column.key },
 						/*
-						 * aria-sort is only meaningful on a header cell, so it
-						 * goes here rather than on the sort button inside it;
-						 * on a button assistive technology ignores it and the
-						 * sorted column is announced as nothing at all.
+						 * aria-sort only counts on a header cell, so it goes
+						 * here rather than on the sort button inside it. On a
+						 * button, assistive technology ignores it and the sorted
+						 * column is announced as nothing at all.
 						 */
 						...( column.sort ? { 'aria-sort': column.sort } : {} ),
 					},
@@ -337,18 +400,29 @@ export function table( options = {} ) {
 
 	const body = el(
 		'tbody',
-		{},
+		{ role: 'rowgroup' },
 		rows.map( ( row ) => {
+			const extra = rowClass ? rowClass( row ) : '';
 			const tr = el(
 				'tr',
-				{},
-				columns.map( ( column ) =>
-					el(
+				{ role: 'row', ...( extra ? { class: extra } : {} ) },
+				columns.map( ( column ) => {
+					const cardLabel = cards && column.cardLabel ? labelOf( column ) : '';
+
+					return el(
 						'td',
-						{ class: columnClass( column ), dataset: { column: column.key } },
+						{
+							role: 'cell',
+							class: [ columnClass( column ), column === firstMeta ? 'kzsm-table__first-meta' : '' ].filter( Boolean ).join( ' ' ),
+							dataset: {
+								column: column.key,
+								priority: column.priority || 'meta',
+								...( cardLabel ? { cardLabel } : {} ),
+							},
+						},
 						column.render ? column.render( row ) : row[ column.key ]
-					)
-				)
+					);
+				} )
 			);
 
 			if ( rowOpens && tr.querySelector( 'a[data-path]' ) ) {
@@ -363,7 +437,17 @@ export function table( options = {} ) {
 	return el(
 		'div',
 		{ class: 'kzsm-table-wrap' },
-		el( 'table', { class: 'kzsm-table' }, caption ? el( 'caption', { class: 'kzsm-sr-only' }, caption ) : null, head, body )
+		el(
+			'table',
+			{
+				class: [ 'kzsm-table', cards ? 'kzsm-table--cards' : '', compact ? 'kzsm-table--compact' : '' ].filter( Boolean ).join( ' ' ),
+				role: 'table',
+				...( cardIndent ? { style: { '--kzsm-card-indent': cardIndent } } : {} ),
+			},
+			caption ? el( 'caption', { class: 'kzsm-sr-only' }, caption ) : null,
+			head,
+			body
+		)
 	);
 }
 
@@ -389,18 +473,21 @@ export function thumbnail( src, alt = '' ) {
  * Copy should say what the person can do next, in their words, never
  * "No results found".
  *
- * @param {Object} options `iconName`, `title`, `text`, `action`.
+ * When the empty state is the whole page, `level` makes its title the page's
+ * heading, so the page still has one.
+ *
+ * @param {Object} options `iconName`, `title`, `text`, `action`, `compact`, `level`.
  *
  * @return {HTMLElement} Empty state.
  */
 export function emptyState( options = {} ) {
-	const { iconName = 'inbox', title, text, action } = options;
+	const { iconName = 'inbox', title, text, action, compact = false, level = 'p' } = options;
 
 	return el(
 		'div',
-		{ class: 'kzsm-empty' },
+		{ class: `kzsm-empty${ compact ? ' kzsm-empty--compact' : '' }` },
 		el( 'div', { class: 'kzsm-empty__icon' }, icon( iconName, 'kzsm-icon--lg' ) ),
-		title ? el( 'p', { class: 'kzsm-empty__title' }, title ) : null,
+		title ? el( level, { class: 'kzsm-empty__title' }, title ) : null,
 		text ? el( 'p', { class: 'kzsm-empty__text' }, text ) : null,
 		action || null
 	);
@@ -480,13 +567,16 @@ export function failureCard( options = {} ) {
 /**
  * A labelled form field with help text and error slot.
  *
+ * `hideLabel` keeps the label for assistive technology only, for a field whose
+ * card title already says what it is.
+ *
  * @param {Object} options `id`, `label`, `control`, `help`, `error`, `optional`,
- *                         `optionalLabel`.
+ *                         `optionalLabel`, `hideLabel`.
  *
  * @return {HTMLElement} Field.
  */
 export function field( options = {} ) {
-	const { id, label, control, help, error, optional = false, optionalLabel = '' } = options;
+	const { id, label, control, help, error, optional = false, optionalLabel = '', hideLabel = false } = options;
 	const helpId = help ? `${ id }-help` : null;
 	const errorId = `${ id }-error`;
 	const labelId = `${ id }-label`;
@@ -523,7 +613,7 @@ export function field( options = {} ) {
 		{ class: 'kzsm-field' },
 		el(
 			'label',
-			{ class: 'kzsm-label', id: labelId, for: id },
+			{ class: hideLabel ? 'kzsm-sr-only' : 'kzsm-label', id: labelId, for: id },
 			label,
 			optional && optionalLabel ? el( 'span', { class: 'kzsm-label__optional' }, optionalLabel ) : null
 		),
@@ -609,44 +699,97 @@ export function input( options = {} ) {
 }
 
 /**
- * A page heading block.
+ * The page header: every screen starts with one.
  *
- * @param {Object} options `title`, `subtitle`.
+ * It says where you are (the title, the page's only `h1`), what this record is
+ * (an optional status badge beside it and one line of context under it), and
+ * what you can do here (the actions, primary last). A detail screen passes
+ * `back`, the list it belongs to.
+ *
+ * @param {Object} options `title`, `subtitle` (text, or a node the caller keeps
+ *                         to update), `status` (node), `actions` (node or
+ *                         nodes), `back` ({label, href, path}).
  *
  * @return {HTMLElement} Page header.
  */
 export function pageHeader( options = {} ) {
-	const { title, subtitle } = options;
+	const { title, subtitle, status, actions, back } = options;
+	const actionNodes = ( Array.isArray( actions ) ? actions : [ actions ] ).filter( Boolean );
 
 	return el(
 		'header',
-		{ class: 'kzsm-page__header' },
-		el( 'h2', { class: 'kzsm-page__title' }, title ),
-		subtitle ? el( 'p', { class: 'kzsm-page__subtitle' }, subtitle ) : null
+		{ class: 'kzsm-page-header' },
+		back
+			? el(
+				'a',
+				{ class: 'kzsm-page-header__back', href: back.href, ...( back.path !== undefined ? { dataset: { path: back.path } } : {} ) },
+				icon( 'chevron-left', 'kzsm-icon--sm' ),
+				back.label
+			)
+			: null,
+		el(
+			'div',
+			{ class: 'kzsm-page-header__row' },
+			el(
+				'div',
+				{ class: 'kzsm-page-header__text' },
+				el(
+					'div',
+					{ class: 'kzsm-page-header__heading' },
+					el( 'h1', { class: 'kzsm-page__title', 'data-kzsm-heading': '' }, title ),
+					status || null
+				),
+				subtitle instanceof Node ? subtitle : subtitle ? el( 'p', { class: 'kzsm-page__subtitle' }, subtitle ) : null
+			),
+			actionNodes.length > 0 ? el( 'div', { class: 'kzsm-page-header__actions' }, actionNodes ) : null
+		)
 	);
 }
 
 /**
- * A section wrapper with a heading and optional action.
+ * Update a page header drawn earlier, after a save changed its record.
  *
- * @param {Object} options `title`, `action`, `body`.
- *
- * @return {HTMLElement} Section.
+ * @param {HTMLElement} header  Header from `pageHeader()`.
+ * @param {Object}      changes `title`, `subtitle`, `status` (node or null).
  */
-export function section( options = {} ) {
-	const { title, action, body } = options;
+export function updatePageHeader( header, changes = {} ) {
+	if ( ! header ) {
+		return;
+	}
 
-	return el(
-		'section',
-		{ class: 'kzsm-section' },
-		el(
-			'div',
-			{ class: 'kzsm-section__header' },
-			el( 'h2', { class: 'kzsm-section__title' }, title ),
-			action || null
-		),
-		body
-	);
+	const heading = header.querySelector( '.kzsm-page-header__heading' );
+
+	if ( changes.title !== undefined ) {
+		header.querySelector( '.kzsm-page__title' ).textContent = changes.title;
+	}
+
+	if ( changes.status !== undefined && heading ) {
+		Array.from( heading.children ).slice( 1 ).forEach( ( node ) => node.remove() );
+
+		if ( changes.status ) {
+			heading.appendChild( changes.status );
+		}
+	}
+
+	if ( changes.subtitle !== undefined ) {
+		const text = header.querySelector( '.kzsm-page-header__text' );
+		let line = header.querySelector( '.kzsm-page__subtitle' );
+
+		if ( ! changes.subtitle ) {
+			if ( line ) {
+				line.remove();
+			}
+
+			return;
+		}
+
+		if ( ! line ) {
+			line = el( 'p', { class: 'kzsm-page__subtitle' } );
+			text.appendChild( line );
+		}
+
+		line.textContent = changes.subtitle;
+	}
 }
 
 /**
@@ -671,16 +814,78 @@ export function skeleton( options = {} ) {
 	}
 
 	if ( rows > 0 ) {
-		children.push(
-			el(
-				'div',
-				{ class: 'kzsm-stack', style: { marginTop: '24px' } },
-				Array.from( { length: rows }, () => el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--row' } ) )
-			)
-		);
+		children.push( skeletonRows( rows ) );
 	}
 
 	return el( 'div', { 'aria-hidden': 'true' }, children );
+}
+
+/**
+ * Table rows, drawn in the shape of a product or order row.
+ *
+ * @param {number} count Rows.
+ *
+ * @return {HTMLElement} Rows inside a card.
+ */
+function skeletonRows( count ) {
+	return el(
+		'div',
+		{ class: 'kzsm-card' },
+		Array.from( { length: count }, () =>
+			el(
+				'div',
+				{ class: 'kzsm-skeleton-table__row' },
+				el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--thumb' } ),
+				el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--row' } ),
+				el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--row' } ),
+				el( 'div', { class: 'kzsm-skeleton kzsm-skeleton--row' } )
+			)
+		)
+	);
+}
+
+/**
+ * The whole page while its screen and data are on their way, in the shape of
+ * the screen that is coming: a list, an editor, a record or a dashboard. The
+ * content then arrives where the placeholder was, with nothing jumping.
+ *
+ * @param {string} kind   `list`, `editor`, `detail`, `dashboard` or `form`.
+ * @param {string} status Text announced to assistive technology.
+ *
+ * @return {HTMLElement} Page skeleton.
+ */
+export function pageSkeleton( kind = 'dashboard', status = '' ) {
+	const block = ( modifier ) => el( 'div', { class: `kzsm-skeleton kzsm-skeleton--${ modifier }` } );
+	const header = el( 'div', { class: 'kzsm-skeleton-page__header' }, block( 'title' ), block( 'subtitle' ) );
+	let body;
+
+	if ( kind === 'list' ) {
+		body = [
+			el( 'div', { class: 'kzsm-skeleton-toolbar' }, block( 'control' ), block( 'control' ), block( 'control' ), block( 'control' ) ),
+			skeletonRows( 8 ),
+		];
+	} else if ( kind === 'editor' || kind === 'detail' ) {
+		body = el(
+			'div',
+			{ class: 'kzsm-skeleton-editor' },
+			el( 'div', {}, block( 'block' ), block( 'card' ) ),
+			el( 'div', {}, block( 'card' ), block( 'card' ) )
+		);
+	} else if ( kind === 'form' ) {
+		body = el( 'div', { class: 'kzsm-stack kzsm-skeleton-form' }, block( 'block' ), block( 'card' ) );
+	} else {
+		body = [
+			block( 'block' ),
+			el( 'div', { class: 'kzsm-skeleton-grid' }, block( 'card' ), block( 'card' ), block( 'card' ), block( 'card' ) ),
+		];
+	}
+
+	return el(
+		'div',
+		{ class: 'kzsm-page' },
+		el( 'div', { 'aria-hidden': 'true' }, header, body ),
+		status ? el( 'p', { class: 'kzsm-sr-only', role: 'status' }, status ) : null
+	);
 }
 
 /**
@@ -857,6 +1062,159 @@ export function inputGroup( addon, control ) {
 }
 
 /**
+ * The filter bar above a list: search, then filters, then anything that acts on
+ * the list as a whole (such as export), at the far end.
+ *
+ * On a phone the filters fold behind one button, which says how many are in
+ * use, so the list starts near the top of the screen and a filter that is on is
+ * never invisibly on.
+ *
+ * @param {Object} options `search` (node), `filters` (nodes), `trailing`
+ *                         (nodes), `active` (filters in use), `strings`.
+ *
+ * @return {HTMLElement} Filter bar.
+ */
+export function toolbar( options = {} ) {
+	const { search, filters = [], trailing = [], active = 0, strings = {} } = options;
+	const shown = filters.filter( Boolean );
+	const filtersId = `kzsm-filters-${ ++toolbar.counter }`;
+	const box = shown.length > 0 ? el( 'div', { class: 'kzsm-toolbar__filters is-collapsible', id: filtersId }, shown ) : null;
+
+	const toggle = box
+		? el(
+			'button',
+			{
+				type: 'button',
+				class: 'kzsm-button kzsm-button--secondary kzsm-toolbar__toggle',
+				'aria-expanded': 'false',
+				'aria-controls': filtersId,
+				onClick: () => {
+					const open = ! box.classList.contains( 'is-open' );
+
+					box.classList.toggle( 'is-open', open );
+					toggle.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+				},
+			},
+			icon( 'filter', 'kzsm-icon--sm' ),
+			el( 'span', {}, strings.filters ),
+			active > 0
+				? el(
+					'span',
+					{ class: 'kzsm-toolbar__toggle-count' },
+					el( 'span', { 'aria-hidden': 'true' }, String( active ) ),
+					el( 'span', { class: 'kzsm-sr-only' }, sprintf( strings.filtersInUse, String( active ) ) )
+				)
+				: null
+		)
+		: null;
+
+	const ends = trailing.filter( Boolean );
+
+	return el(
+		'div',
+		{ class: 'kzsm-toolbar' },
+		search ? el( 'div', { class: 'kzsm-toolbar__search' }, search ) : null,
+		toggle,
+		box,
+		ends.length > 0 ? el( 'div', { class: 'kzsm-toolbar__trailing' }, ends ) : null
+	);
+}
+
+toolbar.counter = 0;
+
+/**
+ * Update how many filters a bar says are in use, after one changed.
+ *
+ * @param {HTMLElement} bar     Bar from `toolbar()`.
+ * @param {number}      active  Filters in use.
+ * @param {Object}      strings Translated strings.
+ */
+export function setFilterCount( bar, active, strings ) {
+	const toggle = bar ? bar.querySelector( '.kzsm-toolbar__toggle' ) : null;
+
+	if ( ! toggle ) {
+		return;
+	}
+
+	const existing = toggle.querySelector( '.kzsm-toolbar__toggle-count' );
+
+	if ( existing ) {
+		existing.remove();
+	}
+
+	if ( active > 0 ) {
+		toggle.appendChild(
+			el(
+				'span',
+				{ class: 'kzsm-toolbar__toggle-count' },
+				el( 'span', { 'aria-hidden': 'true' }, String( active ) ),
+				el( 'span', { class: 'kzsm-sr-only' }, sprintf( strings.filtersInUse, String( active ) ) )
+			)
+		);
+	}
+}
+
+/**
+ * A section of a form that folds away: advanced settings that most people
+ * never need, kept one press from view rather than one scroll from it.
+ *
+ * `summary` says what is inside while it is closed, such as how many of the
+ * settings are in use, so a restriction that applies is never out of sight
+ * without a trace.
+ *
+ * @param {Object} options `id`, `title`, `summary`, `open`, `body`.
+ *
+ * @return {HTMLElement} Disclosure.
+ */
+export function disclosure( options = {} ) {
+	const { id, title, summary = '', open = false, body } = options;
+	const panelId = `${ id }-panel`;
+	const summaryNode = el( 'span', { class: 'kzsm-disclosure__summary' }, summary );
+
+	const trigger = el(
+		'button',
+		{ type: 'button', class: 'kzsm-disclosure__trigger', id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': panelId },
+		el( 'span', { class: 'kzsm-disclosure__heading' }, el( 'span', {}, title ), summaryNode ),
+		icon( 'chevron-down', 'kzsm-icon--sm' )
+	);
+
+	const panel = el( 'div', { class: 'kzsm-disclosure__panel', id: panelId, hidden: ! open }, body );
+
+	trigger.addEventListener( 'click', () => {
+		const next = panel.hidden;
+
+		panel.hidden = ! next;
+		trigger.setAttribute( 'aria-expanded', next ? 'true' : 'false' );
+	} );
+
+	return el( 'div', { class: 'kzsm-disclosure' }, trigger, panel );
+}
+
+/**
+ * Open every folded section a field sits in, so an error on it can be seen and
+ * focused rather than reported against something hidden.
+ *
+ * @param {Element} node A field or control.
+ */
+export function reveal( node ) {
+	let panel = node ? node.closest( '.kzsm-disclosure__panel' ) : null;
+
+	while ( panel ) {
+		if ( panel.hidden ) {
+			const trigger = panel.parentNode.querySelector( '.kzsm-disclosure__trigger' );
+
+			panel.hidden = false;
+
+			if ( trigger ) {
+				trigger.setAttribute( 'aria-expanded', 'true' );
+			}
+		}
+
+		panel = panel.parentNode.closest( '.kzsm-disclosure__panel' );
+	}
+}
+
+/**
  * A sortable column header button.
  *
  * The sort state travels back to the caller as `sort` so it can be put on the
@@ -953,10 +1311,19 @@ export function menuButton( options = {} ) {
 		);
 	} );
 
+	/*
+	 * A destructive item is kept apart from the rest by a rule, so moving to
+	 * trash is never one slip of the pointer away from duplicating.
+	 */
+	const firstDanger = items.findIndex( ( item ) => item.danger );
+	const menuChildren = menuItems.flatMap( ( node, index ) =>
+		index === firstDanger && index > 0 ? [ el( 'div', { class: 'kzsm-menu__separator', role: 'separator' } ), node ] : [ node ]
+	);
+
 	const menu = el(
 		'div',
 		{ class: 'kzsm-menu', id: menuId, role: 'menu', hidden: true, 'aria-label': label },
-		menuItems
+		menuChildren
 	);
 
 	const wrapper = el( 'div', { class: `kzsm-row-menu kzsm-row-menu--${ align }` }, trigger, menu );
@@ -1030,6 +1397,13 @@ export function menuButton( options = {} ) {
 			event.preventDefault();
 			setOpen( false );
 			trigger.focus();
+
+			return;
+		}
+
+		if ( open && ( event.key === 'Home' || event.key === 'End' ) ) {
+			event.preventDefault();
+			menuItems[ event.key === 'Home' ? 0 : menuItems.length - 1 ].focus();
 
 			return;
 		}

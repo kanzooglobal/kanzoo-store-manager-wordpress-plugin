@@ -79,7 +79,7 @@ const fail = (m) => results.push(['FAIL', m]);
     : fail(`total said ${top.spent} but the orders add to ${summed}`);
 
   // ---- Opening somebody's orders ----
-  await page.locator('.kzsm-table tbody tr').first().getByRole('button', { name: 'Orders' }).click();
+  await page.locator('.kzsm-table tbody tr').first().getByRole('button', { name: 'Order history' }).click();
   await page.waitForTimeout(700);
 
   const listed = await page.$$('.kzsm-customer-orders__list li');
@@ -95,7 +95,7 @@ const fail = (m) => results.push(['FAIL', m]);
   });
   clipped ? fail('the open orders were cut off by their column') : pass('nothing in the open list is cut off');
 
-  await page.locator('.kzsm-table tbody tr').first().getByRole('button', { name: 'Orders' }).click();
+  await page.locator('.kzsm-table tbody tr').first().getByRole('button', { name: 'Order history' }).click();
   await page.waitForTimeout(300);
   await page.$('.kzsm-customer-orders:not([hidden])')
     ? fail('pressing again left the list open') : pass('pressing again closes it');

@@ -80,7 +80,7 @@ const fail = (m) => results.push(['FAIL', m]);
   // ---- Search ----
   await page.fill('#kzsm-orders-search', 'aisha');
   await settle();
-  const searched = await page.$$eval('.kzsm-table tbody td:nth-child(2) .kzsm-table__primary', (n) => n.map((x) => x.textContent.trim()));
+  const searched = await page.$$eval('.kzsm-table tbody td[data-column="customer"] .kzsm-orders__customer', (n) => n.map((x) => x.textContent.trim()));
   searched.length > 0 && searched.every((t) => t === 'Aisha Rahman')
     ? pass('searching by customer name works') : fail('search results were ' + JSON.stringify(searched));
 
@@ -97,17 +97,25 @@ const fail = (m) => results.push(['FAIL', m]);
   // A store manager reported being unable to open an order on a list where
   // every order number was already a link. It was a link the colour of the
   // text beside it, in a row that did nothing, next to no other way in.
-  const linkColour = await page.$eval(
-    '.kzsm-table tbody tr:first-child td:first-child a.kzsm-table__primary',
-    (n) => getComputedStyle(n).color
-  );
-  const textColour = await page.$eval(
-    '.kzsm-table tbody tr:first-child td:nth-child(2) .kzsm-table__primary',
-    (n) => getComputedStyle(n).color
-  );
-  linkColour !== textColour
+  //
+  // Links in rows are deliberately not accent-coloured in 1.3 (UI standard,
+  // Tables): the number is set apart by weight, and the row shows it opens by
+  // underlining it under the pointer. So that is what is asserted, rather
+  // than a colour the standard now forbids.
+  const numberSel = '.kzsm-table tbody tr:first-child td:first-child a.kzsm-table__primary';
+  const lookOf = (sel) => page.$eval(sel, (n) => {
+    const style = getComputedStyle(n);
+    return { weight: Number(style.fontWeight), line: style.textDecorationLine };
+  });
+  const linkLook = await lookOf(numberSel);
+  const textLook = await lookOf('.kzsm-table tbody tr:first-child td[data-column="customer"] .kzsm-orders__customer');
+  await page.hover('.kzsm-table tbody tr:first-child td[data-column="status"]');
+  const hoveredLook = await lookOf(numberSel);
+  await page.mouse.move(0, 0);
+  linkLook.weight > textLook.weight && !/underline/.test(linkLook.line) && /underline/.test(hoveredLook.line)
     ? pass('the order number is drawn as a link, not as body text')
-    : fail('the order number is the same colour as the text beside it (' + linkColour + ')');
+    : fail('the order number looked like ' + JSON.stringify({ atRest: linkLook, rowHovered: hoveredLook }) +
+      ' beside text ' + JSON.stringify(textLook));
 
   const rowCursor = await page.$eval('.kzsm-table tbody tr:first-child', (n) => getComputedStyle(n).cursor);
   rowCursor === 'pointer' ? pass('a row that opens an order shows it under the pointer') : fail('row cursor was ' + rowCursor);
@@ -127,7 +135,7 @@ const fail = (m) => results.push(['FAIL', m]);
   // Clicking the row is what people try first, so the row has to answer.
   await page.click('.kzsm-table tbody tr:first-child td[data-column="total"]');
   await page.waitForSelector('#kzsm-order-status', { timeout: 6000 }).catch(() => {});
-  const fromRow = await page.textContent('.kzsm-topbar__title').catch(() => '');
+  const fromRow = await page.textContent('h1.kzsm-page__title').catch(() => '');
   fromRow.includes(firstNumber)
     ? pass('clicking anywhere in the row opens that order')
     : fail('a row click landed on ' + JSON.stringify(fromRow) + ', not ' + firstNumber);
@@ -144,7 +152,7 @@ const fail = (m) => results.push(['FAIL', m]);
   if ((await openButton.count()) === 1) {
     await openButton.click();
     await page.waitForSelector('#kzsm-order-status', { timeout: 6000 }).catch(() => {});
-    const fromButton = await page.textContent('.kzsm-topbar__title').catch(() => '');
+    const fromButton = await page.textContent('h1.kzsm-page__title').catch(() => '');
     fromButton.includes(firstNumber)
       ? pass('the open button opens that order')
       : fail('the open button landed on ' + JSON.stringify(fromButton));
@@ -153,7 +161,8 @@ const fail = (m) => results.push(['FAIL', m]);
     // inside it would navigate twice, and Back would then go nowhere.
     await page.goBack();
     await settle();
-    (await page.$('.kzsm-table tbody tr')) !== null
+    // The order's own items are a table too, so the address says which page Back reached.
+    (await page.$('.kzsm-table tbody tr')) !== null && /\/manage\/orders\/$/.test(page.url())
       ? pass('opening from the button leaves one step to come back through')
       : fail('Back from the order did not return to the list');
   } else {
@@ -174,7 +183,7 @@ const fail = (m) => results.push(['FAIL', m]);
   // Dragging across a customer's name to copy it is not a request to leave the
   // page being copied from, so a click that ends a selection must not open one.
   const nameBox = await page
-    .locator('.kzsm-table tbody tr:first-child td:nth-child(2) .kzsm-table__primary')
+    .locator('.kzsm-table tbody tr:first-child td[data-column="customer"] .kzsm-orders__customer')
     .boundingBox();
   await page.mouse.move(nameBox.x + 2, nameBox.y + nameBox.height / 2);
   await page.mouse.down();
@@ -231,14 +240,27 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.click('.kzsm-table tbody tr:first-child td:first-child a');
   await page.waitForSelector('#kzsm-order-status', { timeout: 6000 });
 
-  const title = await page.textContent('.kzsm-topbar__title');
+  const title = await page.textContent('h1.kzsm-page__title');
   /Order #\d+/.test(title) ? pass('the order screen is titled by its number') : fail('title was ' + JSON.stringify(title));
 
-  const sections = await page.$$eval('.kzsm-section__title', (n) => n.map((x) => x.textContent.trim()));
-  ['What was bought', 'History and notes', 'Where this order is', 'Customer'].every((s) => sections.includes(s))
-    ? pass('the order screen groups what it shows') : fail('sections were ' + JSON.stringify(sections));
+  // What was bought and what happened to it lead; the facts about the order
+  // sit beside them.
+  const cardTitles = (column) => page.$$eval(column + ' .kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
+  const mainCards = await cardTitles('.kzsm-editor__main');
+  const sideCards = await cardTitles('.kzsm-editor__side');
+  ['Items', 'History and notes'].every((s) => mainCards.includes(s)) &&
+  ['Status', 'Customer', 'Payment', 'Addresses'].every((s) => sideCards.includes(s))
+    ? pass('the order screen groups what it shows')
+    : fail('cards were ' + JSON.stringify({ main: mainCards, side: sideCards }));
 
-  const address = await page.textContent('.kzsm-address').catch(() => '');
+  // The customer card uses the same block for the email, so read the address
+  // from the card that is about addresses.
+  const address = await page
+    .locator('.kzsm-editor__side .kzsm-card', { has: page.locator('.kzsm-card__title', { hasText: /^Addresses$/ }) })
+    .locator('.kzsm-address')
+    .allTextContents()
+    .then((n) => n.join(' | '))
+    .catch(() => '');
   address.includes('Mill Lane') ? pass('the address is shown on the order itself') : fail('address was ' + JSON.stringify(address));
 
   const lines = (await page.$$('.kzsm-table tbody tr')).length;
@@ -489,20 +511,25 @@ const fail = (m) => results.push(['FAIL', m]);
   (await page.getByRole('button', { name: 'Print' }).count()) === 1
     ? pass('an order offers to print itself') : fail('no print button on the order');
 
-  const chromeIsDropped = await page.evaluate(() =>
-    Array.from(document.styleSheets).some((sheet) => {
-      try {
-        return Array.from(sheet.cssRules).some((rule) =>
-          rule.conditionText === 'print' &&
-          Array.from(rule.cssRules || []).some((inner) =>
-            inner.selectorText && inner.selectorText.includes('.kzsm-orderbar')));
-      } catch (error) {
-        return false;
-      }
-    }));
-  chromeIsDropped
+  // The order bar is gone: its back link, place in the run and Print button
+  // now live in the page header, so those are what must stay off paper. Laid
+  // out as print, rather than read from the stylesheet, so a rule naming an
+  // element that no longer exists cannot pass for one that hides it.
+  await page.emulateMedia({ media: 'print' });
+  const printedChrome = await page.evaluate(() =>
+    ['.kzsm-page-header__back', '.kzsm-orderbar__queue', '.kzsm-page-header__actions']
+      .map((sel) => {
+        const node = document.querySelector(sel);
+        return { sel, present: !!node, printed: !!node && node.getClientRects().length > 0 };
+      }));
+  const printedTitle = await page.evaluate(() => {
+    const h1 = document.querySelector('h1.kzsm-page__title');
+    return !!h1 && h1.getClientRects().length > 0;
+  });
+  await page.emulateMedia({ media: 'screen' });
+  printedChrome.every((c) => c.present && !c.printed) && printedTitle
     ? pass('the screen\'s own chrome is dropped from the printed page')
-    : fail('the order bar would print on the packing slip');
+    : fail('on paper: ' + JSON.stringify(printedChrome) + ', order number printed ' + printedTitle);
 
   // ---- Responsive ----
   for (const width of [1280, 768, 390]) {

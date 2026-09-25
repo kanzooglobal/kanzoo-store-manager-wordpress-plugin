@@ -1113,6 +1113,21 @@ if ( ! function_exists( 'get_option' ) ) {
 	}
 }
 
+if ( ! function_exists( 'update_option' ) ) {
+	/**
+	 * Store an option.
+	 *
+	 * @param string $key      Option name.
+	 * @param mixed  $value    Value.
+	 * @param mixed  $autoload Whether to load it on every request.
+	 */
+	function update_option( $key, $value, $autoload = null ): bool {
+		WC_Test_State::$options[ $key ] = $value;
+
+		return true;
+	}
+}
+
 if ( ! function_exists( 'wp_kses_post' ) ) {
 	/**
 	 * Strip what a user without unfiltered_html may not post.

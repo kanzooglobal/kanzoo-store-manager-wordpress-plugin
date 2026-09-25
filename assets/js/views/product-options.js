@@ -28,11 +28,12 @@ import {
 	field,
 	iconButton,
 	input,
-	section,
+	pageHeader,
 	select,
 	setBusy,
 	toggle,
 } from '../ui/components.js';
+import { productTabs } from './product-tabs.js';
 import { confirmDialog } from '../ui/modal.js';
 
 /**
@@ -101,6 +102,35 @@ export default {
 			onClick: () => save(),
 		} );
 
+		/*
+		 * What the list was when it was loaded or last saved, so the bar can
+		 * say whether anything is waiting to be saved, and leaving can ask.
+		 */
+		const snapshot = () =>
+			JSON.stringify(
+				draft.map( ( attribute ) => [
+					attribute.name,
+					attribute.options.map( ( option ) => option.value ),
+					Boolean( attribute.visible ),
+					Boolean( attribute.variation ),
+				] )
+			);
+
+		let saved = snapshot();
+		const stateDot = el( 'span', { class: 'kzsm-dot kzsm-dot--saved' } );
+		const stateText = el( 'span', {}, strings.allChangesSaved );
+		const isDirty = () => snapshot() !== saved;
+
+		/**
+		 * Say whether the list holds unsaved changes.
+		 */
+		const refreshState = () => {
+			const dirty = isDirty();
+
+			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
+			stateText.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
+		};
+
 		/**
 		 * Values a shared set may still be given, as select choices.
 		 *
@@ -138,6 +168,8 @@ export default {
 			} else {
 				replaceChildren( listSlot, draft.map( ( attribute, index ) => drawOne( attribute, index ) ) );
 			}
+
+			refreshState();
 
 			listSlot.appendChild( addControls() );
 		};
@@ -206,6 +238,7 @@ export default {
 						checked: Boolean( attribute.visible ),
 						onChange: ( on ) => {
 							attribute.visible = on;
+							refreshState();
 						},
 					} ),
 					/*
@@ -221,6 +254,7 @@ export default {
 							checked: Boolean( attribute.variation ),
 							onChange: ( on ) => {
 								attribute.variation = on;
+								refreshState();
 							},
 						} )
 						: null
@@ -425,6 +459,7 @@ export default {
 					options: attribute.options.map( ( option ) => ( { ...option } ) ),
 				} ) );
 
+				saved = snapshot();
 				draw();
 				toasts.success( strings.optionSetsSaved );
 			} catch ( error ) {
@@ -447,37 +482,50 @@ export default {
 
 		draw();
 
-		const backlink = el(
-			'a',
-			{ class: 'kzsm-backlink', href: router.href( `/products/${ productId }` ), dataset: { path: `/products/${ productId }` } },
-			icon( 'chevron-left', 'kzsm-icon--sm' ),
-			strings.backToProduct
-		);
+		router.setGuard( async () => {
+			if ( ! isDirty() ) {
+				return true;
+			}
+
+			return confirmDialog( {
+				title: strings.leaveWithoutSavingTitle,
+				text: strings.leaveWithoutSavingText,
+				confirmLabel: strings.leaveWithoutSaving,
+				cancelLabel: strings.keepEditing,
+				destructive: true,
+			} );
+		} );
 
 		return el(
 			'div',
 			{ class: 'kzsm-page' },
-			backlink,
-			noticeSlot,
-			hasVariations
-				? el(
-					'div',
-					{ class: 'kzsm-toolbar' },
-					el( 'p', { class: 'kzsm-help' }, strings.optionSetsVariableHelp ),
-					/*
-					 * A product that has no variations yet is being set up, and
-					 * creating them is the next step, so it is the main action.
-					 */
-					button( {
-						label: product.variationCount ? strings.manageVariations : strings.nextCreateVariations,
-						variant: product.variationCount ? 'secondary' : 'primary',
+			pageHeader( {
+				back: { label: strings.backToProduct, href: router.href( `/products/${ productId }` ), path: `/products/${ productId }` },
+				title: product.name || strings.optionSetsTitle,
+				subtitle: hasVariations ? strings.optionSetsVariableHelp : strings.optionSetsSimpleHelp,
+				/*
+				 * A product that has no variations yet is being set up, and
+				 * creating them is the next step, so it is offered here.
+				 */
+				actions: hasVariations && ! product.variationCount
+					? button( {
+						label: strings.nextCreateVariations,
+						variant: 'secondary',
+						iconName: 'arrow-right',
 						href: router.href( `/products/${ productId }/variations` ),
 						path: `/products/${ productId }/variations`,
 					} )
-				)
-				: el( 'p', { class: 'kzsm-help' }, strings.optionSetsSimpleHelp ),
-			section( { title: strings.optionSetsTitle, body: listSlot } ),
-			el( 'div', { class: 'kzsm-savebar' }, saveButton )
+					: null,
+			} ),
+			productTabs( context, product, 'options' ),
+			noticeSlot,
+			listSlot,
+			el(
+				'div',
+				{ class: 'kzsm-savebar' },
+				el( 'span', { class: 'kzsm-savebar__state', role: 'status' }, stateDot, stateText ),
+				saveButton
+			)
 		);
 	},
 };

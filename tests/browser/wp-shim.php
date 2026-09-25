@@ -21,7 +21,7 @@ define(
 	( static function (): string {
 		$header = (string) file_get_contents( dirname( __DIR__, 2 ) . '/kanzoo-store-manager.php' );
 
-		return preg_match( '/^ \* Version:\s+([0-9.]+)/m', $header, $found ) ? $found[1] : '0';
+		return preg_match( '/^ \* Version:\s+([0-9A-Za-z.-]+)/m', $header, $found ) ? $found[1] : '0';
 	} )()
 );
 define( 'KZSM_PLUGIN_FILE', KZSM_PLUGIN_DIR . 'kanzoo-store-manager.php' );

@@ -872,4 +872,237 @@ final class AcfFieldProviderTest extends TestCase {
 		$this->assertSame( array(), AcfFieldProvider::scopes_targeted( $rule( "40\n" ) ) );
 		$this->assertSame( array(), AcfFieldProvider::scopes_targeted( $rule( '' ) ) );
 	}
+
+	/**
+	 * A group with a location of its own.
+	 *
+	 * @param string                           $key      Group key.
+	 * @param string                           $title    Group title.
+	 * @param array<int, array<string, mixed>> $rules    Rules that must all hold.
+	 * @param array<int, array<string, mixed>> $fields   Raw ACF fields.
+	 */
+	private function add_group( string $key, string $title, array $rules, array $fields ): void {
+		\ACF_Test_State::$groups[]   = array(
+			'key'      => $key,
+			'title'    => $title,
+			'location' => array( $rules ),
+			'fields'   => $fields,
+		);
+		\ACF_Test_State::$post_types = array( 2219 => 'product' );
+	}
+
+	/**
+	 * A group limited to the back end reaches the portal.
+	 *
+	 * ACF answers "Current User is Viewing back end" with is_admin(), false for
+	 * every portal request, so such a group was listed and approved on the
+	 * Extra fields page, shown in wp-admin, and never shown in the portal.
+	 */
+	public function test_a_group_for_the_back_end_reaches_the_portal(): void {
+		$product = array(
+			'param' => 'post_type',
+			'value' => 'product',
+		);
+
+		$this->add_group(
+			'group_back',
+			'Back office',
+			array(
+				$product,
+				array(
+					'param'    => 'current_user',
+					'operator' => '==',
+					'value'    => 'viewing_back',
+				),
+			),
+			array( $this->field( 'text', array(), 'back_note' ) )
+		);
+		$this->add_group(
+			'group_front',
+			'Front end only',
+			array(
+				$product,
+				array(
+					'param'    => 'current_user',
+					'operator' => '==',
+					'value'    => 'viewing_front',
+				),
+			),
+			array( $this->field( 'text', array(), 'front_note' ) )
+		);
+		$this->add_group(
+			'group_not_back',
+			'Not the back end',
+			array(
+				$product,
+				array(
+					'param'    => 'current_user',
+					'operator' => '!=',
+					'value'    => 'viewing_back',
+				),
+			),
+			array( $this->field( 'text', array(), 'not_back_note' ) )
+		);
+
+		$keys = array_map( static fn ( $f ) => $f->key(), ( new AcfFieldProvider() )->get_fields( 2219 ) );
+
+		$this->assertSame( array( 'back_note' ), $keys, 'The portal is the back end: back-end groups apply, front-end ones do not.' );
+	}
+
+	/**
+	 * Treating the portal as the back end ends with the question.
+	 *
+	 * The answer is hooked into ACF only while the portal asks which groups
+	 * apply, so nothing else on the site ever sees it.
+	 */
+	public function test_the_back_end_answer_is_not_left_hooked(): void {
+		$this->group_of( array( $this->field( 'text' ) ) );
+
+		( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( array(), array_values( $GLOBALS['kzsm_test_filters']['acf/location/match_rule/type=current_user'] ?? array() ) );
+		$this->assertFalse(
+			AcfFieldProvider::as_back_end(
+				false,
+				array(
+					'param' => 'current_user',
+					'value' => 'viewing_front',
+				)
+			)
+		);
+		$this->assertTrue(
+			AcfFieldProvider::as_back_end(
+				true,
+				array(
+					'param' => 'current_user',
+					'value' => 'logged_in',
+				)
+			),
+			'Other values are ACF\'s to decide.'
+		);
+	}
+
+	/**
+	 * An approved field ACF does not load for the portal is noted.
+	 *
+	 * The Extra fields page runs inside wp-admin, where a group a theme
+	 * registers only for the admin is loaded, so nothing there looked wrong.
+	 * The portal notes the approved fields it could not find, the page shows
+	 * the note, and the note clears once the field is loaded again.
+	 */
+	public function test_approved_fields_acf_does_not_load_are_noted(): void {
+		$this->group_of( array( $this->field( 'text' ) ) );
+		acf_test_approve( array( 'field_sub_title', 'field_admin_only' ) );
+
+		( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( array( 'acf:field_admin_only' ), AcfFieldProvider::not_loaded() );
+
+		$this->add_group(
+			'group_admin',
+			'Admin',
+			array(
+				array(
+					'param' => 'post_type',
+					'value' => 'product',
+				),
+			),
+			array( $this->field( 'text', array(), 'admin_only' ) )
+		);
+
+		( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( array(), AcfFieldProvider::not_loaded(), 'Loaded again, so no longer noted.' );
+	}
+
+	/**
+	 * A field switched off is not noted, whether ACF loads it or not.
+	 */
+	public function test_a_field_switched_off_is_not_noted(): void {
+		$this->group_of( array( $this->field( 'text' ) ) );
+		acf_test_approve( array(), array( 'field_gone' => array( 'enabled' => false ) ) );
+
+		( new AcfFieldProvider() )->get_fields( 2219 );
+
+		$this->assertSame( array(), AcfFieldProvider::not_loaded() );
+	}
+
+	/**
+	 * A name the portal refuses cannot be approved.
+	 *
+	 * The portal leaves alone a name WordPress keeps for itself, such as one
+	 * starting with an underscore. It was offered for approval all the same,
+	 * and then never appeared.
+	 */
+	public function test_a_reserved_name_is_not_offered_for_approval(): void {
+		$this->group_of(
+			array(
+				$this->field( 'text', array(), '_hidden_code' ),
+				$this->field( 'text', array(), 'shown' ),
+			)
+		);
+
+		$listed = array_column( ( new AcfFieldProvider() )->discover()[0]['fields'], null, 'name' );
+
+		$this->assertFalse( $listed['_hidden_code']['supported'] );
+		$this->assertStringContainsString( '_hidden_code', $listed['_hidden_code']['reason'] );
+		$this->assertTrue( $listed['shown']['supported'] );
+	}
+
+	/**
+	 * Fields that share a name are told so.
+	 *
+	 * The portal knows a field by its name, so of two approved fields with one
+	 * name on products only the first appeared. Fields that share a name only
+	 * across products and variations do not collide and are not marked.
+	 */
+	public function test_fields_sharing_a_name_are_marked(): void {
+		$product   = array(
+			'param' => 'post_type',
+			'value' => 'product',
+		);
+		$variation = array(
+			'param' => 'post_type',
+			'value' => 'product_variation',
+		);
+
+		$this->add_group( 'group_a', 'Details', array( $product ), array( $this->field( 'text', array( 'label' => 'Subtitle' ), 'subtitle' ), $this->field( 'text', array( 'label' => 'Maker' ), 'maker' ) ) );
+		$this->add_group(
+			'group_b',
+			'Marketing',
+			array( $product ),
+			array(
+				$this->field(
+					'text',
+					array(
+						'key'   => 'field_b_subtitle',
+						'label' => 'Tagline',
+					),
+					'subtitle'
+				),
+			)
+		);
+		$this->add_group(
+			'group_c',
+			'Variation details',
+			array( $variation ),
+			array(
+				$this->field(
+					'text',
+					array(
+						'key'   => 'field_c_maker',
+						'label' => 'Maker',
+					),
+					'maker'
+				),
+			)
+		);
+
+		$groups = array_column( ( new AcfFieldProvider() )->discover(), null, 'key' );
+		$fields = static fn ( string $group ) => array_column( $groups[ $group ]['fields'], null, 'label' );
+
+		$this->assertSame( array( 'Marketing › Tagline' ), $fields( 'group_a' )['Subtitle']['sharesName'] );
+		$this->assertSame( array( 'Details › Subtitle' ), $fields( 'group_b' )['Tagline']['sharesName'] );
+		$this->assertArrayNotHasKey( 'sharesName', $fields( 'group_a' )['Maker'], 'A product field and a variation field do not collide.' );
+	}
 }

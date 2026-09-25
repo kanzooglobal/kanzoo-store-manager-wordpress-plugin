@@ -23,14 +23,17 @@ import {
 	iconButton,
 	input,
 	inputGroup,
-	section,
+	pageHeader,
 	segmented,
 	select,
 	setBusy,
 	setFieldError,
 	textarea,
 	toggle,
+	updatePageHeader,
 } from '../ui/components.js';
+import { productStatusBadge } from '../ui/status.js';
+import { productTabs } from './product-tabs.js';
 import { confirmDialog } from '../ui/modal.js';
 import { richText } from '../ui/richtext.js';
 import { pickImages, editImageDescription } from '../ui/media-picker.js';
@@ -290,6 +293,14 @@ export default {
 				return;
 			}
 
+			// A product that does not exist yet has nothing saved to speak of.
+			if ( isNew && ! dirty ) {
+				stateDot.className = 'kzsm-dot';
+				stateNode.textContent = strings.notSavedYet;
+
+				return;
+			}
+
 			stateDot.className = `kzsm-dot kzsm-dot--${ dirty ? 'unsaved' : 'saved' }`;
 			stateNode.textContent = dirty ? strings.unsavedChanges : strings.allChangesSaved;
 		};
@@ -308,7 +319,7 @@ export default {
 				return;
 			}
 
-			stateDot.className = `kzsm-dot kzsm-dot--${ 'saving' === which ? 'saving' : 'unsaved' }`;
+			stateDot.className = `kzsm-dot kzsm-dot--${ 'saving' === which ? 'saving' : 'error' }`;
 			stateNode.textContent = 'saving' === which ? strings.savingState : strings.saveFailedState;
 		};
 
@@ -401,6 +412,7 @@ export default {
 			: null;
 
 		const generalCard = card( {
+			title: strings.sectionGeneral,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
@@ -465,6 +477,7 @@ export default {
 		} );
 
 		const pricingCard = card( {
+			title: strings.sectionPricing,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
@@ -600,6 +613,7 @@ export default {
 		);
 
 		const inventoryCard = card( {
+			title: strings.sectionInventory,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
@@ -716,6 +730,7 @@ export default {
 		renderTags();
 
 		const organizationCard = card( {
+			title: strings.sectionOrganization,
 			body: el(
 				'div',
 				{ class: 'kzsm-fieldset' },
@@ -806,6 +821,7 @@ export default {
 					button( {
 						label: chooseLabel,
 						variant: 'secondary',
+						size: 'sm',
 						iconName: 'image',
 						onClick: async () => {
 							const picked = await pickImages( context, { title: chooseLabel } );
@@ -822,6 +838,7 @@ export default {
 						? button( {
 							label: strings.describePhoto,
 							variant: 'ghost',
+							size: 'sm',
 							onClick: async () => {
 								const updated = await editImageDescription( context, featured );
 
@@ -835,7 +852,8 @@ export default {
 					featured
 						? button( {
 							label: strings.removePhoto,
-							variant: 'ghost',
+							variant: 'danger-quiet',
+							size: 'sm',
 							iconName: 'close',
 							onClick: () => {
 								featured = null;
@@ -943,57 +961,22 @@ export default {
 		renderGallery();
 
 		/*
-		 * Options and variations get their own screens rather than another
-		 * panel here. Each replaces a whole list on save and has failure modes
-		 * this form does not, and the editor is already long.
+		 * In the main column, where a photograph is big enough to recognise:
+		 * the main photo beside the rest, in the order customers see them.
 		 */
-		const optionsCard = ! isNew
-			? card( {
-				body: el(
-					'div',
-					{ class: 'kzsm-fieldset' },
-					el(
-						'p',
-						{ class: 'kzsm-help' },
-						'variable' === baseline.type ? strings.optionsLinkVariableHelp : strings.optionsLinkHelp
-					),
-					'variable' === baseline.type
-						? el(
-							'p',
-							{ class: 'kzsm-help' },
-							sprintf( strings.variationCountText, context.formatter.number( baseline.variationCount || 0 ) )
-						)
-						: null,
-					el(
-						'div',
-						{ class: 'kzsm-button-row' },
-						button( {
-							label: strings.manageOptionSets,
-							variant: 'secondary',
-							href: router.href( `/products/${ baseline.id }/options` ),
-							path: `/products/${ baseline.id }/options`,
-						} ),
-						'variable' === baseline.type
-							? button( {
-								label: strings.manageVariations,
-								variant: 'secondary',
-								href: router.href( `/products/${ baseline.id }/variations` ),
-								path: `/products/${ baseline.id }/variations`,
-							} )
-							: null
-					)
-				),
-			} )
-			: null;
-
 		const photosCard = card( {
+			title: strings.sectionPhotos,
+			subtitle: strings.photosHelp,
 			body: el(
 				'div',
-				{ class: 'kzsm-fieldset' },
-				featuredSlot,
-				el( 'p', { class: 'kzsm-label' }, strings.extraPhotos ),
-				gallerySlot,
-				el( 'p', { class: 'kzsm-help' }, strings.photosHelp )
+				{ class: 'kzsm-media-editor' },
+				el( 'div', { class: 'kzsm-media-editor__main' }, featuredSlot ),
+				el(
+					'div',
+					{ class: 'kzsm-media-editor__gallery' },
+					el( 'p', { class: 'kzsm-label' }, strings.extraPhotos ),
+					gallerySlot
+				)
 			),
 		} );
 
@@ -1014,24 +997,10 @@ export default {
 			{ class: 'kzsm-fieldset' },
 			isNew
 				? newPublishingHelp
-				: field( { id: 'kzsm-status', label: strings.status, control: statusSelect } ),
-			! isNew && baseline.updatedAt
-				? el(
-					'p',
-					{ class: 'kzsm-help' },
-					`${ strings.columnUpdated }: ${ context.formatter.dateTime( baseline.updatedAt ) }`
-				)
-				: null,
-			! isNew && baseline.permalink
-				? el(
-					'a',
-					{ class: 'kzsm-button kzsm-button--ghost kzsm-button--sm', href: baseline.permalink, target: '_blank', rel: 'noopener' },
-					strings.viewProduct
-				)
-				: null
+				: field( { id: 'kzsm-status', label: strings.status, control: statusSelect, hideLabel: true } )
 		);
 
-		const publishingCard = card( { body: publishingBody } );
+		const publishingCard = card( { title: strings.sectionPublishing, body: publishingBody } );
 
 		// ---------------------------------------------------------------
 		// Save bar
@@ -1072,7 +1041,7 @@ export default {
 			! isNew && baseline.capabilities.canDelete
 				? button( {
 					label: strings.moveToTrash,
-					variant: 'ghost',
+					variant: 'danger-quiet',
 					iconName: 'trash',
 					onClick: () => trash(),
 				} )
@@ -1099,8 +1068,8 @@ export default {
 		 * is not drawn at all. Only a new product, whose kind is still being
 		 * chosen, draws every part and hides the ones that do not apply.
 		 */
-		const pricingSection = isNew || supports.pricing !== false ? section( { title: strings.sectionPricing, body: pricingCard } ) : null;
-		const inventorySection = isNew || supports.inventory !== false ? section( { title: strings.sectionInventory, body: inventoryCard } ) : null;
+		const pricingSection = isNew || supports.pricing !== false ? pricingCard : null;
+		const inventorySection = isNew || supports.inventory !== false ? inventoryCard : null;
 
 		/**
 		 * Redraw the form for a kind of product.
@@ -1179,7 +1148,8 @@ export default {
 				baseline.customFieldsUnavailable
 					? alert( { tone: 'warning', text: strings.customFieldsUnavailable } )
 					: null,
-				section( { title: strings.sectionGeneral, body: generalCard } ),
+				generalCard,
+				photosCard,
 				pricingSection,
 				inventorySection,
 				custom.sections
@@ -1187,21 +1157,56 @@ export default {
 			el(
 				'div',
 				{ class: 'kzsm-editor__side' },
-				section( { title: strings.sectionPublishing, body: publishingCard } ),
-				optionsCard ? section( { title: strings.sectionOptions, body: optionsCard } ) : null,
-				section( { title: strings.sectionPhotos, body: photosCard } ),
-				section( { title: strings.sectionOrganization, body: organizationCard } )
+				publishingCard,
+				organizationCard
 			)
 		);
 
-		const backlink = el(
-			'a',
-			{ class: 'kzsm-backlink', href: router.href( '/products' ), dataset: { path: '/products' } },
-			icon( 'chevron-left', 'kzsm-icon--sm' ),
-			strings.backToProducts
-		);
+		/**
+		 * The line under the title: what kind of product this is, and when it
+		 * last changed.
+		 *
+		 * @param {Object} record Product record.
+		 *
+		 * @return {string} Line.
+		 */
+		const metaLine = ( record ) =>
+			[
+				record.typeLabel,
+				record.updatedAt ? sprintf( strings.lastUpdatedOn, context.formatter.dateTime( record.updatedAt ) ) : '',
+			]
+				.filter( Boolean )
+				.join( ' · ' );
 
-		const page = el( 'div', { class: 'kzsm-page' }, backlink, form, savebar );
+		const header = pageHeader( {
+			back: { label: strings.backToProducts, href: router.href( '/products' ), path: '/products' },
+			title: isNew ? strings.addProductTitle : baseline.name || strings.editProductTitle,
+			status: isNew ? null : productStatusBadge( baseline.status, baseline.statusLabel ),
+			subtitle: isNew ? strings.addProductSubtitle : metaLine( baseline ),
+			actions: ! isNew && baseline.permalink
+				? button( {
+					label: strings.viewProduct,
+					variant: 'secondary',
+					iconName: 'external',
+					href: baseline.permalink,
+					external: true,
+				} )
+				: null,
+		} );
+
+		/*
+		 * Options and variations get their own screens rather than another panel
+		 * here. Each replaces a whole list on save and has failure modes this form
+		 * does not, and the editor is already long. The tabs join them.
+		 */
+		const page = el(
+			'div',
+			{ class: 'kzsm-page' },
+			header,
+			isNew ? null : productTabs( context, baseline, 'details' ),
+			form,
+			savebar
+		);
 
 		applyType( productType );
 		refreshState();
@@ -1513,6 +1518,11 @@ export default {
 				 */
 				if ( showing ) {
 					shell.setTitle( saved.name || strings.editProductTitle );
+					updatePageHeader( header, {
+						title: saved.name || strings.editProductTitle,
+						status: productStatusBadge( saved.status, saved.statusLabel ),
+						subtitle: metaLine( saved ),
+					} );
 				}
 			} catch ( error ) {
 				if ( error instanceof ApiError && error.status === 409 ) {
@@ -1678,6 +1688,7 @@ export default {
 				body: emptyState( {
 					iconName: 'search',
 					title: strings.productNotFoundTitle,
+					level: 'h1',
 					text: strings.productNotFoundText,
 					action: button( {
 						label: strings.backToProducts,

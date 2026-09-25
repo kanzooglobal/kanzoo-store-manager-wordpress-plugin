@@ -58,6 +58,8 @@ const fail = (m) => results.push(['FAIL', m]);
   // ---- Inline editing, saved as a shelf rather than a line at a time ----
   const savebar = page.locator('.kzsm-stock-savebar');
   const saveAll = savebar.locator('.kzsm-button--primary');
+  // Discard is a quiet ghost button since 1.3, so Save stays the one thing the bar leads with.
+  const discardAll = savebar.locator('.kzsm-savebar .kzsm-button--ghost');
 
   await savebar.isHidden() ? pass('the save bar stays away until something is edited') : fail('the save bar was showing on an untouched screen');
 
@@ -144,7 +146,7 @@ const fail = (m) => results.push(['FAIL', m]);
     : fail('after a partial save the bar said ' + JSON.stringify(await savebar.textContent()));
 
   // ---- Discarding goes back to what the shop actually holds ----
-  await savebar.locator('.kzsm-button--secondary').click();
+  await discardAll.click();
   await settle();
 
   await savebar.isHidden() ? pass('discarding clears the waiting lines') : fail('the bar stayed after discarding');
@@ -243,7 +245,7 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('the saved variation and its product save again; only the stale line is still refused')
     : fail('the second save gave ' + JSON.stringify(secondResult && { saved: secondResult.saved, failed: secondResult.failed }));
 
-  await savebar.locator('.kzsm-button--secondary').click();
+  await discardAll.click();
   await settle();
 
   // ---- Filters ----
@@ -253,7 +255,9 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.selectOption('#kzsm-inventory-filter', 'lowstock');
   await settle();
   const lowRows = (await page.$$('.kzsm-stock')).length;
-  const lowBadges = (await page.$$('.kzsm-badge')).length;
+  // Lines now carry a badge for sold out and backorder too, so only the
+  // low-stock ones say the filter kept the lines it is named for.
+  const lowBadges = await page.$$eval('.kzsm-stock-list .kzsm-badge', (n) => n.filter((x) => x.textContent.trim() === 'Low stock').length);
   lowRows > 0 && lowBadges > 0 ? pass('the running-low filter narrows the list') : fail(`low filter gave ${lowRows} lines, ${lowBadges} badges`);
 
   await page.selectOption('#kzsm-inventory-filter', 'outofstock');
@@ -326,7 +330,7 @@ const fail = (m) => results.push(['FAIL', m]);
     page.url().includes('/manage/inventory') && (await page.inputValue('#kzsm-stock-111')) === '43'
       ? pass('Keep editing stays with the count intact') : fail('declining still left the screen');
   }
-  await savebar.locator('.kzsm-button--secondary').click({ timeout: 3000 }).catch(() => {});
+  await discardAll.click({ timeout: 3000 }).catch(() => {});
   await settle();
 
   // ---- A stock take of more than a hundred lines ----
@@ -506,7 +510,7 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('after a partial save, typing a line back to the number before its save still counts as a change')
     : fail('the bar said ' + JSON.stringify(await savebar.textContent()));
 
-  await savebar.locator('.kzsm-button--secondary').click();
+  await discardAll.click();
   await settle();
 
   // ---- A refused line, off screen when the answer comes ----

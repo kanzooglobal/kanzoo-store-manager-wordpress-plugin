@@ -106,6 +106,24 @@ final class Text {
 	}
 
 	/**
+	 * Some text in capitals, such as a person's initials.
+	 *
+	 * Without mbstring only the letters a to z change. `strtoupper()` is not
+	 * used for that: before PHP 8.2 it follows the server's locale, and in a
+	 * single-byte locale it rewrites bytes inside UTF-8 characters, which
+	 * leaves text that is no longer text. An "é" stays an "é" instead.
+	 *
+	 * @param string $text Text.
+	 */
+	public static function upper( string $text ): string {
+		if ( function_exists( 'mb_strtoupper' ) ) {
+			return mb_strtoupper( $text, 'UTF-8' );
+		}
+
+		return strtr( $text, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' );
+	}
+
+	/**
 	 * Whether some text is valid UTF-8, asked of PCRE, which PHP always has.
 	 *
 	 * @param string $text Text.

@@ -167,6 +167,23 @@ if ( ! function_exists( 'acf_test_rule_matches' ) ) {
 	 * @param string               $post_type Post type, or empty.
 	 */
 	function acf_test_rule_matches( array $rule, int $post_id, string $post_type ): bool { // phpcs:ignore
+		/*
+		 * "Current User" as ACF 6 answers it: logged in or not, and the front
+		 * or back end by is_admin(), which is false here as it is for every
+		 * request the portal makes. ACF passes the result through the same
+		 * filter the portal uses, so the double does too.
+		 */
+		if ( 'current_user' === (string) ( $rule['param'] ?? '' ) ) {
+			$value  = (string) ( $rule['value'] ?? '' );
+			$result = 'logged_in' === $value || 'viewing_front' === $value;
+
+			if ( '!=' === (string) ( $rule['operator'] ?? '==' ) ) {
+				$result = ! $result;
+			}
+
+			return (bool) apply_filters( 'acf/location/match_rule/type=current_user', $result, $rule, array(), array() );
+		}
+
 		// ACF reads "is not equal to" as the opposite of the same rule.
 		if ( '!=' === (string) ( $rule['operator'] ?? '==' ) ) {
 			$rule['operator'] = '==';
@@ -196,6 +213,20 @@ if ( ! function_exists( 'acf_test_rule_matches' ) ) {
 		}
 
 		return false;
+	}
+}
+
+if ( ! function_exists( 'acf_get_field' ) ) {
+	/**
+	 * One field by key, or false when ACF does not know it in this request,
+	 * as for a group a theme registers only inside wp-admin.
+	 *
+	 * @param string $key Field key.
+	 *
+	 * @return array<string, mixed>|false
+	 */
+	function acf_get_field( $key ) { // phpcs:ignore
+		return ACF_Test_State::fields_by_key()[ (string) $key ] ?? false;
 	}
 }
 

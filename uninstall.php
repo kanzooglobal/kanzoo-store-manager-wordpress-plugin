@@ -37,6 +37,7 @@ function kzsm_uninstall_site() {
 	delete_option( 'kzsm_settings' );
 	delete_option( 'kzsm_rewrite_version' );
 	delete_option( 'kzsm_activated_at' );
+	delete_option( 'kzsm_fields_not_loaded' );
 	delete_transient( 'kzsm_activation_without_woocommerce' );
 	delete_transient( 'kzsm_reports_backlog' );
 

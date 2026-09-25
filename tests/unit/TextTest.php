@@ -56,4 +56,14 @@ final class TextTest extends TestCase {
 		$this->assertSame( '', Text::truncate( 'Crème', 0 ) );
 		$this->assertSame( '', Text::truncate( 'Crème', -1 ) );
 	}
+
+	/**
+	 * Capitals follow the letters, not the bytes.
+	 */
+	public function test_upper_capitalises_letters(): void {
+		$this->assertSame( 'SH', Text::upper( 'sh' ) );
+		$this->assertSame( 'ÉA', Text::upper( 'éa' ) );
+		$this->assertSame( '日本', Text::upper( '日本' ) );
+		$this->assertSame( '', Text::upper( '' ) );
+	}
 }

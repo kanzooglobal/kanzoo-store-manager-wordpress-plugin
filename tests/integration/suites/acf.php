@@ -198,6 +198,78 @@ if ( 'setup' === $kzsm_stage ) {
 
 	H::check( ! empty( $group['ID'] ), 'The field group is stored in ACF' );
 
+	/*
+	 * Field groups set up the ways a real store's are, each of which used to
+	 * be approvable on the Extra fields page and then never reach the portal:
+	 * one limited to the back end, one to the front end, a name the portal
+	 * refuses, and a name another group already uses. None is approved until
+	 * the "reach" stage, so the stages before it are untouched.
+	 */
+	$product_rule = array(
+		'param'    => 'post_type',
+		'operator' => '==',
+		'value'    => 'product',
+	);
+
+	foreach ( array(
+		'viewing_back'  => 'back',
+		'viewing_front' => 'front',
+	) as $value => $end ) {
+		acf_import_field_group(
+			array(
+				'key'      => "group_it_{$end}",
+				'title'    => "Only on the {$end} end",
+				'location' => array(
+					array(
+						$product_rule,
+						array(
+							'param'    => 'current_user',
+							'operator' => '==',
+							'value'    => $value,
+						),
+					),
+				),
+				'fields'   => array(
+					array(
+						'key'   => "field_it_{$end}_note",
+						'name'  => "{$end}_note",
+						'label' => ucfirst( $end ) . ' note',
+						'type'  => 'text',
+					),
+				),
+			)
+		);
+	}
+
+	acf_import_field_group(
+		array(
+			'key'      => 'group_it_naming',
+			'title'    => 'Naming',
+			'location' => array( array( $product_rule ) ),
+			'fields'   => array(
+				array(
+					'key'   => 'field_it_reserved',
+					'name'  => '_trade_code',
+					'label' => 'Trade code',
+					'type'  => 'text',
+				),
+				array(
+					'key'   => 'field_it_sub_again',
+					'name'  => 'sub_title',
+					'label' => 'Tagline',
+					'type'  => 'text',
+				),
+			),
+		)
+	);
+
+	// A group the theme registers only inside wp-admin, as some themes do.
+	wp_mkdir_p( WPMU_PLUGIN_DIR );
+	file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		WPMU_PLUGIN_DIR . '/kzsm-it-admin-only-fields.php',
+		"<?php\nadd_action( 'acf/init', function () {\n\tif ( ! is_admin() ) {\n\t\treturn;\n\t}\n\tacf_add_local_field_group( array( 'key' => 'group_it_admin_only', 'title' => 'Admin only', 'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'product' ) ) ), 'fields' => array( array( 'key' => 'field_it_admin_only', 'name' => 'admin_only_note', 'label' => 'Admin only note', 'type' => 'text' ) ) ) );\n} );\n"
+	);
+
 	$board = new WC_Product_Simple();
 	$board->set_name( 'Oak Board' );
 	$board->set_regular_price( '40' );
@@ -566,6 +638,63 @@ if ( 'after' === $kzsm_stage ) {
 
 	H::same( 'B-777', get_field( 'batch_code', $new_id ), 'Its custom field is stored' );
 	H::same( 'publish', get_post_status( $new_id ), 'It is published once its custom fields are saved' );
+}
+
+if ( 'reach' === $kzsm_stage ) {
+	$board_id = (int) get_option( 'kzsm_it_acf_product' );
+
+	// Approved as an administrator would on the Extra fields page.
+	$settings = (array) get_option( 'kzsm_settings', array() );
+
+	foreach ( array( 'back_note', 'front_note', 'reserved', 'sub_again', 'admin_only' ) as $name ) {
+		$settings['field_approvals'][ "acf:field_it_{$name}" ] = array( 'enabled' => true );
+	}
+
+	update_option( 'kzsm_settings', $settings );
+	Kanzoo\StoreManager\Settings::flush();
+
+	$shown  = H::rest( 'GET', "/products/{$board_id}", $manager );
+	$fields = array_column( (array) ( $shown['data']['customFields'] ?? array() ), null, 'key' );
+
+	H::check( isset( $fields['back_note'] ), 'A group limited to the back end reaches the portal, as it reaches wp-admin', array_keys( $fields ) );
+	H::check( ! isset( $fields['front_note'] ), 'A group limited to the front end does not' );
+	H::check( ! isset( $fields['_trade_code'] ), 'A name the portal refuses is not shown' );
+	H::same(
+		1,
+		count(
+			array_filter(
+				(array) ( $shown['data']['customFields'] ?? array() ),
+				static function ( array $field ): bool {
+					return 'sub_title' === $field['key'];
+				}
+			)
+		),
+		'Of two approved fields with one name, the portal shows one'
+	);
+	H::check( in_array( $fields['sub_title']['label'] ?? '', array( 'Sub-title', 'Tagline' ), true ), 'And it is one of the two', $fields['sub_title']['label'] ?? null );
+	H::check( ! isset( $fields['admin_only_note'] ), 'A group registered only inside wp-admin is not there for the portal' );
+	H::same( array( 'acf:field_it_admin_only' ), Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider::not_loaded(), 'And the portal notes it for the Extra fields page' );
+	H::check( ! isset( $fields['trade_password'] ), 'The password field is still never shown' );
+
+	$listed = array();
+
+	foreach ( ( new Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider() )->discover() as $group ) {
+		foreach ( $group['fields'] as $field ) {
+			$listed[ $field['id'] ] = $field;
+		}
+	}
+
+	H::check( empty( $listed['acf:field_it_reserved']['supported'] ), 'The refused name cannot be approved on the Extra fields page', $listed['acf:field_it_reserved'] ?? null );
+	H::same( array( 'Naming › Tagline' ), $listed['acf:field_it_sub']['sharesName'] ?? null, 'The Extra fields page says which field shares a name' );
+
+	// Nothing stored was touched by reading any of this.
+	H::same( 'S3cret-Trade-Pass', get_field( 'trade_password', $board_id ), 'The stored password is untouched' );
+
+	// The second field named sub_title goes back to unapproved, as the Extra
+	// fields page advises, so the suites after this one edit the field they
+	// always have.
+	unset( $settings['field_approvals']['acf:field_it_sub_again'] );
+	update_option( 'kzsm_settings', $settings );
 }
 
 H::finish();

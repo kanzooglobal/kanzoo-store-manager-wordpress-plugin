@@ -96,9 +96,11 @@ const fail = (m) => results.push(['FAIL', m]);
   const id = match[1];
 
   // ---- Options ----
-  const next = await page.$$eval('.kzsm-toolbar .kzsm-button', (n) => n.map((x) => ({ text: x.textContent.trim(), primary: x.classList.contains('kzsm-button--primary') })));
-  next.some((b) => b.text === 'Next: create the variations' && b.primary)
-    ? pass('the options screen points to the next step') : fail('toolbar buttons were ' + JSON.stringify(next));
+  // The next step is a header action. It is not the primary button any more:
+  // the save bar's Save is this screen's one primary action (UI standard, principle 4).
+  const next = await page.$$eval('.kzsm-page-header__actions .kzsm-button', (n) => n.map((x) => ({ text: x.textContent.trim(), path: x.dataset.path || '' })));
+  next.some((b) => b.text === 'Next: create the variations' && b.path === `/products/${id}/variations`)
+    ? pass('the options screen points to the next step') : fail('header actions were ' + JSON.stringify(next));
 
   await page.fill('#kzsm-own-name', 'Size');
   await page.click('button:has-text("Add")');
@@ -144,17 +146,18 @@ const fail = (m) => results.push(['FAIL', m]);
     await create.first().click();
     await page.waitForTimeout(800);
   }
-  const cards = await page.$$eval('.kzsm-card__title', (n) => n.map((x) => x.textContent.trim()));
-  cards.length === 2 ? pass('one variation per value was created') : fail('variation cards were ' + JSON.stringify(cards));
-  const toolbarCount = (await page.textContent('.kzsm-toolbar__count').catch(() => '')) || '';
+  const cards = await page.$$eval('.kzsm-variation .kzsm-variation__name .kzsm-table__primary', (n) => n.map((x) => x.textContent.trim()));
+  cards.length === 2 ? pass('one variation per value was created') : fail('variation rows were ' + JSON.stringify(cards));
+  const toolbarCount = (await page.textContent('.kzsm-page-header .kzsm-page__subtitle[role="status"]').catch(() => '')) || '';
   /^2 of /.test(toolbarCount.trim()) ? pass('the count above the list follows what was created') : fail('the count said ' + JSON.stringify(toolbarCount));
 
   await page.goto(BASE + `/manage/products/${id}/`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#kzsm-name', { timeout: 6000 });
   const afterWarning = await page.$$eval('.kzsm-alert--warning', (n) => n.map((x) => x.textContent));
   !afterWarning.some((t) => t.includes('No variations yet')) ? pass('the warning goes once variations exist') : fail('the warning stayed');
-  const count = await page.textContent('.kzsm-editor__side').catch(() => '');
-  count.includes('Variations: 2') ? pass('the product says how many variations it has') : fail('side panel did not show the count');
+  // The count now rides on the Variations tab rather than a side card.
+  const count = await page.textContent('nav.kzsm-tabs a[data-path$="/variations"] .kzsm-tabs__count').catch(() => '');
+  count.trim() === '2' ? pass('the product says how many variations it has') : fail('the Variations tab counted ' + JSON.stringify(count));
 
   // ---- A simple product still works the way it did ----
   await page.goto(BASE + '/manage/products/new/', { waitUntil: 'networkidle' });
@@ -224,7 +227,15 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.goto(BASE + '/manage/products/114/variations/', { waitUntil: 'networkidle' });
   await settle();
 
-  const cardOf = (id) => page.locator('.kzsm-card', { has: page.locator(`#kzsm-v${id}-manageStock`) });
+  const cardOf = (id) => page.locator('.kzsm-variation', { has: page.locator(`#kzsm-v${id}-manageStock`) });
+  // A variation is one folded line until it is opened, so each is opened the
+  // way a person would before its form is read or used.
+  const openRow = async (id) => {
+    const summary = page.locator(`.kzsm-variation__summary[aria-controls="kzsm-v${id}-panel"]`);
+    if ((await summary.getAttribute('aria-expanded')) !== 'true') await summary.click();
+  };
+
+  await openRow(9011);
   const smallText = (await cardOf(9011).textContent()) || '';
 
   smallText.includes('Stock is counted on the product')
@@ -234,6 +245,7 @@ const fail = (m) => results.push(['FAIL', m]);
   (await page.isChecked('#kzsm-v9011-manageStock')) === false
     ? pass('its "count stock" switch is off, because it counts nothing itself') : fail('the switch showed counting on');
 
+  await openRow(9012);
   (await page.inputValue('#kzsm-v9012-stockQuantity')) === '4' && (await page.isChecked('#kzsm-v9012-manageStock'))
     ? pass('a variation counting its own stock shows its own number') : fail('the counting variation did not show its number');
   ((await cardOf(9012).textContent()) || '').includes('Stock is counted on the product')
@@ -246,6 +258,7 @@ const fail = (m) => results.push(['FAIL', m]);
     await route.continue();
   });
 
+  await openRow(9011);
   await page.click('label[for="kzsm-v9011-manageStock"]');
   await page.waitForTimeout(150);
   (await page.$('#kzsm-v9011-stockQuantity')) && !((await cardOf(9011).textContent()) || '').includes('Stock is counted on the product')
@@ -262,6 +275,7 @@ const fail = (m) => results.push(['FAIL', m]);
   // its own stock fields are sent — not even a number typed just before the
   // switch was turned off, which WooCommerce would store where nothing reads.
   variationBody = null;
+  await openRow(9012);
   await page.fill('#kzsm-v9012-stockQuantity', '9');
   await page.click('label[for="kzsm-v9012-manageStock"]');
   await page.waitForTimeout(150);
@@ -330,7 +344,8 @@ const fail = (m) => results.push(['FAIL', m]);
     values: { 9001: { finish_note: 'Satin', kiln: 'North' }, 9002: { finish_note: 'Gloss', kiln: 'South' } },
   } });
   await page.goto(BASE + '/manage/products/103/variations/', { waitUntil: 'networkidle' });
-  await page.waitForSelector('#kzsm-v9001-cf-finish_note', { timeout: 6000 });
+  await page.waitForSelector('#kzsm-v9001-cf-finish_note', { state: 'attached', timeout: 6000 });
+  await openRow(9001);
   const unreadable = async (route) => {
     if (route.request().method() !== 'PATCH') return route.continue();
     const response = await route.fetch();

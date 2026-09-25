@@ -4,6 +4,12 @@
  * Every figure on this screen comes from WooCommerce. Nothing is estimated and
  * nothing is invented: a metric that cannot be produced reliably is not shown
  * rather than approximated.
+ *
+ * It is laid out in order of what somebody opening their store wants to know:
+ * how it is trading, what needs them (orders to send, stock running out), and
+ * what happened last. The creating actions sit in the header. Moving between
+ * sections is what the sidebar is for, so the page does not repeat it as a row
+ * of buttons.
  */
 
 import { el } from '../core/dom.js';
@@ -13,25 +19,41 @@ import {
 	card,
 	emptyState,
 	pageHeader,
-	section,
 	stat,
 	statChange,
 	table,
 	thumbnail,
 } from '../ui/components.js';
+import { orderStatusBadge } from '../ui/status.js';
 import { barChart } from '../ui/chart.js';
 import { sprintf } from '../core/format.js';
 
-/** Maps a WooCommerce order status to a badge tone. */
-const STATUS_TONES = {
-	completed: 'success',
-	processing: 'info',
-	'on-hold': 'warning',
-	pending: '',
-	cancelled: 'danger',
-	refunded: 'danger',
-	failed: 'danger',
-};
+/**
+ * A greeting for the time of day where the person is reading it.
+ *
+ * @param {Object} strings Translated strings.
+ * @param {string} name    First name.
+ *
+ * @return {string} Greeting.
+ */
+function greeting( strings, name ) {
+	const hour = new Date().getHours();
+	const format = hour < 12 ? strings.goodMorning : hour < 18 ? strings.goodAfternoon : strings.goodEvening;
+
+	return sprintf( format, name );
+}
+
+/**
+ * Whether a section of the portal is available to this person.
+ *
+ * @param {Object} bootstrap Bootstrap payload.
+ * @param {string} path      Section path.
+ *
+ * @return {boolean} Available.
+ */
+function has( bootstrap, path ) {
+	return ( bootstrap.navigation || [] ).some( ( item ) => item.path === path );
+}
 
 export default {
 	/**
@@ -46,23 +68,6 @@ export default {
 	},
 
 	/**
-	 * Top bar actions.
-	 *
-	 * @param {Object} context View context.
-	 *
-	 * @return {Node} Actions.
-	 */
-	actions( context ) {
-		return button( {
-			label: context.strings.refresh,
-			variant: 'secondary',
-			size: 'sm',
-			iconName: 'refresh',
-			onClick: () => context.reload(),
-		} );
-	},
-
-	/**
 	 * Build the page.
 	 *
 	 * @param {Object} context View context.
@@ -70,49 +75,91 @@ export default {
 	 * @return {Promise<Node>} Page content.
 	 */
 	async render( context ) {
-		const { api, strings, signal } = context;
+		const { api, signal } = context;
 		const snapshot = await api.get( 'dashboard', { alerts: 6, orders: 6 }, { signal } );
 
 		return el(
 			'div',
-			{ class: 'kzsm-page' },
+			{ class: 'kzsm-page kzsm-dashboard' },
 			this.heading( context ),
 			this.revenue( context, snapshot.revenue ),
-			this.stats( context, snapshot.stats || {} ),
-			this.quickActions( context ),
-			this.orders( context, snapshot ),
-			this.inventory( context, snapshot )
+			this.stats( context, snapshot.stats || {}, snapshot ),
+			el(
+				'div',
+				{ class: 'kzsm-dashboard__lists' },
+				this.orders( context, snapshot ),
+				this.inventory( context, snapshot )
+			)
 		);
 	},
 
 	/**
-	 * Greeting block.
+	 * The greeting, and the things people come here to start.
+	 *
+	 * Only actions whose section is available to this person are offered, so
+	 * the dashboard never links somewhere that does not exist.
 	 *
 	 * @param {Object} context View context.
 	 *
 	 * @return {Node} Header.
 	 */
 	heading( context ) {
-		const name = context.bootstrap.user.firstName || context.bootstrap.user.displayName;
+		const { bootstrap, strings, router } = context;
+		const name = bootstrap.user.firstName || bootstrap.user.displayName;
+		const can = bootstrap.capabilities || {};
+		const actions = [
+			button( {
+				label: strings.refresh,
+				variant: 'ghost',
+				iconName: 'refresh',
+				collapse: true,
+				onClick: () => context.reload(),
+			} ),
+		];
+
+		if ( has( bootstrap, '/coupons' ) && can[ 'coupons.create' ] ) {
+			actions.push(
+				button( {
+					label: strings.createCoupon,
+					variant: 'secondary',
+					iconName: 'coupons',
+					href: router.href( '/coupons/new' ),
+					path: '/coupons/new',
+				} )
+			);
+		}
+
+		if ( has( bootstrap, '/products' ) && can[ 'products.create' ] ) {
+			actions.push(
+				button( {
+					label: strings.addProduct,
+					variant: 'primary',
+					iconName: 'plus',
+					href: router.href( '/products/new' ),
+					path: '/products/new',
+				} )
+			);
+		}
 
 		return pageHeader( {
-			title: name ? sprintf( context.strings.welcomeBack, name ) : context.strings.dashboardTitle,
-			subtitle: context.strings.dashboardSubtitle,
+			title: name ? greeting( strings, name ) : strings.dashboardTitle,
+			subtitle: strings.dashboardSubtitle,
+			actions,
 		} );
 	},
 
 	/**
 	 * How the store has been trading.
 	 *
-	 * Absent entirely when the server sends nothing, which is what it does when
-	 * this person may not see revenue, the reports section is switched off, or
-	 * WooCommerce has no sales figures to read. An empty sales panel would
+	 * Absent entirely when the server sends nothing. It does that when this
+	 * person may not see revenue, when the reports section is switched off, or
+	 * when WooCommerce has no sales figures to read. An empty sales panel would
 	 * look like a store that had sold nothing.
 	 *
 	 * @param {Object}      context View context.
 	 * @param {Object|null} revenue Revenue payload.
 	 *
-	 * @return {Node|null} Section, or null.
+	 * @return {Node|null} Card, or null.
 	 */
 	revenue( context, revenue ) {
 		if ( ! revenue || ! revenue.totals ) {
@@ -123,25 +170,21 @@ export default {
 		const totals = revenue.totals;
 		const previous = revenue.previous || {};
 		const change = revenue.change || {};
-		const reportsAvailable = ( bootstrap.navigation || [] ).some( ( item ) => item.path === '/reports' );
 
 		const figures = [
 			{
 				key: 'netRevenue',
 				label: strings.statNetSales,
-				iconName: 'reports',
 				format: ( value ) => formatter.money( value ),
 			},
 			{
 				key: 'orders',
 				label: strings.statOrdersPlaced,
-				iconName: 'orders',
 				format: ( value ) => formatter.number( value ),
 			},
 			{
 				key: 'averageOrder',
 				label: strings.statAverageOrder,
-				iconName: 'coupons',
 				format: ( value ) => formatter.money( value ),
 			},
 		];
@@ -153,151 +196,107 @@ export default {
 			value: point.netRevenue,
 		} ) );
 
-		return section( {
+		return card( {
+			className: 'kzsm-dashboard__sales',
 			title: strings.salesLast30Days,
-			action: reportsAvailable
+			actions: has( bootstrap, '/reports' )
 				? button( {
 					label: strings.viewReports,
 					variant: 'ghost',
 					size: 'sm',
+					iconName: 'arrow-right',
 					href: router.href( '/reports' ),
 					path: '/reports',
 				} )
 				: null,
-			body: card( {
-				body: el(
+			body: el(
+				'div',
+				{ class: 'kzsm-revenue' },
+				el(
 					'div',
-					{ class: 'kzsm-revenue' },
-					el(
-						'div',
-						{ class: 'kzsm-revenue__figures' },
-						figures.map( ( figure ) => {
-							const value = totals[ figure.key ];
+					{ class: 'kzsm-revenue__figures' },
+					figures.map( ( figure ) => {
+						const value = totals[ figure.key ];
 
-							const node = stat( {
-								label: figure.label,
-								value: value === null || value === undefined ? '—' : figure.format( value ),
-								iconName: figure.iconName,
-							} );
+						const node = stat( {
+							label: figure.label,
+							value: value === null || value === undefined ? '—' : figure.format( value ),
+						} );
 
-							node.append(
-								statChange( {
-									change: change[ figure.key ],
-									previous: previous[ figure.key ],
-									format: figure.format,
-									strings,
-									formatter,
-								} )
-							);
+						node.append(
+							statChange( {
+								change: change[ figure.key ],
+								previous: previous[ figure.key ],
+								format: figure.format,
+								strings,
+								formatter,
+							} )
+						);
 
-							return node;
-						} )
-					),
-					barChart( {
-						points,
-						strings,
-						compact: true,
-						formatValue: ( value ) => formatter.money( value ),
+						return node;
 					} )
 				),
-			} ),
+				barChart( {
+					points,
+					strings,
+					compact: true,
+					formatValue: ( value ) => formatter.money( value ),
+				} )
+			),
 		} );
 	},
 
 	/**
-	 * Headline figures.
+	 * What needs attention, each figure a way into acting on it.
 	 *
-	 * @param {Object} context View context.
-	 * @param {Object} stats   Stats payload.
+	 * @param {Object} context  View context.
+	 * @param {Object} stats    Stats payload.
+	 * @param {Object} snapshot Dashboard payload.
 	 *
-	 * @return {Node} Stats grid.
+	 * @return {Node} Tiles.
 	 */
-	stats( context, stats ) {
-		const { strings, formatter } = context;
-		const cards = [
-			stat( {
-				label: strings.statProducts,
-				value: formatter.number( stats.products || 0 ),
-				iconName: 'products',
-				hint: strings.statProductsHint,
-			} ),
+	stats( context, stats, snapshot ) {
+		const { strings, formatter, bootstrap, router } = context;
+		const link = ( path, allowed = true ) =>
+			allowed && has( bootstrap, path ) ? { href: router.href( path ), path } : {};
+
+		const lowStock = stats.lowStock || 0;
+		const outOfStock = stats.outOfStock || 0;
+
+		return el(
+			'div',
+			{ class: 'kzsm-grid kzsm-dashboard__tiles' },
 			stat( {
 				label: strings.statOrdersToFulfil,
 				value: formatter.number( stats.ordersToFulfil || 0 ),
 				iconName: 'orders',
 				hint: strings.statOrdersToFulfilHint,
+				...link( '/orders', snapshot.canSeeOrders ),
 			} ),
 			stat( {
 				label: strings.statLowStock,
-				value: formatter.number( stats.lowStock || 0 ),
+				value: formatter.number( lowStock ),
 				iconName: 'alert',
-				tone: ( stats.lowStock || 0 ) > 0 ? 'warning' : '',
+				tone: lowStock > 0 ? 'warning' : '',
 				hint: strings.statLowStockHint,
+				...link( '/inventory', snapshot.canSeeInventory ),
 			} ),
 			stat( {
 				label: strings.statOutOfStock,
-				value: formatter.number( stats.outOfStock || 0 ),
+				value: formatter.number( outOfStock ),
 				iconName: 'error',
-				tone: ( stats.outOfStock || 0 ) > 0 ? 'danger' : '',
+				tone: outOfStock > 0 ? 'danger' : '',
 				hint: strings.statOutOfStockHint,
+				...link( '/inventory', snapshot.canSeeInventory ),
 			} ),
-		];
-
-		return el( 'div', { class: 'kzsm-grid' }, cards );
-	},
-
-	/**
-	 * Shortcuts to the things people do most.
-	 *
-	 * Only actions whose section is actually available are offered, so the
-	 * dashboard never links somewhere that does not exist.
-	 *
-	 * @param {Object} context View context.
-	 *
-	 * @return {Node|null} Section, or null when there is nothing to offer.
-	 */
-	quickActions( context ) {
-		const { bootstrap, strings, router } = context;
-		const paths = new Set( ( bootstrap.navigation || [] ).map( ( item ) => item.path ) );
-		const can = bootstrap.capabilities || {};
-		const actions = [];
-
-		if ( paths.has( '/products' ) && can[ 'products.create' ] ) {
-			actions.push( { label: strings.addProduct, iconName: 'plus', path: '/products/new', variant: 'primary' } );
-		}
-
-		if ( paths.has( '/inventory' ) && can[ 'inventory.read' ] ) {
-			actions.push( { label: strings.manageInventory, iconName: 'inventory', path: '/inventory' } );
-		}
-
-		if ( paths.has( '/coupons' ) && can[ 'coupons.create' ] ) {
-			actions.push( { label: strings.createCoupon, iconName: 'coupons', path: '/coupons/new' } );
-		}
-
-		if ( paths.has( '/orders' ) && can[ 'orders.read' ] ) {
-			actions.push( { label: strings.viewOrders, iconName: 'orders', path: '/orders' } );
-		}
-
-		if ( actions.length === 0 ) {
-			return null;
-		}
-
-		return section( {
-			title: strings.quickActions,
-			body: el(
-				'div',
-				{ class: 'kzsm-row' },
-				actions.map( ( action ) =>
-					button( {
-						label: action.label,
-						iconName: action.iconName,
-						variant: action.variant || 'secondary',
-						href: router.href( action.path ),
-						path: action.path,
-					} )
-				)
-			),
-		} );
+			stat( {
+				label: strings.statProducts,
+				value: formatter.number( stats.products || 0 ),
+				iconName: 'products',
+				hint: strings.statProductsHint,
+				...link( '/products' ),
+			} )
+		);
 	},
 
 	/**
@@ -306,7 +305,7 @@ export default {
 	 * @param {Object} context  View context.
 	 * @param {Object} snapshot Dashboard payload.
 	 *
-	 * @return {Node|null} Section, or null when orders are not visible.
+	 * @return {Node|null} Card, or null when orders are not visible.
 	 */
 	orders( context, snapshot ) {
 		if ( ! snapshot.canSeeOrders ) {
@@ -315,7 +314,7 @@ export default {
 
 		const { strings, formatter, bootstrap, router } = context;
 		const rows = snapshot.recentOrders || [];
-		const ordersAvailable = ( bootstrap.navigation || [] ).some( ( item ) => item.path === '/orders' );
+		const ordersAvailable = has( bootstrap, '/orders' );
 
 		const body =
 			rows.length === 0
@@ -323,27 +322,46 @@ export default {
 					iconName: 'orders',
 					title: strings.noOrdersTitle,
 					text: strings.noOrdersText,
+					compact: true,
 				} )
 				: table( {
 					caption: strings.recentOrders,
+					cards: true,
+					rowOpens: ordersAvailable,
 					columns: [
 						{
 							key: 'number',
 							label: strings.columnOrder,
-							nowrap: true,
+							priority: 'primary',
 							render: ( row ) => {
 								const label = `#${ row.number }`;
 
-								return ordersAvailable
-									? el( 'a', { href: router.href( `/orders/${ row.id }` ), dataset: { path: `/orders/${ row.id }` } }, label )
-									: el( 'span', { class: 'kzsm-table__primary' }, label );
+								return el(
+									'div',
+									{},
+									ordersAvailable
+										? el(
+											'a',
+											{ class: 'kzsm-table__primary', href: router.href( `/orders/${ row.id }` ), dataset: { path: `/orders/${ row.id }` } },
+											label
+										)
+										: el( 'span', { class: 'kzsm-table__primary' }, label ),
+									el( 'span', { class: 'kzsm-table__meta' }, row.customer )
+								);
 							},
 						},
-						{ key: 'customer', label: strings.columnCustomer },
+						{
+							key: 'status',
+							label: strings.columnStatus,
+							nowrap: true,
+							render: ( row ) => orderStatusBadge( row.status, row.statusLabel ),
+						},
 						{
 							key: 'date',
 							label: strings.columnDate,
 							nowrap: true,
+							hideBelow: 'lg',
+							className: 'kzsm-table__muted',
 							render: ( row ) => formatter.date( row.date ),
 						},
 						{
@@ -351,21 +369,17 @@ export default {
 							label: strings.columnTotal,
 							numeric: true,
 							nowrap: true,
+							priority: 'end',
 							render: ( row ) => formatter.money( row.total ),
-						},
-						{
-							key: 'status',
-							label: strings.columnStatus,
-							nowrap: true,
-							render: ( row ) => badge( row.statusLabel, STATUS_TONES[ row.status ] ?? '', true ),
 						},
 					],
 					rows,
 				} );
 
-		return section( {
+		return card( {
+			className: 'kzsm-dashboard__orders',
 			title: strings.recentOrders,
-			action: ordersAvailable
+			actions: ordersAvailable
 				? button( {
 					label: strings.viewAll,
 					variant: 'ghost',
@@ -374,7 +388,8 @@ export default {
 					path: '/orders',
 				} )
 				: null,
-			body: card( { body, flush: rows.length > 0 } ),
+			body,
+			flush: rows.length > 0,
 		} );
 	},
 
@@ -384,7 +399,7 @@ export default {
 	 * @param {Object} context  View context.
 	 * @param {Object} snapshot Dashboard payload.
 	 *
-	 * @return {Node|null} Section, or null when inventory is not visible.
+	 * @return {Node|null} Card, or null when inventory is not visible.
 	 */
 	inventory( context, snapshot ) {
 		if ( ! snapshot.canSeeInventory ) {
@@ -393,7 +408,7 @@ export default {
 
 		const { strings, formatter, bootstrap, router } = context;
 		const rows = snapshot.inventoryAlerts || [];
-		const inventoryAvailable = ( bootstrap.navigation || [] ).some( ( item ) => item.path === '/inventory' );
+		const inventoryAvailable = has( bootstrap, '/inventory' );
 
 		const body =
 			rows.length === 0
@@ -401,13 +416,16 @@ export default {
 					iconName: 'check',
 					title: strings.stockHealthyTitle,
 					text: strings.stockHealthyText,
+					compact: true,
 				} )
 				: table( {
 					caption: strings.inventoryAlerts,
+					cards: true,
 					columns: [
 						{
 							key: 'name',
 							label: strings.columnProduct,
+							priority: 'primary',
 							render: ( row ) =>
 								el(
 									'div',
@@ -415,9 +433,9 @@ export default {
 									thumbnail( row.image, '' ),
 									el(
 										'div',
-										{},
+										{ class: 'kzsm-media-cell__text' },
 										el( 'span', { class: 'kzsm-table__primary' }, row.name ),
-										row.sku ? el( 'span', { class: 'kzsm-table__meta' }, `${ strings.sku }: ${ row.sku }` ) : null
+										row.sku ? el( 'span', { class: 'kzsm-table__meta kzsm-table__meta--code' }, `${ strings.sku }: ${ row.sku }` ) : null
 									)
 								),
 						},
@@ -426,24 +444,20 @@ export default {
 							label: strings.columnStock,
 							numeric: true,
 							nowrap: true,
-							render: ( row ) => {
-								if ( row.severity === 'out' ) {
-									return badge( strings.outOfStock, 'danger' );
-								}
-
-								return badge(
-									sprintf( strings.unitsLeft, formatter.number( row.quantity ?? 0 ) ),
-									'warning'
-								);
-							},
+							priority: 'end',
+							render: ( row ) =>
+								row.severity === 'out'
+									? badge( strings.outOfStock, 'danger', true )
+									: badge( sprintf( strings.unitsLeft, formatter.number( row.quantity ?? 0 ) ), 'warning', true ),
 						},
 					],
 					rows,
 				} );
 
-		return section( {
+		return card( {
+			className: 'kzsm-dashboard__stock',
 			title: strings.inventoryAlerts,
-			action: inventoryAvailable
+			actions: inventoryAvailable
 				? button( {
 					label: strings.viewAll,
 					variant: 'ghost',
@@ -452,7 +466,8 @@ export default {
 					path: '/inventory',
 				} )
 				: null,
-			body: card( { body, flush: rows.length > 0 } ),
+			body,
+			flush: rows.length > 0,
 		} );
 	},
 };

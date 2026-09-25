@@ -92,6 +92,10 @@ names the others.
    under Compatibility, Security, Fixed and Testing, and an upgrade notice.
    Change `Tested up to` or `WC tested up to` only to versions the integration
    suites have passed on, and record them in the administrator guide's table.
+   A release candidate carries its suffix in all three places, such as
+   `1.3.0-rc.2`, and its zip is named with it, so a candidate is never taken
+   for the release it leads to. Its version also counts as older than that
+   release, so the release replaces it on a site that tried it.
 2. **Translations.** `php bin/make-pot.php` regenerates
    `languages/kanzoo-store-manager.pot` with the new version and every string.
 3. **Checks.** `composer run lint`, `composer run test`, the rehearsals, the
