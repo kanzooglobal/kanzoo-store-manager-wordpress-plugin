@@ -31,6 +31,60 @@ export class Toasts {
 	constructor( region, strings ) {
 		this.region = region;
 		this.strings = strings;
+		this.placing = false;
+
+		// The page can move under a toast, so its place is checked again.
+		const replace = () => {
+			if ( this.placing || ! this.region || ! this.region.firstElementChild ) {
+				return;
+			}
+
+			this.placing = true;
+			window.requestAnimationFrame( () => {
+				this.placing = false;
+				this.place();
+			} );
+		};
+
+		window.addEventListener( 'scroll', replace, { passive: true } );
+		window.addEventListener( 'resize', replace, { passive: true } );
+	}
+
+	/**
+	 * Keep the toasts clear of a floating save bar.
+	 *
+	 * Both live at the foot of the screen, and the toast is drawn over the bar.
+	 * A toast reporting a save landed on the Save button that caused it, and
+	 * because the pointer was still there it counted as being read and stayed,
+	 * so the person could not press Save again until they closed it. When the
+	 * two overlap, the toasts rise to sit just above the bar.
+	 */
+	place() {
+		if ( ! this.region ) {
+			return;
+		}
+
+		this.region.style.removeProperty( '--kzsm-toast-lift' );
+
+		if ( ! this.region.firstElementChild ) {
+			return;
+		}
+
+		const zone = this.region.getBoundingClientRect();
+		let lift = 0;
+
+		document.querySelectorAll( '.kzsm-savebar:not(.kzsm-savebar--inline)' ).forEach( ( bar ) => {
+			const box = bar.getBoundingClientRect();
+			const overlaps = box.width > 0 && box.left < zone.right && box.right > zone.left && box.top < zone.bottom && box.bottom > zone.top;
+
+			if ( overlaps ) {
+				lift = Math.max( lift, zone.bottom - box.top + 8 );
+			}
+		} );
+
+		if ( lift > 0 ) {
+			this.region.style.setProperty( '--kzsm-toast-lift', `${ Math.ceil( lift ) }px` );
+		}
 	}
 
 	/**
@@ -92,6 +146,7 @@ export class Toasts {
 		}
 
 		this.region.appendChild( node );
+		this.place();
 
 		timer = window.setTimeout( dismiss, duration );
 	}

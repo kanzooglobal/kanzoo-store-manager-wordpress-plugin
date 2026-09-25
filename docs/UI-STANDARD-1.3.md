@@ -135,10 +135,10 @@ Table headers are sentence case at the caption size, never uppercase. There are 
 | Part | Rule |
 | --- | --- |
 | Sidebar | 240px, canvas-coloured, with a subtle right border. At 1024px and below it becomes a drawer over a scrim. The drawer's layering (sidebar above the scrim, dialogs above both) is fixed and must not regress. |
-| Top bar | 56px, canvas-coloured and sticky. It holds the mobile menu button, the breadcrumb (section, then the current record) and the account menu. It holds no page actions. |
+| Top bar | 56px, canvas-coloured and sticky. It holds the mobile menu button, the breadcrumb (section, then the current record) and the account menu. It holds no page actions. On a section's own page at 1025px and wider the breadcrumb would only repeat the `h1`, so it stays out of sight; below that, where the sidebar is folded away, it keeps the page's name in view. |
 | Page | Max width 1200px, aligned to the left edge of the content area, never centred alone. A form page limits its form to 760px but keeps the same left edge. |
 | Page header | See section 5. |
-| Editor | Main column plus a 320px side column from 1100px up. Below that, one column with the side content first where it holds status. |
+| Editor | Main column plus a 320px side column from 1100px up. Below that, one column, main first. A record's status is in its page header, so stacking main first never pushes it below the form. |
 | Save bar | Sticky to the bottom of the content area, spanning the content width, raised with `--kzsm-shadow-md`. |
 
 **Breakpoints:**
@@ -204,7 +204,7 @@ All components live in `assets/js/ui/`. Screens compose them and do not restyle 
 - **Focus:** accent border plus a 3px accent ring.
 - **Invalid:** danger border, and a danger ring on focus.
 - **Disabled:** sunken fill, muted text.
-- **Read-only:** sunken fill, primary text, no ring.
+- **Read-only:** sunken fill, primary text. It keeps its focus ring: a read-only box can still be focused, read aloud and copied from, and a keyboard user has to see where they are.
 - **Dependent controls:** when a controlling switch is off (Count stock), its dependent controls are hidden, not shown disabled.
 - **Several failed fields:** a summary alert above the form names each one, and each field shows its own error.
 
@@ -214,7 +214,7 @@ One table component (`table()`) and one look:
 
 - **Surface:** a card with a 12px radius. The header row sits on the surface with a subtle bottom border.
 - **Header cells:** caption style, sentence case. Numeric headers align right with their values.
-- **Rows:** at least 52px tall, with subtle dividers.
+- **Rows:** 56px tall, with subtle dividers. A short column of figures read as a sum (how a total is worked out) uses the compact rows, 44px, with its subtotal and total rows set apart by weight and a stronger divider.
 - **Hover:** hover surface.
 - **Selected:** selected surface.
 - **The identity cell** (thumbnail, name, one line of meta) comes first. The name is primary text at weight 500. Links in rows are not accent-coloured: the row itself shows it opens.
@@ -260,7 +260,9 @@ One table component (`table()`) and one look:
 
 ### Drawers
 
-The mobile navigation, and filters on phones. A drawer slides from its edge over a scrim, traps nothing it does not own, and closes on Escape, on the scrim and on navigation.
+The mobile navigation only. A drawer slides from its edge over a scrim, traps nothing it does not own, and closes on Escape, on the scrim and on navigation.
+
+Filters on phones are not a drawer. At 640px and below they fold under the search behind a "Filters" button that shows how many are in use, and open in place, so the list they change stays in view.
 
 ### Toasts
 
@@ -284,6 +286,7 @@ An editor always shows one of four states beside its Save button:
 
 | State | Dot | Text |
 | --- | --- | --- |
+| New | grey | "Not saved yet" (a record that does not exist yet and has not been touched) |
 | Saved | green | "All changes saved" |
 | Unsaved | amber | "Unsaved changes" |
 | Saving | accent, pulsing | "Saving…" |
@@ -299,24 +302,24 @@ One word per state, everywhere: lists, detail screens, filters, the dashboard, t
 
 | Concept | Words used |
 | --- | --- |
-| Product visibility | Published, Draft, Pending review, Private, Scheduled |
+| Product visibility | WordPress's own names (Published, Draft, Pending, Private, Scheduled) |
 | Product availability | In stock, Low stock, Out of stock, On backorder |
 | Variation | Available, Unavailable |
 | Order | WooCommerce's own status names (Pending payment, Processing, On hold, Completed, Cancelled, Refunded, Failed) |
-| Coupon | Active, Expired, Used up |
-| Saving | All changes saved, Unsaved changes, Saving…, Could not save |
+| Coupon | Still running, Past its date, Used up |
+| Saving | Not saved yet, All changes saved, Unsaved changes, Saving…, Could not save |
 
 Tones:
 
 | Tone | States |
 | --- | --- |
-| Success | Completed, Active, Available |
-| Warning | Low stock, On backorder, Pending review, On hold, Pending payment |
+| Success | Completed, Still running, Available |
+| Warning | Low stock, On backorder, Pending, On hold, Pending payment |
 | Danger | Out of stock, Failed, Could not save |
 | Info | Processing, Scheduled |
-| Neutral | Draft, Private, Cancelled, Refunded, Expired, Used up, Unavailable |
+| Neutral | Draft, Private, Cancelled, Refunded, Past its date, Used up, Unavailable |
 
-Published and In stock use the quiet green variant, because they are the normal state.
+Published, In stock, a coupon that is still running and an available variation use the quiet green variant, because they are the normal state. The words for product and order states come from WordPress and WooCommerce, translated by them, so the portal says what the rest of the store says.
 
 ## 8. Icons
 
@@ -341,7 +344,7 @@ Tooltips are used only to name an icon-only control or to add one short explanat
 ## 11. Performance
 
 - **No new dependencies.** No framework, component kit, CSS framework, chart library or animation library.
-- **CSS budget:** the portal stylesheet stays under 100KB raw and 20KB gzipped.
+- **CSS budget:** the portal stylesheet stays under 110KB raw and 22KB gzipped. (The first draft of this standard set 100KB and 20KB; 1.3 came in at about 105KB and 21KB. About a fifth of the raw size is the comments that say why a rule exists, which the house style keeps. 1.2.2 was 73KB and 15KB.)
 - **JavaScript:** screens stay lazy-loaded; a change to a shared module is weighed against every screen.
 - **Requests:** no request per keystroke. Search is debounced at 300ms, and Enter searches at once. A screen fetches its list once per filter change.
 

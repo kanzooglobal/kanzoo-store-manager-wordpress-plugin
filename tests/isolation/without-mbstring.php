@@ -55,6 +55,7 @@ foreach ( $kzsm_samples['strings'] ?? array() as $kzsm_encoded ) {
 	$kzsm_text[] = array(
 		'length' => Text::length( $kzsm_string ),
 		'cuts'   => $kzsm_cuts,
+		'upper'  => base64_encode( Text::upper( $kzsm_string ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 	);
 }
 

@@ -1081,7 +1081,10 @@ function handle(method, path, query, body) {
         updated.customFieldValues = stored;
       }
       updated.statusLabel = (STATUSES.find(s => s.value === updated.status) || {}).label;
-      updated.version = String(Number(updated.version) + 1);
+      // A version is "time:stock", so it moves on the way the server moves
+      // it. Adding one to the whole string made it NaN after the first save,
+      // and from then on the mock could not tell a stale save from a fresh one.
+      touchVersion(updated);
       updated.updatedAt = '2026-09-22T12:00:00+00:00';
       products[index] = updated;
 

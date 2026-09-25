@@ -19,10 +19,17 @@ const fail = (m) => results.push(['FAIL', m]);
 const SCREENS = [
   ['dashboard', '/manage/'],
   ['products', '/manage/products/'],
-  ['product editor', '/manage/products/1/'],
+  // The mock's products are numbered from 100. Until 1.3 these four entries
+  // pointed at 1 and 2, so axe was checking the not-found and failure screens
+  // and never the editor, the option sets or the variations themselves.
+  ['product editor', '/manage/products/100/'],
+  ['product with variations', '/manage/products/103/'],
   ['add product', '/manage/products/new/'],
-  ['option sets', '/manage/products/2/options/'],
-  ['variations', '/manage/products/2/variations/'],
+  ['option sets', '/manage/products/103/options/'],
+  ['variations', '/manage/products/103/variations/'],
+  ['a lone variation, open', '/manage/products/114/variations/'],
+  ['product not found', '/manage/products/1/'],
+  ['a screen that could not load', '/manage/products/2/options/'],
   ['inventory', '/manage/inventory/'],
   ['orders', '/manage/orders/'],
   ['order', '/manage/orders/5000/'],
@@ -80,7 +87,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 950 } });
   const page = await ctx.newPage();
 
-  for (const [name, url] of [['dashboard', '/manage/'], ['products', '/manage/products/'], ['add product', '/manage/products/new/'], ['reports', '/manage/reports/']]) {
+  for (const [name, url] of [['dashboard', '/manage/'], ['products', '/manage/products/'], ['add product', '/manage/products/new/'], ['product editor', '/manage/products/100/'], ['variations', '/manage/products/103/variations/'], ['reports', '/manage/reports/']]) {
     await page.goto(BASE + url, { waitUntil: 'networkidle' });
     await page.waitForTimeout(700);
 

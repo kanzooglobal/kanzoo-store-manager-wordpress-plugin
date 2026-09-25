@@ -1688,6 +1688,7 @@ export default {
 				body: emptyState( {
 					iconName: 'search',
 					title: strings.productNotFoundTitle,
+					level: 'h1',
 					text: strings.productNotFoundText,
 					action: button( {
 						label: strings.backToProducts,

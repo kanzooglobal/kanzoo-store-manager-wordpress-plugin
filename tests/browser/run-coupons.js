@@ -35,6 +35,12 @@ const fail = (m) => results.push(['FAIL', m]);
     await page.waitForFunction((sel) => !document.querySelector(sel), busy, { timeout: 8000 }).catch(() => {});
   };
 
+  // Every save is pressed straight after the last one's toast, as a person
+  // would: a toast that lay over Save would make the click fail here.
+  const save = async () => {
+    await page.click('.kzsm-savebar .kzsm-button--primary', { timeout: 5000 });
+  };
+
   await page.request.post(BASE + '/wp-json/kanzoo-store-manager/v1/__reset');
 
   // ---- The list ----
@@ -51,8 +57,8 @@ const fail = (m) => results.push(['FAIL', m]);
     ? pass('the list distinguishes expired from used up')
     : fail('states were ' + JSON.stringify(states));
 
-  const addAction = await page.textContent('.kzsm-topbar__actions .kzsm-button').catch(() => '');
-  addAction.includes('Add coupon') ? pass('Add coupon is the contextual action') : fail('top bar action was ' + JSON.stringify(addAction));
+  const addAction = await page.textContent('.kzsm-page-header__actions .kzsm-button').catch(() => '');
+  addAction.includes('Add coupon') ? pass('Add coupon is the contextual action') : fail('page header action was ' + JSON.stringify(addAction));
 
   // ---- Filters ----
   await page.selectOption('#kzsm-coupon-filter', 'expired');
@@ -91,7 +97,7 @@ const fail = (m) => results.push(['FAIL', m]);
   // by date and the older coupon would silently stop working.
   await page.fill('#kzsm-code', 'SUMMER20');
   await page.fill('#kzsm-amount', '15');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
 
   const codeError = await page.evaluate(() => {
@@ -103,11 +109,21 @@ const fail = (m) => results.push(['FAIL', m]);
   codeError.includes('already uses that code')
     ? pass('a duplicate code is refused against that field') : fail('code error was ' + JSON.stringify(codeError));
 
+  // Fixing the code and pressing Save again is the next thing anybody does,
+  // so the toast about the refusal must not be lying on the button.
+  const onSave = await page.evaluate(() => {
+    const button = document.querySelector('.kzsm-savebar .kzsm-button--primary');
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return button.contains(hit) ? '' : (hit && hit.closest('.kzsm-toast') ? 'a toast' : String(hit && hit.className));
+  });
+  onSave === '' ? pass('the save button is still within reach after a refused save') : fail('the save button was covered by ' + onSave);
+
   // A percentage above a hundred is always a typo, and WooCommerce would
   // happily store it and take the whole order off.
   await page.fill('#kzsm-code', 'autumn30');
   await page.fill('#kzsm-amount', '150');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
 
   const amountError = await page.evaluate(() => {
@@ -121,7 +137,7 @@ const fail = (m) => results.push(['FAIL', m]);
 
   // A code typed in capitals comes back lower case, as WooCommerce stores it.
   await page.fill('#kzsm-amount', '30');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(900);
 
   /\/manage\/coupons\/\d+\//.test(page.url()) ? pass('creating navigates to the saved coupon') : fail('url after create was ' + page.url());
@@ -146,7 +162,7 @@ const fail = (m) => results.push(['FAIL', m]);
     if (route.request().method() === 'PATCH') saveBody = JSON.parse(route.request().postData() || '{}');
     await route.continue();
   });
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
   await page.unroute('**/v1/coupons/7001');
 
@@ -165,7 +181,7 @@ const fail = (m) => results.push(['FAIL', m]);
 
   // 150 off is a fine fixed amount.
   await page.fill('#kzsm-amount', '150');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
 
   // Switching to a percentage sends only the kind, because the amount has not
@@ -176,7 +192,7 @@ const fail = (m) => results.push(['FAIL', m]);
     await route.continue();
   });
   await page.selectOption('#kzsm-discountType', 'percent');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
   await page.unroute('**/v1/coupons/7001');
 
@@ -187,7 +203,7 @@ const fail = (m) => results.push(['FAIL', m]);
 
   // A decimal comma is read the way the store writes prices.
   await page.fill('#kzsm-amount', '7,5');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
 
   const commaError = await fieldError('#kzsm-amount');
@@ -209,7 +225,7 @@ const fail = (m) => results.push(['FAIL', m]);
     });
   });
   await page.fill('#kzsm-usageLimit', '30');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(700);
   await page.unroute('**/v1/coupons/7001');
 
@@ -242,7 +258,7 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.waitForSelector('#kzsm-code', { timeout: 6000 });
   await page.route('**/v1/coupons/7001', answerSavedNotShown('PATCH'));
   await page.fill('#kzsm-usageLimit', '40');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await page.waitForTimeout(900);
   await page.unroute('**/v1/coupons/7001');
 
@@ -257,7 +273,7 @@ const fail = (m) => results.push(['FAIL', m]);
   await page.route('**/v1/coupons', answerSavedNotShown('POST'));
   await page.fill('#kzsm-code', 'winter10');
   await page.fill('#kzsm-amount', '10');
-  await page.click('.kzsm-savebar .kzsm-button--primary');
+  await save();
   await settle();
   await page.waitForTimeout(700);
   await page.unroute('**/v1/coupons');
@@ -297,13 +313,18 @@ const fail = (m) => results.push(['FAIL', m]);
   after === before - 1 ? pass('the coupon is gone from the list') : fail(`rows went ${before} -> ${after}`);
 
   // ---- Which products and categories a code applies to ----
+  // They are the rarer restrictions, folded under More restrictions while this
+  // coupon uses none of them.
   await page.goto(BASE + '/manage/coupons/7001/', { waitUntil: 'networkidle' });
   await settle();
+  await page.waitForSelector('#kzsm-more-restrictions', { timeout: 6000 });
+  if ((await page.getAttribute('#kzsm-more-restrictions', 'aria-expanded')) !== 'true') await page.click('#kzsm-more-restrictions');
   await page.waitForSelector('.kzsm-picker', { timeout: 6000 });
 
-  (await page.$$('.kzsm-picker')).length === 4
+  const visiblePickers = () => page.$$eval('.kzsm-picker', (nodes) => nodes.filter((n) => n.checkVisibility()).length);
+  (await visiblePickers()) === 4
     ? pass('both product lists and both category lists can be edited')
-    : fail('found ' + (await page.$$('.kzsm-picker')).length + ' pickers');
+    : fail('found ' + (await visiblePickers()) + ' pickers');
 
   // A catalogue is thousands of things, so products are searched for.
   await page.fill('#kzsm-products-search', 'cotton');
@@ -331,7 +352,7 @@ const fail = (m) => results.push(['FAIL', m]);
     await route.continue();
   });
 
-  await page.locator('.kzsm-savebar .kzsm-button--primary').click();
+  await save();
   await settle();
   await page.waitForTimeout(500);
   await page.unroute('**/v1/coupons/7001');
@@ -342,11 +363,12 @@ const fail = (m) => results.push(['FAIL', m]);
 
   // Opened again, the product is still shown by name. The names arrive as a
   // list of {id, name}, and reading that list by product id is a different
-  // thing from reading it by position.
+  // thing from reading it by position. A restriction in use keeps More
+  // restrictions open, so it is on screen, not merely in the page.
   await page.goto(BASE + '/manage/coupons/7001/', { waitUntil: 'networkidle' });
   await settle();
-  await page.waitForSelector('.kzsm-picker', { timeout: 6000 });
-  const reopened = await page.$$eval('.kzsm-chosen__item', (nodes) => nodes.map((n) => n.textContent.trim()));
+  await page.waitForSelector('.kzsm-picker', { state: 'attached', timeout: 6000 });
+  const reopened = await page.$$eval('.kzsm-chosen__item', (nodes) => nodes.filter((n) => n.checkVisibility()).map((n) => n.textContent.trim()));
   reopened.length === 1 && /cotton/i.test(reopened[0])
     ? pass('a saved product restriction is shown by name when the coupon is opened again')
     : fail('reopened chips were ' + JSON.stringify(reopened));

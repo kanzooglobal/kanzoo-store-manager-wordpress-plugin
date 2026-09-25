@@ -59,7 +59,7 @@ foreach ( array_slice( is_array( $kzsm_words ) ? $kzsm_words : array(), 0, 2 ) a
 	$kzsm_initials .= Text::truncate( $kzsm_word, 1 );
 }
 
-$kzsm_initials = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $kzsm_initials ) : strtoupper( $kzsm_initials );
+$kzsm_initials = Text::upper( $kzsm_initials );
 ?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?> class="kzsm-html">
@@ -159,7 +159,7 @@ $kzsm_initials = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $kzsm_initi
 							<a class="kzsm-crumbs__link" href="<?php echo esc_url( Router::portal_url( '/' ) ); ?>" data-kzsm-link data-kzsm-crumb-link></a>
 						</li>
 						<li class="kzsm-crumbs__item">
-							<span class="kzsm-crumbs__current" aria-current="page" data-kzsm-page-title><?php echo esc_html( $kzsm_title ); ?></span>
+							<span class="kzsm-crumbs__current" data-kzsm-page-title><?php echo esc_html( $kzsm_title ); ?></span>
 						</li>
 					</ol>
 				</nav>

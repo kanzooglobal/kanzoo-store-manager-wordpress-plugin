@@ -106,6 +106,12 @@ final class WithoutMbstringTest extends TestCase {
 		foreach ( self::SAMPLES as $index => $sample ) {
 			$this->assertSame( mb_strlen( $sample, 'UTF-8' ), $result['text'][ $index ]['length'], "Length of \"{$sample}\"." );
 
+			// Without mbstring only a to z are capitalised, and the rest of the
+			// text comes back byte for byte, still text.
+			$upper = base64_decode( $result['text'][ $index ]['upper'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+			$this->assertSame( strtr( $sample, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' ), $upper, "Capitals of \"{$sample}\"." );
+			$this->assertSame( 1, preg_match( '//u', $upper ), "Capitals of \"{$sample}\" are no longer text." );
+
 			foreach ( self::CUTS as $position => $cut ) {
 				$this->assertSame(
 					mb_substr( $sample, 0, $cut, 'UTF-8' ),
