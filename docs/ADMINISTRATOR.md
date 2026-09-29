@@ -63,7 +63,7 @@ later.
 
 ### What it has been tested with
 
-Version 1.2.2 was tested on real WordPress, WooCommerce and Advanced Custom
+Version 1.3.0-rc.3 was tested on real WordPress, WooCommerce and Advanced Custom
 Fields, installed from the same zip you upload, by the suites in
 `tests/integration` of the plugin's repository. Each run builds a fresh store
 and uses the plugin as a store would: products simple and with variations,
@@ -75,12 +75,12 @@ WooCommerce's Cart and Checkout blocks.
 
 | WordPress | WooCommerce | ACF | Orders stored in | PHP | Result |
 | --- | --- | --- | --- | --- | --- |
-| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All 1,210 checks passed, including the browser |
-| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.26, 8.3.33, 8.2.34, 8.1.34 | All 908 checks passed on each |
-| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All 908 checks passed |
+| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All 1,265 checks passed, including 311 in the browser |
+| 7.1.2 | 11.1.2 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.26, 8.3.33, 8.2.34, 8.1.34 | All 954 checks passed on each |
+| 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.4.19 | All 954 checks passed |
 | 7.1.2 | 11.1.2 | 6.8.10 | posts | 8.0.30, 7.4.33 | All passed but five checks of a customer checking out, which failed inside WooCommerce's own coupon query on the older test database these two needed (see below) |
 | 7.1.2 | 10.9.4 | 6.8.10 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
-| 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All 908 checks passed |
+| 6.6.2 | 9.3.3 | 6.3.6 | posts | 8.4.19 | All 954 checks passed |
 | 6.6.2 | 9.3.3 | 6.3.6 | WooCommerce's tables (HPOS) | 8.4.19 | All passed but two report checks that the test database could not run (see below) |
 | 6.0.16 | 7.1.1 | 6.1.8 | posts | 8.4.19, 7.4.33 | All passed on each but one check for a WooCommerce feature 7.1 does not have |
 | 6.0.16 | 7.1.1 | 6.1.8 | WooCommerce's tables (HPOS) | — | **Not tested.** HPOS was experimental in WooCommerce 7.1, and switching it on in the test store left WooCommerce saving orders as posts and its own payment gateways failing. |
