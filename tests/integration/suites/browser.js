@@ -507,6 +507,36 @@ const check = (ok, label, detail) => {
 
   await shopper.close();
 
+  // ---- The Diagnostics tab's field check, as an administrator ---------------
+
+  if (boardId) {
+    const office = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const admin = await office.newPage();
+    const adminErrors = [];
+    admin.on('pageerror', (error) => adminErrors.push(String(error)));
+    await admin.goto(BASE + '/wp-login.php');
+    await admin.fill('#user_login', 'admin');
+    await admin.fill('#user_pass', 'admin-password');
+    await Promise.all([admin.waitForNavigation(), admin.click('#wp-submit')]);
+    await admin.goto(BASE + '/wp-admin/admin.php?page=kzsm-settings&tab=diagnostics');
+    await admin.fill('#kzsm-field-check-id', String(boardId));
+    await admin.click('#kzsm-field-check-run');
+    const drawn = await admin.waitForSelector('.kzsm-field-check-table', { timeout: 15000 }).then(() => true).catch(() => false);
+
+    if (check(drawn, 'The field check draws its answer on the Diagnostics tab', await admin.textContent('#kzsm-field-check-result').catch(() => ''))) {
+      const cells = (key) => admin.$eval(`tr[data-kzsm-field-key="${ key }"]`, (row) => Array.from(row.cells).map((cell) => cell.textContent)).catch(() => []);
+      const back = await cells('field_it_back_note');
+      const front = await cells('field_it_front_note');
+      check(back[5] === 'Shown', 'It shows the back-end field as shown', back);
+      check(/Current User is Viewing front end/.test(front[5] || ''), 'It names the rule that stops the front-end field', front);
+      check(/admin_only|field_it_admin_only/.test(await admin.textContent('#kzsm-field-check-result')), 'It names the field ACF does not load for the portal');
+      check(!(await admin.content()).includes('S3cret-Trade-Pass'), 'It never puts a stored value in the page');
+    }
+
+    check(adminErrors.length === 0, 'The Diagnostics tab runs without a script error', adminErrors);
+    await office.close();
+  }
+
   // ---- What loading the portal costs -----------------------------------------
 
   await page.setViewportSize({ width: 1440, height: 900 });

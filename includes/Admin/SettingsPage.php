@@ -274,6 +274,7 @@ final class SettingsPage {
 				'chooseLogo' => __( 'Choose a logo', 'kanzoo-store-manager' ),
 				'useLogo'    => __( 'Use this logo', 'kanzoo-store-manager' ),
 				'copied'     => __( 'Report copied to the clipboard.', 'kanzoo-store-manager' ),
+				'fieldCheck' => $this->field_check_strings(),
 			)
 		);
 	}
@@ -920,6 +921,25 @@ final class SettingsPage {
 				)
 			);
 
+			/*
+			 * Where the group applies, in ACF's own words, so a field approved
+			 * here is looked for on the right products; and, when a rule keeps
+			 * the group out of the portal whatever the product, which rule.
+			 */
+			if ( '' !== (string) ( $group['where'] ?? '' ) ) {
+				printf(
+					'<p class="description kzsm-group-where" style="margin:0 0 0.5em;">%s</p>',
+					esc_html( sprintf( /* translators: %s: the group's ACF location rules in words. */ __( 'Where ACF shows this group: %s.', 'kanzoo-store-manager' ), (string) $group['where'] ) )
+				);
+			}
+
+			if ( '' !== (string) ( $group['never'] ?? '' ) ) {
+				printf(
+					'<p class="kzsm-group-never" style="margin:0 0 0.5em;color:#b32d2e;">%s</p>',
+					esc_html( sprintf( /* translators: %s: the ACF location rule, in words. */ __( 'This group never appears in the portal, on any product, because this rule never holds there: %s. Its fields can be switched on, but nobody will see them until the rule is changed in ACF.', 'kanzoo-store-manager' ), (string) $group['never'] ) )
+				);
+			}
+
 			if ( $pending > 0 ) {
 				printf(
 					'<p style="margin:0 0 0.5em;"><span class="kzsm-new-badge" style="display:inline-block;padding:0 6px;border-radius:3px;background:#dbe7fb;color:#1d4ed8;font-weight:600;">%s</span> %s</p>',
@@ -1282,6 +1302,8 @@ final class SettingsPage {
 	private function render_diagnostics(): void {
 		$report = ( new SiteInspector() )->report();
 
+		$this->render_field_check();
+
 		printf(
 			'<p class="description" style="max-width:48em;">%s</p>',
 			esc_html__( 'What this site actually contains. Use it to decide which custom product fields the portal should manage before switching the product editor on. Nothing listed here is editable in the portal until it is explicitly approved.', 'kanzoo-store-manager' )
@@ -1315,6 +1337,65 @@ final class SettingsPage {
 		printf(
 			'<textarea id="kzsm-report" readonly rows="18" class="large-text code" style="font-family:monospace;">%s</textarea>',
 			esc_textarea( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) )
+		);
+	}
+
+	/**
+	 * The field check: why a field is, or is not, on a product in the portal.
+	 *
+	 * The answer is fetched from the REST API by the page's script, so that it
+	 * is worked out outside wp-admin, where the portal runs.
+	 */
+	private function render_field_check(): void {
+		printf( '<h2>%s</h2>', esc_html__( 'Check a product’s fields', 'kanzoo-store-manager' ) );
+		printf(
+			'<p class="description" style="max-width:48em;">%s</p>',
+			esc_html__( 'Enter a product or variation number to see each ACF field meant for it and, for any the portal does not show, why not. A variation’s fields are checked on the variation itself. The check runs the way the portal does, outside the WordPress admin, and never shows what a field holds.', 'kanzoo-store-manager' )
+		);
+		printf(
+			'<form id="kzsm-field-check"><p><label for="kzsm-field-check-id">%1$s</label> <input type="number" min="1" step="1" id="kzsm-field-check-id" class="small-text" required> <button type="submit" class="button" id="kzsm-field-check-run">%2$s</button></p></form>',
+			esc_html__( 'Product or variation number', 'kanzoo-store-manager' ),
+			esc_html__( 'Check', 'kanzoo-store-manager' )
+		);
+		echo '<div id="kzsm-field-check-result" aria-live="polite"></div>';
+	}
+
+	/**
+	 * What the field check's script needs to ask and to answer.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function field_check_strings(): array {
+		return array(
+			'url'       => esc_url_raw( rest_url( 'kanzoo-store-manager/v1/diagnostics/fields/' ) ),
+			'nonce'     => wp_create_nonce( 'wp_rest' ),
+			'checking'  => __( 'Checking…', 'kanzoo-store-manager' ),
+			'enterId'   => __( 'Enter a product or variation number.', 'kanzoo-store-manager' ),
+			'failed'    => __( 'The check could not be run.', 'kanzoo-store-manager' ),
+			/* translators: 1: product name, 2: product type, such as simple or variation, 3: how many of its ACF fields the portal shows, 4: how many it has. */
+			'summary'   => __( '%1$s (%2$s): the portal shows %3$s of its %4$s ACF fields.', 'kanzoo-store-manager' ),
+			'noFields'  => __( 'No ACF field group applies to this product, or none has fields.', 'kanzoo-store-manager' ),
+			'noAcf'     => __( 'Advanced Custom Fields is not loaded when the portal asks, so the portal can show none of its fields.', 'kanzoo-store-manager' ),
+			'readFail'  => __( 'Reading this product’s fields failed, so the portal shows none of them and a warning instead. The error log has the details.', 'kanzoo-store-manager' ),
+			/* translators: %s: field group titles, separated by commas. */
+			'byRole'    => __( 'These groups depend on the signed-in person’s role, and the check answers for you, an administrator. A store manager may see less: %s.', 'kanzoo-store-manager' ),
+			'notLoaded' => __( 'Switched on, but not loaded when the portal asks, so never shown: its field group is registered only inside the WordPress admin, or the field was deleted since. Field keys:', 'kanzoo-store-manager' ),
+			'columns'   => array(
+				__( 'Group', 'kanzoo-store-manager' ),
+				__( 'Field', 'kanzoo-store-manager' ),
+				__( 'Kind', 'kanzoo-store-manager' ),
+				__( 'Switched on', 'kanzoo-store-manager' ),
+				__( 'Stored', 'kanzoo-store-manager' ),
+				__( 'In the portal', 'kanzoo-store-manager' ),
+			),
+			'words'     => array(
+				'yes'   => __( 'Yes', 'kanzoo-store-manager' ),
+				'no'    => __( 'No', 'kanzoo-store-manager' ),
+				'off'   => __( 'Off', 'kanzoo-store-manager' ),
+				'empty' => __( 'Nothing', 'kanzoo-store-manager' ),
+				'value' => __( 'A value', 'kanzoo-store-manager' ),
+				'shown' => __( 'Shown', 'kanzoo-store-manager' ),
+			),
 		);
 	}
 

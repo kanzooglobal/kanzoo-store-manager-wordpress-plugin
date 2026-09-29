@@ -263,6 +263,32 @@ if ( 'setup' === $kzsm_stage ) {
 		)
 	);
 
+	// A group whose rule never holds for a product: products have no templates.
+	acf_import_field_group(
+		array(
+			'key'      => 'group_it_template',
+			'title'    => 'Default template',
+			'location' => array(
+				array(
+					$product_rule,
+					array(
+						'param'    => 'post_template',
+						'operator' => '==',
+						'value'    => 'default',
+					),
+				),
+			),
+			'fields'   => array(
+				array(
+					'key'   => 'field_it_template_note',
+					'name'  => 'template_note',
+					'label' => 'Template note',
+					'type'  => 'text',
+				),
+			),
+		)
+	);
+
 	// A group the theme registers only inside wp-admin, as some themes do.
 	wp_mkdir_p( WPMU_PLUGIN_DIR );
 	file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
@@ -686,6 +712,35 @@ if ( 'reach' === $kzsm_stage ) {
 
 	H::check( empty( $listed['acf:field_it_reserved']['supported'] ), 'The refused name cannot be approved on the Extra fields page', $listed['acf:field_it_reserved'] ?? null );
 	H::same( array( 'Naming › Tagline' ), $listed['acf:field_it_sub']['sharesName'] ?? null, 'The Extra fields page says which field shares a name' );
+
+	// The Extra fields page says where each group applies, and which never can.
+	$groups = array_column( ( new Kanzoo\StoreManager\Integrations\Acf\AcfFieldProvider() )->discover(), null, 'key' );
+
+	H::same( 'Post Type is Product and Current User is Viewing front end', $groups['group_it_front']['where'] ?? null, 'The Extra fields page says where a group applies, in ACF\'s words' );
+	H::same( 'Current User is Viewing front end', $groups['group_it_front']['never'] ?? null, 'It names the rule that keeps a front-end group out of the portal' );
+	H::same( 'Post Template is Default Template', $groups['group_it_template']['never'] ?? null, 'And a template rule, which never holds for a product' );
+	H::same( '', $groups['group_it_back']['never'] ?? null, 'A back-end group is not said to be out' );
+	H::same( '', $groups['group_it_details']['never'] ?? null, 'Nor is a group on every product' );
+
+	// The Diagnostics tab's field check, asked as an administrator.
+	$admin = H::user( 'administrator', 'it-admin' );
+	$check = H::rest( 'GET', "/diagnostics/fields/{$board_id}", $admin );
+	$rows  = array_column( (array) ( $check['data']['fields'] ?? array() ), null, 'key' );
+
+	H::same( 200, $check['status'], 'An administrator can check a product\'s fields', $check['body'] ?? null );
+	H::check( ! empty( $rows['field_it_back_note']['shown'] ), 'The check shows the back-end field as shown' );
+	H::check( false !== strpos( (string) ( $rows['field_it_front_note']['reason'] ?? '' ), 'Current User is Viewing front end' ), 'It names the rule that stops the front-end field', $rows['field_it_front_note'] ?? null );
+	H::check( false !== strpos( (string) ( $rows['field_it_reserved']['reason'] ?? '' ), '_trade_code' ), 'It explains the refused name', $rows['field_it_reserved'] ?? null );
+	H::check( false !== strpos( (string) ( $rows['field_it_password']['reason'] ?? '' ), 'password' ), 'It explains why a password field is never shown', $rows['field_it_password'] ?? null );
+	H::same( 1, (int) ! empty( $rows['field_it_sub']['shown'] ) + (int) ! empty( $rows['field_it_sub_again']['shown'] ), 'Of the two fields named sub_title, it shows one as shown' );
+	H::check( in_array( 'field_it_admin_only', (array) ( $check['data']['notLoaded'] ?? array() ), true ), 'It lists the field ACF does not load for the portal' );
+	H::same( 'value', $rows['field_it_batch']['stored'] ?? null, 'It says a field holds something' );
+
+	$said = (string) wp_json_encode( $check['body'] ?? array() );
+
+	H::check( false === strpos( $said, 'S3cret-Trade-Pass' ) && false === strpos( $said, 'B-001' ) && false === strpos( $said, 'Only for the owner' ), 'And never what' );
+	H::same( 403, H::rest( 'GET', "/diagnostics/fields/{$board_id}", $manager )['status'], 'A store manager cannot run the check' );
+	H::same( 404, H::rest( 'GET', '/diagnostics/fields/999999', $admin )['status'], 'A number that is no product is answered plainly' );
 
 	// Nothing stored was touched by reading any of this.
 	H::same( 'S3cret-Trade-Pass', get_field( 'trade_password', $board_id ), 'The stored password is untouched' );

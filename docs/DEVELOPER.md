@@ -273,6 +273,7 @@ Namespace: `/wp-json/kanzoo-store-manager/v1/`
 | `GET` | `/media` | `media.read` |
 | `POST` | `/media` | `media.upload` |
 | `PATCH`, `PUT`, `POST` | `/media/{id}` | `media.edit` on that attachment |
+| `GET` | `/diagnostics/fields/{id}` | `settings.manage` (administrators), for the Diagnostics tab's field check |
 | `GET` | `/profile` | `account.view` |
 | `PATCH`, `PUT`, `POST` | `/profile` | `account.edit` |
 | `POST` | `/profile/password` | `account.edit` |
@@ -802,6 +803,26 @@ the portal will hide the field as ACF does.
 `Diagnostics/SiteInspector` reports the ACF groups bound to products and
 variations, with each field's key, name, type and whether the editor supports
 it.
+
+`discover()` also gives each group `where`, its location rules in ACF's words
+(`Integrations/Acf/AcfLocationText::describe`), and `never`, the rule that
+keeps it out of the portal on every product, or `''`. `never` is decided only
+for rules that depend on where a product is edited (`current_user`,
+`post_template`, `page_template`), by ACF's own `acf_match_location_rule`
+against each post type the group targets, with the portal answered as the back
+end; a group is out only when every one of its rule sets holds such a rule.
+
+`Diagnostics/FieldCheck` answers "why is this field not on this product?" for
+the Diagnostics tab, through `GET /diagnostics/fields/{id}`
+(`Diagnostics/FieldCheckController`). It runs as a REST request so that it is
+outside wp-admin, as the portal is, and it takes what the portal shows from
+`FieldValues::payload()` and the registry, so it cannot disagree with the
+portal. For every ACF field in a group that applies, or that targets this
+product's scope, it gives the first reason in a fixed order: unsupported kind,
+reserved name, group does not apply (with the failing rule), not approved,
+switched off, name shown by another field, conditions, anything else. It
+returns `stored` as `empty` or `value` and never a value. The route needs
+`settings.manage` and `edit_post` on the object.
 
 ### How a value gets in and out
 

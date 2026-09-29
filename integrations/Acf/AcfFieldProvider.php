@@ -623,11 +623,18 @@ final class AcfFieldProvider implements DiscoversFieldsInterface {
 				);
 			}
 
+			$location = (array) ( $entry['group']['location'] ?? array() );
+			$scopes   = array_keys( $entry['scopes'] );
+
 			$groups[] = array(
 				'key'    => (string) ( $entry['group']['key'] ?? '' ),
 				'title'  => (string) ( $entry['group']['title'] ?? '' ),
-				'scopes' => array_keys( $entry['scopes'] ),
+				'scopes' => $scopes,
 				'fields' => $fields,
+				// Where ACF shows the group, and the rule that keeps it out of
+				// the portal on every product, if one does.
+				'where'  => AcfLocationText::describe( $location ),
+				'never'  => AcfLocationText::never_in_portal( $location, $scopes ),
 			);
 		}
 

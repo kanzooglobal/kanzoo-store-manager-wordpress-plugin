@@ -184,6 +184,15 @@ if ( ! function_exists( 'acf_test_rule_matches' ) ) {
 			return (bool) apply_filters( 'acf/location/match_rule/type=current_user', $result, $rule, array(), array() );
 		}
 
+		/*
+		 * A template rule, as ACF 6 answers it: false, whatever the operator,
+		 * for a post type that has no templates. Products and variations have
+		 * none, so such a group never applies to them.
+		 */
+		if ( in_array( (string) ( $rule['param'] ?? '' ), array( 'post_template', 'page_template' ), true ) ) {
+			return false;
+		}
+
 		// ACF reads "is not equal to" as the opposite of the same rule.
 		if ( '!=' === (string) ( $rule['operator'] ?? '==' ) ) {
 			$rule['operator'] = '==';
@@ -213,6 +222,136 @@ if ( ! function_exists( 'acf_test_rule_matches' ) ) {
 		}
 
 		return false;
+	}
+}
+
+if ( ! function_exists( 'acf_get_location_screen' ) ) {
+	/**
+	 * The screen ACF matches rules against, with the post type filled in.
+	 *
+	 * @param array<string, mixed> $args Screen arguments.
+	 *
+	 * @return array<string, mixed>
+	 */
+	function acf_get_location_screen( array $args = array() ): array { // phpcs:ignore
+		$post_id = (int) ( $args['post_id'] ?? 0 );
+
+		if ( ! isset( $args['post_type'] ) && $post_id > 0 ) {
+			$args['post_type'] = ACF_Test_State::$post_types[ $post_id ] ?? '';
+
+			if ( '' === $args['post_type'] && class_exists( 'WC_Test_State' ) && isset( \WC_Test_State::$products[ $post_id ] ) ) {
+				$args['post_type'] = \WC_Test_State::$products[ $post_id ] instanceof \WC_Product_Variation ? 'product_variation' : 'product';
+			}
+		}
+
+		return $args;
+	}
+}
+
+if ( ! function_exists( 'acf_match_location_rule' ) ) {
+	/**
+	 * Whether one rule holds on a screen.
+	 *
+	 * @param array<string, mixed> $rule        Location rule.
+	 * @param array<string, mixed> $screen      Screen.
+	 * @param array<string, mixed> $field_group Field group.
+	 */
+	function acf_match_location_rule( array $rule, array $screen, array $field_group ): bool { // phpcs:ignore
+		unset( $field_group );
+
+		return acf_test_rule_matches( $rule, (int) ( $screen['post_id'] ?? 0 ), (string) ( $screen['post_type'] ?? '' ) );
+	}
+}
+
+if ( ! function_exists( 'acf_get_field_group_visibility' ) ) {
+	/**
+	 * Whether a group applies on a screen: every rule of any one rule set.
+	 *
+	 * @param array<string, mixed> $field_group Field group.
+	 * @param array<string, mixed> $args        Screen arguments.
+	 */
+	function acf_get_field_group_visibility( array $field_group, array $args = array() ): bool { // phpcs:ignore
+		$screen = acf_get_location_screen( $args );
+
+		foreach ( (array) ( $field_group['location'] ?? array() ) as $rule_set ) {
+			$rules   = (array) $rule_set;
+			$matched = array() !== $rules;
+
+			foreach ( $rules as $rule ) {
+				if ( ! acf_match_location_rule( (array) $rule, $screen, $field_group ) ) {
+					$matched = false;
+					break;
+				}
+			}
+
+			if ( $matched ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
+
+if ( ! function_exists( 'acf_get_location_type' ) ) {
+	/**
+	 * A location rule type, with ACF's label and values for the common ones.
+	 *
+	 * @param string $name Rule parameter.
+	 *
+	 * @return object|false
+	 */
+	function acf_get_location_type( string $name ) { // phpcs:ignore
+		$types = array(
+			'post_type'     => array( 'Post Type', array( 'product' => 'Product', 'post' => 'Post', 'product_variation' => 'Variation' ) ),
+			'current_user'  => array( 'Current User', array( 'logged_in' => 'Logged in', 'viewing_front' => 'Viewing front end', 'viewing_back' => 'Viewing back end' ) ),
+			'post_template' => array( 'Post Template', array( 'Templates' => array( 'default' => 'Default Template' ) ) ),
+			'post_taxonomy' => array( 'Post Taxonomy', array() ),
+		);
+
+		if ( ! isset( $types[ $name ] ) ) {
+			return false;
+		}
+
+		return new class( $types[ $name ][0], $types[ $name ][1] ) {
+			/**
+			 * Label.
+			 *
+			 * @var string
+			 */
+			public $label;
+
+			/**
+			 * Values.
+			 *
+			 * @var array<string, mixed>
+			 */
+			private $values;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param string               $label  Label.
+			 * @param array<string, mixed> $values Values.
+			 */
+			public function __construct( string $label, array $values ) {
+				$this->label  = $label;
+				$this->values = $values;
+			}
+
+			/**
+			 * The values a rule of this type can take.
+			 *
+			 * @param array<string, mixed> $rule Rule.
+			 *
+			 * @return array<string, mixed>
+			 */
+			public function get_values( array $rule ): array {
+				unset( $rule );
+
+				return $this->values;
+			}
+		};
 	}
 }
 

@@ -271,6 +271,15 @@ For each field you can choose:
 *Switch on every field in this group* and *Switch them all off* change the
 boxes in one group at once; nothing is saved until you press Save Changes.
 
+**Where a group applies.** Under each group's title the tab says where ACF
+shows it, in ACF's own words: "Post Type is Product", or "Post Taxonomy is
+Category “Clothing”" for a group limited to one category. Look for its fields
+on products that match. If a group can never appear in the portal, whatever
+the product, the tab says so in red and names the rule to change in ACF: for
+example a group limited to the front end of the site, or to a page template,
+which products do not have. You can still switch its fields on, but nobody
+will see them until the rule is changed.
+
 **Fields that only show sometimes.** ACF can show a field only when another
 field has a certain value: "Warranty years" only while "Has warranty" is on,
 say. The table tells you, for each field with rules like that, which of two
@@ -437,6 +446,19 @@ custom field becomes editable only when it is explicitly approved.
 
 The report is visible only to administrators. Copy it with the button at the
 bottom when you need to send it to a developer.
+
+**Check a product's fields.** At the top of the tab, enter a product's number
+(or a variation's) and press Check. For each ACF field meant for that product
+you see whether it is switched on, whether anything is stored in it, and
+whether the portal shows it; for one it does not show, the reason, such as
+"Its group does not apply to this product. This rule does not hold: Post
+Taxonomy is Category “Clothing”", or "Not switched on on the Extra fields page
+yet". Use it when your team says a field is missing. It checks the way the
+portal does, never shows what a field holds, and changes nothing. A product's
+number is in its address in the portal (`/manage/products/123/`) and beside it
+in WooCommerce → Products when you point at it. When a group depends on the
+signed-in person's role, the check says so: it answers for you, and your
+team may see fewer fields.
 
 ## What your store manager can do there
 

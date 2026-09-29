@@ -149,10 +149,185 @@
 		toggleAll( 'data-kzsm-show-none', false );
 	}
 
+	/**
+	 * Fill in a translated message's placeholders, numbered (%1$s) or not (%s).
+	 *
+	 * @param {string} message Translated message.
+	 * @param {Array}  values  Values, in order.
+	 * @return {string} The message.
+	 */
+	function fill( message, values ) {
+		var next = 0;
+
+		return String( message || '' ).replace( /%(?:(\d+)\$)?s/g, function ( match, index ) {
+			var value = values[ index ? Number( index ) - 1 : next++ ];
+
+			return undefined === value ? match : String( value );
+		} );
+	}
+
+	/**
+	 * Make an element holding only text.
+	 *
+	 * Everything the field check shows comes from field and product names that
+	 * anyone with access to ACF or the products could have typed, so it is only
+	 * ever set as text, never as markup.
+	 *
+	 * @param {string} tag  Tag name.
+	 * @param {string} text Text.
+	 * @return {HTMLElement} The element.
+	 */
+	function textElement( tag, text ) {
+		var element = document.createElement( tag );
+
+		element.textContent = text;
+
+		return element;
+	}
+
+	/**
+	 * Draw a field check's answer.
+	 *
+	 * @param {HTMLElement} result Where to draw it.
+	 * @param {Object}      report The check, from the REST API.
+	 * @param {Object}      fc     The check's strings.
+	 */
+	function drawFieldCheck( result, report, fc ) {
+		var words = fc.words || {};
+		var fields = report.fields || [];
+		var shown = fields.filter( function ( field ) {
+			return field.shown;
+		} ).length;
+		var product = report.product || {};
+
+		result.textContent = '';
+		result.appendChild( textElement( 'p', fill( fc.summary, [ product.name, product.typeName || product.type, shown, fields.length ] ) ) );
+
+		var warn = function ( text ) {
+			var warning = result.appendChild( textElement( 'p', text ) );
+
+			warning.className = 'kzsm-field-check-warning';
+			warning.style.color = '#b32d2e';
+		};
+
+		if ( ! report.acf ) {
+			warn( fc.noAcf );
+		}
+
+		if ( report.failed ) {
+			warn( fc.readFail );
+		}
+
+		if ( report.notLoaded && report.notLoaded.length ) {
+			warn( fc.notLoaded + ' ' + report.notLoaded.join( ', ' ) );
+		}
+
+		if ( report.byRole && report.byRole.length ) {
+			result.appendChild( textElement( 'p', fill( fc.byRole, [ report.byRole.join( ', ' ) ] ) ) );
+		}
+
+		if ( report.acf && ! fields.length ) {
+			result.appendChild( textElement( 'p', fc.noFields ) );
+
+			return;
+		}
+
+		if ( ! fields.length ) {
+			return;
+		}
+
+		var table = document.createElement( 'table' );
+		var head = table.appendChild( document.createElement( 'thead' ) ).appendChild( document.createElement( 'tr' ) );
+		var body = table.appendChild( document.createElement( 'tbody' ) );
+
+		table.className = 'widefat striped kzsm-field-check-table';
+		table.style.maxWidth = '72em';
+
+		( fc.columns || [] ).forEach( function ( column ) {
+			head.appendChild( textElement( 'th', column ) ).setAttribute( 'scope', 'col' );
+		} );
+
+		fields.forEach( function ( field ) {
+			var row = body.appendChild( document.createElement( 'tr' ) );
+			var name = textElement( 'td', field.label || field.name );
+
+			if ( field.name && field.name !== field.label ) {
+				name.appendChild( document.createElement( 'br' ) );
+				name.appendChild( textElement( 'code', field.name ) );
+			}
+
+			row.dataset.kzsmFieldKey = field.key;
+			row.appendChild( textElement( 'td', field.group ) );
+			row.appendChild( name );
+			row.appendChild( textElement( 'td', field.type ) );
+			row.appendChild( textElement( 'td', words[ field.approved ] || field.approved ) );
+			row.appendChild( textElement( 'td', words[ field.stored ] || field.stored ) );
+			row.appendChild( textElement( 'td', field.shown ? words.shown : field.reason ) );
+		} );
+
+		result.appendChild( table );
+	}
+
+	/**
+	 * The Diagnostics tab's field check.
+	 *
+	 * It asks the REST API rather than this page, because the answer has to be
+	 * worked out where the portal runs, outside wp-admin.
+	 */
+	function setupFieldCheck() {
+		var form = document.getElementById( 'kzsm-field-check' );
+		var input = document.getElementById( 'kzsm-field-check-id' );
+		var button = document.getElementById( 'kzsm-field-check-run' );
+		var result = document.getElementById( 'kzsm-field-check-result' );
+		var fc = strings.fieldCheck || {};
+
+		if ( ! form || ! input || ! button || ! result || ! fc.url || ! window.fetch ) {
+			return;
+		}
+
+		form.addEventListener( 'submit', function ( event ) {
+			var id = parseInt( input.value, 10 );
+
+			event.preventDefault();
+
+			if ( ! id || id < 1 ) {
+				result.textContent = fc.enterId;
+				input.focus();
+
+				return;
+			}
+
+			button.disabled = true;
+			result.textContent = fc.checking;
+
+			window.fetch( fc.url + id, {
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': fc.nonce },
+			} ).then( function ( response ) {
+				return response.json().catch( function () {
+					return {};
+				} ).then( function ( body ) {
+					if ( ! response.ok || ! body || ! body.data ) {
+						result.textContent = body && body.message ? body.message : fc.failed;
+
+						return;
+					}
+
+					drawFieldCheck( result, body.data, fc );
+				} );
+			} ).catch( function () {
+				result.textContent = fc.failed;
+			} ).then( function () {
+				button.disabled = false;
+			} );
+		} );
+	}
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		Array.prototype.forEach.call( document.querySelectorAll( '[data-kzsm-image-picker]' ), setupImagePicker );
 		setupAccentPreview();
 		setupReportCopy();
 		setupApprovalButtons();
+		setupFieldCheck();
 	} );
 } )();

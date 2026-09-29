@@ -6,7 +6,7 @@ Tested up to: 7.1
 Requires PHP: 7.4
 WC requires at least: 7.1
 WC tested up to: 11.1
-Stable tag: 1.3.0-rc.2
+Stable tag: 1.3.0-rc.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,25 @@ settings and its role, and never touches a product, variation, order, customer,
 coupon, image or any metadata owned by WooCommerce or another plugin.
 
 == Changelog ==
+
+= 1.3.0-rc.3 =
+A release candidate for staging review, not for live stores yet.
+
+Added
+* The Extra fields page says where each ACF field group applies, in ACF's
+  own words, such as "Post Type is Product and Post Taxonomy is Category
+  Clothing", so a field is looked for on the right products.
+* When a group can never appear in the portal, whatever the product, the
+  page says so and names the rule to change in ACF: for example a group
+  limited to the front end, or to a page template, which products do not
+  have. The group's fields can still be switched on; the page only warns.
+* A field check on the Diagnostics tab. Enter a product or variation number
+  to see each ACF field meant for it and, for any the portal does not show,
+  the first reason why: its kind, its name, its group's rule, not switched
+  on, another field with the same name, or its conditions. It runs the way
+  the portal does, outside wp-admin, so no WP-CLI is needed. It is for
+  administrators only, says whether a field holds anything but never what,
+  and changes nothing.
 
 = 1.3.0-rc.2 =
 A release candidate for staging review, not for live stores yet.
@@ -357,6 +376,11 @@ Fixed
   storefront cannot be overwritten by a stale figure.
 
 == Upgrade Notice ==
+
+= 1.3.0-rc.3 =
+A release candidate for staging review. The Extra fields page says where
+each field group applies, and the Diagnostics tab can check why a field is
+or is not on a product. Nothing stored changes.
 
 = 1.3.0-rc.2 =
 A release candidate for staging review. Brings back approved custom fields

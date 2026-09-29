@@ -1,7 +1,7 @@
 # Advanced Custom Fields support
 
 Which kinds of ACF field the Store Manager portal can edit, how it stores
-each one, and which kinds it leaves alone. Written against version 1.3.0-rc.2 of
+each one, and which kinds it leaves alone. Written against version 1.3.0-rc.3 of
 the plugin and read from `integrations/Acf/AcfFieldProvider.php`. If this
 page and that file disagree, the file is right and this page is out of date.
 
@@ -135,6 +135,10 @@ product or a variation with `==`:
 
 A group shown on "everything except products" is not a product group.
 
+From 1.3.0-rc.3 the page also says, under each group's title, where ACF shows
+the group, in ACF's own words ("Post Type is Product and Post Taxonomy is
+Category “Clothing”"), so a field is looked for on the products it applies to.
+
 Which fields a given product is offered is still decided by ACF itself, from
 the product's own details. An approved field never appears on a product where
 ACF would not show it.
@@ -164,12 +168,48 @@ to be approvable and then never appear:
   stores it under that name, so of two approved fields with the same name on
   products (or on variations) only the first appears. The page names the
   field each shares its name with.
+- **A group that can never appear in the portal** (from 1.3.0-rc.3). Some
+  rules depend not on the product but on where it is being edited, and never
+  hold in the portal: "Current User is Viewing front end", or "Post Template
+  is Default Template", since products have no templates. When every rule set
+  of a group holds such a rule, the page says the group never appears in the
+  portal and names the rule to change in ACF. Only rules ACF itself can decide
+  without a product are judged this way, and only when ACF's own matcher
+  agrees; a rule about the product, such as its category, is never counted
+  against a group. The fields can still be switched on.
 
-For one product, `bin/diagnose-fields.php` in the plugin's repository traces
-every field through each step and names the one that stops it. Run it with
-WP-CLI as the person who uses the portal:
-`wp eval-file diagnose-fields.php <product-id> --user=<login>`. It changes
-nothing and never prints what a field holds.
+### Checking one product
+
+From 1.3.0-rc.3, **WooCommerce → Store Manager → Diagnostics → Check a
+product’s fields** answers "why is this field not on this product?" without
+WP-CLI. Enter a product or variation number. For each ACF field meant for it,
+the check shows its group, name and kind, whether it is switched on, whether
+anything is stored in it (never what), and whether the portal shows it. For a
+field it does not show, it gives the first reason, in this order:
+
+1. its kind is not one the portal edits (a repeater, a password…);
+2. its name is one the portal leaves alone;
+3. its group does not apply to this product, and the rule that does not hold;
+4. it is not switched on, or is switched off, on the Extra fields page;
+5. another switched-on field with the same name is shown instead;
+6. its ACF conditions hide it on this product;
+7. something else on the site, such as another plugin or the theme, removes it.
+
+It also lists fields that are switched on but that ACF does not load outside
+wp-admin, and points out groups that depend on the signed-in person's role,
+because the check answers for the administrator asking. A variation's fields
+are checked on the variation itself.
+
+The check is a REST request (`GET /diagnostics/fields/{id}`), so it runs
+outside wp-admin exactly as the portal does, and it uses the same code the
+portal uses to decide what to send. It is for administrators only (the same
+right as the settings screen, plus the right to edit that product), and it
+changes nothing.
+
+`bin/diagnose-fields.php` in the plugin's repository does the same from
+WP-CLI, for a developer or for a site where the Diagnostics tab cannot be
+reached: `wp eval-file diagnose-fields.php <product-id> --user=<login>`. It
+changes nothing and never prints what a field holds.
 
 ## Fields added by hand
 

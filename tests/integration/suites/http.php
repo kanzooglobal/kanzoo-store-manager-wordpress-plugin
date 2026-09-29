@@ -259,6 +259,18 @@ check( 200 === $fields_tab['status'], 'An administrator opens the Extra fields p
 check( false !== strpos( $fields_tab['body'], 'loads this field only inside the WordPress admin' ), 'It flags the approved field WordPress loads only inside wp-admin' );
 check( false !== strpos( $fields_tab['body'], 'only one of them can appear' ), 'It says which fields share a name' );
 check( false !== strpos( $fields_tab['body'], '_trade_code' ) && false !== strpos( $fields_tab['body'], 'leaves it alone' ), 'It explains why a name the portal refuses cannot be approved' );
+check( false !== strpos( $fields_tab['body'], 'Where ACF shows this group: Post Type is Product and Current User is Viewing front end.' ), 'It says where each group applies, in ACF\'s words' );
+check( false !== strpos( $fields_tab['body'], 'because this rule never holds there: Post Template is Default Template.' ), 'It warns of a group that never appears in the portal, and names the rule' );
+
+// The Diagnostics tab's field check asks the REST API with the page's nonce.
+$diagnostics = http( 'admin', 'GET', '/wp-admin/admin.php?page=kzsm-settings&tab=diagnostics' );
+check( 200 === $diagnostics['status'] && false !== strpos( $diagnostics['body'], 'id="kzsm-field-check"' ), 'The Diagnostics tab has the field check', $diagnostics['status'] );
+preg_match( '/"fieldCheck":\{"url":"([^"]+)","nonce":"([a-f0-9]+)"/', $diagnostics['body'], $field_check );
+check( isset( $field_check[2] ), 'And gives its script the address and nonce to ask with' );
+$check_path  = (string) parse_url( stripslashes( $field_check[1] ?? '' ), PHP_URL_PATH ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- WordPress is not loaded here.
+$not_product = http( 'admin', 'GET', $check_path . '999999', array( 'headers' => array( 'X-WP-Nonce: ' . ( $field_check[2] ?? '' ) ) ) );
+check( 404 === $not_product['status'] && false !== strpos( $not_product['body'], 'no product or variation with that number' ), 'The check answers an administrator over HTTP, plainly for a number that is no product', $not_product['status'] );
+check( 401 === http( 'admin', 'GET', $check_path . '999999' )['status'], 'Without the nonce it answers nobody' );
 check( 200 === $settings['status'] && false !== strpos( $settings['body'], 'kzsm' ), 'An administrator reaches the plugin settings', $settings['status'] );
 
 // The rest of wp-admin works for an administrator as it did without the

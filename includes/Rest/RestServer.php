@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Kanzoo\StoreManager\Rest;
 
+use Kanzoo\StoreManager\Diagnostics\FieldCheckController;
 use Kanzoo\StoreManager\Media\MediaController;
 use Kanzoo\StoreManager\Media\MediaLibrary;
 use Kanzoo\StoreManager\Media\MediaPresenter;
@@ -95,6 +96,9 @@ final class RestServer {
 				new MediaUploader( $media_presenter )
 			)
 		);
+
+		// The administrator's field check, asked from the Diagnostics tab.
+		$this->add( new FieldCheckController() );
 
 		foreach ( $this->plugin->modules()->enabled() as $module ) {
 			$module->register_rest( $this );
